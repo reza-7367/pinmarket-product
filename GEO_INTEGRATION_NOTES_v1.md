@@ -142,6 +142,32 @@ Still open (not architecture, security or test defects):
 
 Note on the NOT VALID constraints: PostgreSQL applies a CHECK to the new version of every updated row, so until a legacy invalid row is fixed, *any* UPDATE of that row (even renaming a store) fails with an integrity error. This is intended (tested) and is why the report command must be run and the data fixed before or soon after deployment.
 
+## Migration baseline and graph check (owner instruction, 2026-11-24)
+
+**Rule from now on:** `stores.0015`, `stores.0016`, `accounts.0004` and `accounts.0005` are the fixed baseline for further development (including Product work). They are never rewritten, deleted or renumbered. Every new migration is created from the real latest number and real dependency of its app at that moment (`makemigrations`, then check that the app has exactly one leaf), never by copying a number from another branch. No new migration was created in this step.
+
+Graph check on `ae89e36` (static analysis of all `*/migrations/0*.py`; the same `makemigrations --check` and full migrate run in CI on PostgreSQL 18 + PostGIS 3.6.4):
+
+| Check | Result |
+|---|---|
+| Migration files changed relative to `main` (`5ea60c4`) | **only four added files**: `stores/0015`, `stores/0016`, `accounts/0004`, `accounts/0005`; no existing migration modified, deleted or renumbered |
+| Dependencies | `stores.0015 → stores.0014`, `stores.0016 → stores.0015`, `accounts.0004 → accounts.0003`, `accounts.0005 → accounts.0004`; no cross-app dependency; no missing target |
+| Duplicate numbers per app | none |
+| Leaf nodes (one per app, so no merge migration needed) | accounts `0005`, cart `0001`, catalog `0044`, measurement `0003`, orders `0005`, stores `0016` |
+
+Note: `0015` and `0004` were edited in place during this branch (DM-090) before anything was merged or deployed; they are not historical migrations of `main`. After this point that is no longer allowed. A developer database that applied an earlier draft of them must go back to `stores 0014` / `accounts 0003` and migrate forward again. If Product work on `main` adds `stores` or `accounts` migrations before this branch is merged, they will collide with `0015`/`0016` and `0004`/`0005`; the branch must then be rebased and renumbered **before** any deployment (GEO-RISK-02).
+
+## Status of the open items (none of these is done)
+
+| Item | Status |
+|---|---|
+| Migration rehearsal on a copy of a large real database (rewrite time, `ACCESS EXCLUSIVE` duration) | **NOT DONE** — measured only on small test tables |
+| Audit of real coordinates (`report_invalid_coordinates`) and cleanup of legacy rows | **NOT DONE** — no production data was available |
+| `VALIDATE CONSTRAINT` of `stores_store_lat_lng_wgs84_chk` and `accounts_useraddress_lat_lng_wgs84_chk` | **NOT DONE**, deliberately; only after audit and cleanup |
+| Production infrastructure decision (Managed PostgreSQL, PostGIS 3.6.x + pgsodium together, minor-version pin) | **OPEN** — CI proves coexistence only on a self-managed PostgreSQL 18 |
+| GitHub branch protection (required status checks, including `full suite (required, DM-093)`) | **NOT DONE** — repository setting outside this branch |
+| Merge of PR #1 | **NOT DONE** — PR is a draft; `main` unchanged |
+
 ## Still open
 
 - No deployment rehearsal, no migration on production-sized data (table rewrite and ACCESS EXCLUSIVE lock are measured only on small tables), no performance measurement beyond the existing Geo performance tests.
