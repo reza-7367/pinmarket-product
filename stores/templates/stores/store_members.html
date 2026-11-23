@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container my-4" dir="rtl">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold">مدیریت اعضای {{ store.name }}</h2>
+        <a class="btn btn-outline-secondary rounded-pill"
+           href="{% url 'stores:vendor_dashboard' %}?store={{ store.slug }}">
+            بازگشت به پنل فروشگاه
+        </a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-body">
+            <h5 class="fw-bold mb-3">افزودن مدیر یا کارمند</h5>
+            <p class="text-muted small">
+                فقط کاربران ثبت‌نام‌شده و فعال پین‌مارکت قابل افزودن هستند.
+            </p>
+            <form method="post" action="{% url 'stores:store_member_add' %}">
+                {% csrf_token %}
+                <input type="hidden" name="store" value="{{ store.slug }}">
+                {{ add_form.as_p }}
+                <button class="btn btn-primary rounded-pill px-4" type="submit">
+                    افزودن عضو
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 rounded-4 mb-4">
+        <div class="card-body">
+            <h5 class="fw-bold mb-3">اعضای فروشگاه و سوابق عضویت</h5>
+
+            {% for membership in memberships %}
+                <div class="border rounded-3 p-3 mb-3">
+                    <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                        <div>
+                            <strong>
+                                {{ membership.user.get_full_name|default:membership.user.mobile }}
+                            </strong>
+                            <span class="text-muted small me-2" dir="ltr">
+                                {{ membership.user.mobile }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="badge bg-secondary">
+                                {{ membership.get_role_display }}
+                            </span>
+                            {% if membership.is_active %}
+                                <span class="badge bg-success">فعال</span>
+                            {% else %}
+                                <span class="badge bg-light text-dark border">غیرفعال ـ سابقه</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    {% if not membership.is_active and membership.role != 'OWNER' %}
+                        <form method="post"
+                              action="{% url 'stores:store_member_reactivate' membership.user_id %}"
+                              onsubmit="return confirm('آیا از فعال‌سازی مجدد این عضو اطمینان دارید؟ دسترسی او به فروشگاه دوباره برقرار می‌شود.');">
+                            {% csrf_token %}
+                            <input type="hidden" name="store" value="{{ store.slug }}">
+                            <button class="btn btn-outline-success btn-sm" type="submit">
+                                فعال‌سازی مجدد
+                            </button>
+                        </form>
+                    {% elif membership.is_active and membership.role != 'OWNER' %}
+                        <div class="d-flex flex-wrap gap-2">
+                            <form method="post"
+                                  action="{% url 'stores:store_member_role' membership.user_id %}"
+                                  class="d-flex gap-2 align-items-center">
+                                {% csrf_token %}
+                                <input type="hidden" name="store" value="{{ store.slug }}">
+                                <select name="role" class="form-select form-select-sm">
+                                    <option value="MANAGER" {% if membership.role == 'MANAGER' %}selected{% endif %}>مدیر</option>
+                                    <option value="STAFF" {% if membership.role == 'STAFF' %}selected{% endif %}>کارمند</option>
+                                </select>
+                                <button class="btn btn-outline-primary btn-sm" type="submit">
+                                    تغییر نقش
+                                </button>
+                            </form>
+
+                            <form method="post"
+                                  action="{% url 'stores:store_member_deactivate' membership.user_id %}"
+                                  onsubmit="return confirm('عضویت این کاربر غیرفعال شود؟');">
+                                {% csrf_token %}
+                                <input type="hidden" name="store" value="{{ store.slug }}">
+                                <button class="btn btn-outline-danger btn-sm" type="submit">
+                                    غیرفعال‌سازی عضویت
+                                </button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            {% empty %}
+                <p class="text-muted">هنوز عضوی برای این فروشگاه ثبت نشده است.</p>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="card shadow-sm border border-danger-subtle rounded-4">
+        <div class="card-body">
+            <h5 class="fw-bold text-danger mb-2">انتقال مالکیت فروشگاه</h5>
+            <p class="text-muted small">
+                مالک جدید باید از قبل در پین‌مارکت حساب فعال داشته باشد.
+                پس از انتقال، دسترسی مالک قبلی به مدیریت این فروشگاه پایان می‌یابد.
+                فروشگاه‌های دیگر شما تغییری نمی‌کنند.
+            </p>
+            <form method="post" action="{% url 'stores:store_transfer_ownership' %}"
+                  onsubmit="return confirm('از انتقال مالکیت این فروشگاه اطمینان دارید؟');">
+                {% csrf_token %}
+                <input type="hidden" name="store" value="{{ store.slug }}">
+                {{ transfer_form.as_p }}
+                <button class="btn btn-danger rounded-pill px-4" type="submit">
+                    انتقال مالکیت
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

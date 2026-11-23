@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container my-4" dir="rtl">
+    <h3 class="fw-bold mb-4">انتخاب فروشگاه</h3>
+    <p class="text-muted">برای ورود به پنل مدیریت، فروشگاه موردنظر را انتخاب کنید.</p>
+
+    <div class="list-group">
+        {% for membership in memberships %}
+            <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center py-3"
+               href="{% url 'stores:vendor_dashboard' %}?store={{ membership.store.slug }}">
+                <span class="fw-bold">{{ membership.store.name }}</span>
+                <span class="badge bg-secondary">{{ membership.get_role_display }}</span>
+            </a>
+        {% endfor %}
+    </div>
+
+    <a href="{% url 'accounts:profile' %}" class="btn btn-outline-secondary mt-3">
+        بازگشت به پروفایل
+    </a>
+</div>
+{% endblock %}

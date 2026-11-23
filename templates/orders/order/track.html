@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block content %}
+<div class="container" style="padding-top: 40px; max-width: 700px;">
+    <div class="card shadow-sm p-4">
+        <h2 class="mb-4"><i class="bi bi-search"></i> پیگیری وضعیت سفارش</h2>
+        
+        <form method="get" class="mt-3">
+            <div class="mb-3">
+                <label class="form-label font-weight-bold">کد پیگیری سفارش (شناسه سفارش):</label>
+                <input type="text" name="order_id" class="form-control" placeholder="مثلاً 1 یا 2" value="{{ request.GET.order_id }}">
+            </div>
+            <button type="submit" class="btn btn-primary w-100">استعلام وضعیت</button>
+        </form>
+
+        {% if order %}
+            <div class="mt-4 alert alert-info">
+                <h4 class="alert-heading">نتیجه جستجو برای سفارش شماره {{ order.id }}:</h4>
+                <hr>
+                <p><strong>وضعیت فعلی:</strong> <span class="badge bg-success">{{ order.get_status_display }}</span></p>
+                <p><strong>نام تحویل‌گیرنده:</strong> {{ order.first_name }} {{ order.last_name }}</p>
+                <p><strong>شماره تماس:</strong> {{ order.phone_number }}</p>
+                <p><strong>آدرس:</strong> {{ order.address }}</p>
+                <p><strong>تاریخ ثبت:</strong> {{ order.created|jdatetime }}</p>
+                
+                <hr>
+                <h5 class="mt-3"><i class="bi bi-box-seam"></i> اقلام سفارش:</h5>
+                <ul class="list-group mb-3">
+                    {% for vendor_order in order.vendor_orders.all %}
+                        {% for item in vendor_order.items.all %}
+                        <li class="list-group-item d-flex justify-content-between align-items-center">
+                            <span>{{ item.product.name }} (تعداد: {{ item.quantity }} {{ item.product.unit }})</span>
+                            <span class="badge bg-secondary rounded-pill">{{ item.get_cost|money }} تومان</span>
+                        </li>
+                        {% endfor %}
+                    {% endfor %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <span><i class="bi bi-truck"></i> هزینه‌ی ارسال</span>
+                        <span class="badge bg-secondary rounded-pill">{% if order.get_delivery_cost %}{{ order.get_delivery_cost|money }} تومان{% else %}رایگان{% endif %}</span>
+                    </li>
+                </ul>
+
+                <h5 class="text-danger">مبلغ کل قابل پرداخت: {{ order.get_total_cost|money }} تومان</h5>
+            </div>
+        {% elif request.GET.order_id %}
+            <div class="mt-4 alert alert-danger">
+                سفارشی با کد پیگیری <strong>{{ request.GET.order_id }}</strong> یافت نشد! لطفاً کد را بررسی کنید.
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

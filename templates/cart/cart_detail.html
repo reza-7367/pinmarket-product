@@ -1,0 +1,187 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block content %}
+<style>
+    .cart-container { max-width: 1100px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+    h1 { color: #2c3e50; font-size: 24px; margin-bottom: 20px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 12px; text-align: center; border-bottom: 1px solid #dee2e6; vertical-align: middle; }
+    th { background-color: #f1f3f5; font-weight: bold; color: #333; }
+    .total { font-size: 18px; font-weight: bold; margin-top: 20px; color: #28a745; }
+    .btn-remove { background: #dc3545; color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+    .btn-remove:hover { background: #c82333; }
+    
+    /* استایل لینک نام محصول در جدول */
+    .product-link {
+        color: #212529;
+        text-decoration: none;
+        font-weight: bold;
+        transition: color 0.2s;
+    }
+    .product-link:hover {
+        color: #198754;
+        text-decoration: underline;
+    }
+    
+    /* استایل نام فروشگاه زیر محصول */
+    .store-name-small {
+        font-size: 12px;
+        color: #6c757d;
+        margin-top: 3px;
+    }
+    
+    /* استایل‌های شمارنده متقارن */
+    .quantity-container {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+    .qty-btn {
+        background-color: #f1f3f5;
+        border: 1px solid #ced4da;
+        color: #495057;
+        width: 32px;
+        height: 32px;
+        font-size: 15px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+    .qty-btn:hover {
+        background-color: #e2e6ea;
+    }
+    .qty-btn:first-child {
+        border-top-right-radius: 4px;
+        border-bottom-right-radius: 4px;
+    }
+    .qty-btn:last-child {
+        border-top-left-radius: 4px;
+        border-bottom-left-radius: 4px;
+    }
+    .qty-input {
+        width: 45px;
+        height: 32px;
+        text-align: center;
+        border: 1px solid #ced4da;
+        border-left: none;
+        border-right: none;
+        font-size: 14px;
+        font-weight: bold;
+        background-color: #fff;
+        color: #212529;
+    }
+    /* حذف فلش‌های پیش‌فرض مرورگر */
+    .qty-input::-webkit-outer-spin-button,
+    .qty-input::-webkit-inner-spin-button {
+        -webkit-appearance: none;
+        margin: 0;
+    }
+    .qty-input {
+        -moz-appearance: textfield;
+    }
+
+    .back-link { display: inline-block; margin-top: 20px; color: #007bff; text-decoration: none; }
+    .back-link:hover { text-decoration: underline; }
+    .btn-checkout { display: inline-block; margin-top: 15px; background: #28a745; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; }
+    .btn-checkout:hover { background: #218838; }
+</style>
+
+<div class="cart-container">
+    {% if cart_problems %}
+    <div style="background:#fff3cd;border:1px solid #ffecb5;color:#664d03;padding:10px 14px;border-radius:6px;margin-bottom:12px;">
+        {% for p in cart_problems %}<div><i class="bi bi-exclamation-triangle-fill"></i> {{ p }}</div>{% endfor %}
+    </div>
+    {% endif %}
+    {% if cart_notices %}
+    <div style="background:#cff4fc;border:1px solid #b6effb;color:#055160;padding:10px 14px;border-radius:6px;margin-bottom:12px;">
+        {% for n in cart_notices %}<div><i class="bi bi-clock"></i> {{ n }}</div>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h1 class="mb-0"><i class="bi bi-cart3"></i> سبد خرید شما</h1>
+        <a href="{% url 'stores:store_list' %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به لیست فروشگاه‌ها</a>
+    </div>
+    
+    {% if cart %}
+        <table>
+            <thead>
+                <tr>
+                    <th>محصول</th>
+                    <th>تعداد</th>
+                    <th>قیمت واحد</th>
+                    <th>قیمت کل</th>
+                    <th>عملیات</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in cart %}
+                    {% with product=item.product %}
+                    <tr>
+                        <td>
+                            <!-- لینک به صفحه جزئیات محصول و نمایش نام فروشگاه زیر آن -->
+                            <div>
+                                <a href="{% url 'stores:product_detail' product.id %}" class="product-link">
+                                    {{ product.name }}
+                                </a>
+                                {% if product.store %}
+                                    <div class="store-name-small">
+                                        <i class="fas fa-store ms-1"></i> فروشگاه: {{ product.store.name }}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <!-- فرم به‌روزرسانی خودکار با دکمه‌های + و - -->
+                            <form action="{% url 'cart:cart_update' product.id %}" method="post" class="cart-update-form">
+                                {% csrf_token %}
+                                <div class="quantity-container">
+                                    <button type="button" class="qty-btn" onclick="decrementCart(this)">-</button>
+                                    <input type="number" name="quantity" value="{{ item.quantity }}" min="1" class="qty-input" readonly>
+                                    <button type="button" class="qty-btn" onclick="incrementCart(this)">+</button>
+                                </div>
+                            </form>
+                        </td>
+                        <td>{{ item.price|money }} تومان</td>
+                        <td>{{ item.total_price|money }} تومان</td>
+                        <td>
+                            <form action="{% url 'cart:cart_remove' product.id %}" method="post" style="display: inline;">
+                                {% csrf_token %}
+                                <button type="submit" class="btn-remove">حذف</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endwith %}
+                {% endfor %}
+            </tbody>
+        </table>
+        
+        <div class="total">
+            مجموع کل: {{ cart.get_total_price|money }} تومان
+        </div>
+        
+        <a href="{% url 'orders:order_create' %}" class="btn-checkout">تکمیل خرید و ثبت سفارش</a>
+    {% else %}
+        <p>سبد خرید شما خالی است.</p>
+    {% endif %}
+</div>
+
+<script>
+function incrementCart(btn) {
+    let form = btn.closest('.cart-update-form');
+    let input = form.querySelector('.qty-input');
+    input.value = parseInt(input.value) + 1;
+    form.submit(); // ذخیره خودکار بلافاصله پس از تغییر تعداد
+}
+
+function decrementCart(btn) {
+    let form = btn.closest('.cart-update-form');
+    let input = form.querySelector('.qty-input');
+    let currentValue = parseInt(input.value);
+    if (currentValue > 1) {
+        input.value = currentValue - 1;
+        form.submit(); // ذخیره خودکار بلافاصله پس از تغییر تعداد
+    }
+}
+</script>
+{% endblock %}

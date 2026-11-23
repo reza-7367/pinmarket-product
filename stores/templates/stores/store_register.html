@@ -1,0 +1,653 @@
+{% extends 'base.html' %}
+
+{% block extra_head %}
+
+<style>
+    #weekly-hours-section .weekly-copy-panel {
+        background: #f6f8fb;
+        border: 1px solid #e2e8f0;
+    }
+
+    #weekly-hours-section .weekly-day-card {
+        background: #fff;
+        border: 1px solid #dee2e6;
+        transition: border-color .15s ease, background-color .15s ease;
+    }
+
+    #weekly-hours-section .weekly-day-card:focus-within {
+        border-color: #86b7fe;
+    }
+
+    #weekly-hours-section .weekly-day-card.is-closed {
+        background: #f8f9fa;
+    }
+
+    #weekly-hours-section .weekly-day-card.is-24h {
+        background: #f0f8f2;
+    }
+
+    #weekly-hours-section select,
+    #weekly-hours-section input[type="time"] {
+        min-height: 42px;
+    }
+
+    #weekly-hours-section input[type="time"] {
+        direction: ltr;
+        text-align: center;
+    }
+
+    #weekly-copy-targets {
+        min-height: 84px;
+    }
+
+    @media (max-width: 575.98px) {
+        #weekly-hours-section .weekly-day-card {
+            padding: 12px !important;
+        }
+
+        #weekly-hours-section .weekly-copy-panel {
+            padding: 12px !important;
+        }
+    }
+</style>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+
+
+
+{% endblock %}
+
+{% block content %}
+<div class="container my-4" dir="rtl">
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card shadow-sm border-0 rounded-4 overflow-hidden">
+            <div class="card-header {% if editing %}bg-primary{% else %}bg-success{% endif %} text-white py-3">
+                <h5 class="mb-0 text-center fw-bold">{% if editing %}ویرایش اطلاعات و ساعت کاری فروشگاه{% else %}ثبت‌نام و افتتاح فروشگاه جدید{% endif %}</h5>
+            </div>
+            <div class="card-body p-4">
+                <form method="post" enctype="multipart/form-data" id="store-form">
+                    {% csrf_token %}
+                    {% if editing %}
+                        <input type="hidden" name="store" value="{{ store.slug }}">
+                    {% endif %}
+
+                    {% if form.non_field_errors %}
+                        <div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>
+                    {% endif %}
+
+                                            <hr class="my-4">
+                                                        <section id="weekly-hours-section" class="mb-4">
+                                                            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                                                <div>
+                                                                    <h6 class="fw-bold mb-1">
+                                                                        <i class="bi bi-calendar-week"></i>
+                                                                        برنامه هفتگی ساعات کاری
+                                                                    </h6>
+                                                                    <p class="text-muted small mb-0">
+                                                                        ساعات هر روز را جداگانه تنظیم کنید. پایان ساعت کمتر از شروع، یعنی روز بعد.
+                                                                    </p>
+                                                                </div>
+                                                                <span class="badge text-bg-light border">شنبه تا جمعه</span>
+                                                            </div>
+
+                                                            <div class="weekly-copy-panel p-3 rounded-3 mb-3">
+                                                                <div class="fw-bold small mb-2">
+                                                                    <i class="bi bi-copy"></i>
+                                                                    کپی ساعات یک روز به روزهای دیگر
+                                                                </div>
+                                                                <div class="row g-2 align-items-end">
+                                                                    <div class="col-12 col-md-4">
+                                                                        <label class="form-label small fw-semibold" for="weekly-copy-source">روز مبدأ</label>
+                                                                        <select id="weekly-copy-source" class="form-select form-select-sm">
+                                                                            {% for day in form.weekly_days %}
+                                                                                <option value="{{ day.day }}">{{ day.label }}</option>
+                                                                            {% endfor %}
+                                                                        </select>
+                                                                    </div>
+                                                                    <div class="col-12 col-md-5">
+                                                                        <label class="form-label small fw-semibold" for="weekly-copy-targets">روزهای مقصد</label>
+                                                                        <select id="weekly-copy-targets" class="form-select form-select-sm" multiple size="3">
+                                                                            {% for day in form.weekly_days %}
+                                                                                <option value="{{ day.day }}">{{ day.label }}</option>
+                                                                            {% endfor %}
+                                                                        </select>
+                                                                    </div>
+                                                                    <div class="col-12 col-md-3">
+                                                                        <button type="button" id="weekly-copy-button" class="btn btn-outline-primary btn-sm w-100">
+                                                                            کپی تنظیمات
+                                                                        </button>
+                                                                    </div>
+                                                                </div>
+                                                                <div id="weekly-copy-message" class="small mt-2" aria-live="polite"></div>
+                                                            </div>
+
+                                                            <div class="weekly-days-list">
+                                                                {% for day in form.weekly_days %}
+                                                                    <article class="weekly-day-card p-3 mb-3 rounded-3" data-weekly-day="{{ day.day }}">
+                                                                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                                                                            <h6 class="fw-bold mb-0">{{ day.label }}</h6>
+                                                                            <span class="weekly-day-badge small text-muted"></span>
+                                                                        </div>
+
+                                                                        <div class="mb-3">
+                                                                            <label class="form-label small fw-semibold" for="{{ day.status.id_for_label }}">وضعیت روز</label>
+                                                                            {{ day.status }}
+                                                                            {% if day.status.errors %}
+                                                                                <div class="text-danger small mt-1">{{ day.status.errors.0 }}</div>
+                                                                            {% endif %}
+                                                                        </div>
+
+                                                                        <div class="weekly-regular-fields">
+                                                                            <div class="mb-3 weekly-shift-count">
+                                                                                <label class="form-label small fw-semibold" for="{{ day.shift_count.id_for_label }}">تعداد شیفت</label>
+                                                                                {{ day.shift_count }}
+                                                                                {% if day.shift_count.errors %}
+                                                                                    <div class="text-danger small mt-1">{{ day.shift_count.errors.0 }}</div>
+                                                                                {% endif %}
+                                                                            </div>
+
+                                                                            <div class="weekly-shift-one">
+                                                                                <div class="small fw-bold text-muted mb-2">شیفت اول</div>
+                                                                                <div class="row g-2">
+                                                                                    <div class="col-6">
+                                                                                        <label class="form-label small" for="{{ day.opening_time.id_for_label }}">ساعت شروع</label>
+                                                                                        {{ day.opening_time }}
+                                                                                        {% if day.opening_time.errors %}
+                                                                                            <div class="text-danger small mt-1">{{ day.opening_time.errors.0 }}</div>
+                                                                                        {% endif %}
+                                                                                    </div>
+                                                                                    <div class="col-6">
+                                                                                        <label class="form-label small" for="{{ day.closing_time.id_for_label }}">ساعت پایان</label>
+                                                                                        {{ day.closing_time }}
+                                                                                        {% if day.closing_time.errors %}
+                                                                                            <div class="text-danger small mt-1">{{ day.closing_time.errors.0 }}</div>
+                                                                                        {% endif %}
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div class="weekly-shift-two mt-3">
+                                                                                <div class="small fw-bold text-muted mb-2">شیفت دوم</div>
+                                                                                <div class="row g-2">
+                                                                                    <div class="col-6">
+                                                                                        <label class="form-label small" for="{{ day.opening_time2.id_for_label }}">ساعت شروع</label>
+                                                                                        {{ day.opening_time2 }}
+                                                                                        {% if day.opening_time2.errors %}
+                                                                                            <div class="text-danger small mt-1">{{ day.opening_time2.errors.0 }}</div>
+                                                                                        {% endif %}
+                                                                                    </div>
+                                                                                    <div class="col-6">
+                                                                                        <label class="form-label small" for="{{ day.closing_time2.id_for_label }}">ساعت پایان</label>
+                                                                                        {{ day.closing_time2 }}
+                                                                                        {% if day.closing_time2.errors %}
+                                                                                            <div class="text-danger small mt-1">{{ day.closing_time2.errors.0 }}</div>
+                                                                                        {% endif %}
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+                                                                        </div>
+
+                                                                        <div class="weekly-day-note small text-muted mt-2" aria-live="polite"></div>
+                                                                    </article>
+                                                                {% endfor %}
+                                                            </div>
+                                                        </section>
+
+{% for field in form %}
+                        {% if field.is_hidden %}
+                            {{ field }}
+                        {% elif field.name|slice:":7" == "weekly_" or field.name == 'has_second_shift' %}
+                        {% else %}
+
+
+
+                            {% if field.name == 'delivery_mode' %}
+                                <hr class="my-4">
+                                <h6 class="fw-bold"><i class="bi bi-truck"></i> تنظیمات ارسال (پیک)</h6>
+                                <p class="small text-muted">همه‌ی این موارد اختیاری‌اند. اگر چیزی وارد نکنید، ارسال رایگان و بدون محدودیت فاصله است.</p>
+                            {% endif %}
+                            {% if field.name == 'delivery_mode' %}
+                                <div class="mb-3">
+                                    {% for radio in field %}
+                                    <div class="form-check mb-1">
+                                        {{ radio.tag }}
+                                        <label class="form-check-label fw-bold" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                                    </div>
+                                    {% endfor %}
+                                    {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors.0 }}</div>{% endif %}
+                                </div>
+                            {% elif field.name == 'categories' %}
+                                <div class="mb-3" id="store-categories-section">
+                                    <div class="form-label fw-bold">{{ field.label }}</div>
+                                    <div class="d-flex flex-wrap gap-3">
+                                        {{ field }}
+                                    </div>
+                                    {% if field.help_text %}<div class="form-text text-muted small">{{ field.help_text }}</div>{% endif %}
+                                    {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors.0 }}</div>{% endif %}
+                                </div>
+                            {% elif field.name == 'is_open' %}
+                                <div class="mb-3 p-3 border rounded-3 bg-light" id="store-order-acceptance">
+                                    <div class="form-check">
+                                        {{ field }}
+                                        <label class="form-check-label fw-bold" for="{{ field.id_for_label }}">
+                                            {{ field.label }}
+                                        </label>
+                                    </div>
+                                    <div class="form-text small mt-2">
+                                        این کلید مستقل از برنامه ساعات هفتگی است.
+                                        با خاموش کردن آن، فروشگاه در هیچ ساعتی سفارش جدید نمی‌پذیرد.
+                                    </div>
+                                    {% if field.errors %}
+                                        <div class="text-danger small mt-1">{{ field.errors.0 }}</div>
+                                    {% endif %}
+                                </div>
+                            {% elif field.name == 'primary_category' %}
+                                <div class="mb-3" id="primary-category-section">
+                                    <label class="form-label fw-bold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                    {{ field }}
+                                    {% if field.errors %}<div class="text-danger small mt-1">{{ field.errors.0 }}</div>{% endif %}
+                                </div>
+                            {% else %}
+                            <div class="mb-3">
+                                {% if field.field.widget.input_type == 'checkbox' %}
+                                    <div class="form-check">
+                                        {{ field }}
+                                        <label class="form-check-label fw-bold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                    </div>
+                                {% else %}
+                                    <label class="form-label fw-bold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                    {{ field }}
+                                {% endif %}
+                                {% if field.help_text %}
+                                    <div class="form-text text-muted small">{{ field.help_text }}</div>
+                                {% endif %}
+                                {% if field.errors %}
+                                    <div class="text-danger small mt-1">{{ field.errors.0 }}</div>
+                                {% endif %}
+                            </div>
+                            {% endif %}
+
+
+                            {% if field.name == 'address' %}
+                                <!-- انتخاب موقعیت مکانی فروشگاه (الزامی) -->
+                                <div class="mb-3 p-3 bg-light rounded-3">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" id="geo-btn" class="btn btn-primary btn-sm fw-semibold px-3 rounded-pill shadow-sm" data-bs-toggle="modal" data-bs-target="#mapModal">
+                                            <i class="fas fa-map-marker-alt ms-1"></i> ثبت موقعیت مکانی فروشگاه
+                                        </button>
+                                        <button type="button" id="geo-clear" class="btn btn-outline-secondary btn-sm rounded-pill px-3" style="display:none;">حذف موقعیت</button>
+                                        <span id="geo-status" class="small text-muted"></span>
+                                    </div>
+                                    <div class="form-text small">انتخاب و تأیید یک نقطه داخل محدوده ایران روی نقشه برای ثبت فروشگاه الزامی است.</div>
+                                    {% if form.latitude.errors %}<div class="text-danger small mt-1">{{ form.latitude.errors.0 }}</div>{% endif %}
+                                </div>
+                            {% endif %}
+                        {% endif %}
+                    {% endfor %}
+
+                    <!-- دو دکمه هم‌اندازه: انصراف (راست) و ذخیره/افتتاح (چپ) -->
+                    <div class="mt-4 pt-2" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                        <a href="{% if editing %}{% url 'stores:vendor_dashboard' %}{% else %}{% url 'accounts:profile' %}{% endif %}" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm" style="color: #212529 !important;">انصراف</a>
+                        <button type="submit" class="btn {% if editing %}btn-primary{% else %}btn-success{% endif %} rounded-pill px-4 fw-bold">
+                            {% if editing %}ذخیره تغییرات{% else %}افتتاح فروشگاه و ورود به پنل{% endif %}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- مودال ثبت موقعیت مکانی -->
+<div class="modal fade" id="mapModal" tabindex="-1" aria-labelledby="mapModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-0 pb-0 justify-content-center">
+                <h5 class="modal-title fw-bold w-100 text-center" id="mapModalLabel">
+                    <i class="fas fa-map-marker-alt text-danger ms-2"></i>ثبت موقعیت مکانی فروشگاه
+                </h5>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+                    <button type="button" id="geo-auto" class="btn btn-primary btn-sm fw-semibold px-3 rounded-pill shadow-sm">
+                        <i class="fas fa-crosshairs ms-1"></i> تشخیص خودکار موقعیت من
+                    </button>
+                    <span class="small text-muted">یا روی نقشه کلیک کنید و در صورت نیاز نشانگر را بکشید.</span>
+                </div>
+                <div id="map" style="height: 360px; border-radius: 12px; direction: ltr;"></div>
+                <div class="small mt-2"><strong>مختصات انتخاب‌شده:</strong> <span id="map-coords" class="font-monospace" style="direction: ltr; display: inline-block;">هنوز نقطه‌ای انتخاب نشده</span></div>
+                <div id="map-msg" class="small text-danger mt-1"></div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-warning text-dark fw-semibold rounded-pill px-4 shadow-sm" data-bs-dismiss="modal">انصراف</button>
+                <button type="button" id="map-confirm" class="btn rounded-pill px-4 fw-bold" style="background-color: #6ee774; border-color: #52dc64; color: #212529 !important;">تأیید موقعیت</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // ---------- نوع ارسال: فیلدهای هزینه فقط برای «ارسال با هزینه» دیده می‌شوند ----------
+    var modeRadios = document.querySelectorAll('input[name="delivery_mode"]');
+    var feeInputs = ['id_delivery_base_fee', 'id_delivery_fee_per_km', 'id_free_delivery_threshold']
+        .map(function (id) { return document.getElementById(id); })
+        .filter(function (el) { return el; });
+    function syncMode() {
+        var checked = document.querySelector('input[name="delivery_mode"]:checked');
+        var paid = checked && checked.value === 'paid';
+        feeInputs.forEach(function (el) {
+            var box = el.closest('.mb-3');
+            if (box) box.style.display = paid ? '' : 'none';
+        });
+    }
+    modeRadios.forEach(function (r) { r.addEventListener('change', syncMode); });
+    syncMode();
+
+    // ---------- ساعات کاری هفتگی ----------
+    (function initWeeklyHours() {
+        var section = document.getElementById('weekly-hours-section');
+        if (!section) return;
+
+        var cards = Array.from(section.querySelectorAll('[data-weekly-day]'));
+        var copySource = document.getElementById('weekly-copy-source');
+        var copyTargets = document.getElementById('weekly-copy-targets');
+        var copyButton = document.getElementById('weekly-copy-button');
+        var copyMessage = document.getElementById('weekly-copy-message');
+
+        function field(card, suffix) {
+            return card.querySelector(
+                '[name="weekly_' + card.dataset.weeklyDay + '_' + suffix + '"]'
+            );
+        }
+
+        function selectedStatus(statusField) {
+            // ترتیب choices: تعطیل، ۲۴ ساعته، ساعات مشخص
+            return statusField ? statusField.selectedIndex : -1;
+        }
+
+        function syncCard(card) {
+            var statusField = field(card, 'status');
+            var shiftCountField = field(card, 'shift_count');
+            var regularFields = card.querySelector('.weekly-regular-fields');
+            var secondShift = card.querySelector('.weekly-shift-two');
+            var badge = card.querySelector('.weekly-day-badge');
+            var note = card.querySelector('.weekly-day-note');
+
+            if (!statusField || !regularFields) return;
+
+            var status = selectedStatus(statusField);
+            var isClosed = status === 0;
+            var is24h = status === 1;
+            var isRegular = status === 2;
+            var twoShifts = shiftCountField && shiftCountField.value === '2';
+
+            card.classList.toggle('is-closed', isClosed);
+            card.classList.toggle('is-24h', is24h);
+
+            regularFields.hidden = !isRegular;
+
+            if (secondShift) {
+                secondShift.hidden = !isRegular || !twoShifts;
+            }
+
+            if (badge) {
+                badge.textContent = isClosed
+                    ? 'تعطیل'
+                    : is24h
+                        ? '۲۴ ساعته'
+                        : 'ساعات مشخص';
+            }
+
+            if (note) {
+                note.textContent = isClosed
+                    ? 'این روز تعطیل است.'
+                    : is24h
+                        ? 'فروشگاه در تمام ساعات این روز باز است.'
+                        : twoShifts
+                            ? 'دو بازه کاری برای این روز تعریف شده است.'
+                            : 'یک بازه کاری برای این روز تعریف شده است.';
+            }
+
+            var timeFields = [
+                'opening_time',
+                'closing_time',
+                'opening_time2',
+                'closing_time2'
+            ];
+
+            timeFields.forEach(function (name) {
+                var input = field(card, name);
+                if (!input) return;
+
+                var active = isRegular &&
+                    (
+                        name === 'opening_time' ||
+                        name === 'closing_time' ||
+                        twoShifts
+                    );
+
+                input.disabled = !active;
+            });
+
+            if (shiftCountField) {
+                shiftCountField.disabled = !isRegular;
+            }
+        }
+
+        cards.forEach(function (card) {
+            var statusField = field(card, 'status');
+            var shiftCountField = field(card, 'shift_count');
+
+            if (statusField) {
+                statusField.addEventListener('change', function () {
+                    syncCard(card);
+                });
+            }
+
+            if (shiftCountField) {
+                shiftCountField.addEventListener('change', function () {
+                    syncCard(card);
+                });
+            }
+
+            syncCard(card);
+        });
+
+        function copyDay(sourceCard, targetCard) {
+            [
+                'status',
+                'shift_count',
+                'opening_time',
+                'closing_time',
+                'opening_time2',
+                'closing_time2'
+            ].forEach(function (suffix) {
+                var from = field(sourceCard, suffix);
+                var to = field(targetCard, suffix);
+
+                if (from && to) {
+                    to.value = from.value;
+                    to.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            syncCard(targetCard);
+        }
+
+        if (copyButton && copySource && copyTargets && copyMessage) {
+            copyButton.addEventListener('click', function () {
+                var sourceDay = copySource.value;
+
+                var targets = Array.from(copyTargets.selectedOptions)
+                    .map(function (option) {
+                        return option.value;
+                    })
+                    .filter(function (value) {
+                        return value !== sourceDay;
+                    });
+
+                if (!targets.length) {
+                    copyMessage.textContent =
+                        'حداقل یک روز مقصد غیر از روز مبدأ انتخاب کنید.';
+                    copyMessage.className = 'small mt-2 text-danger';
+                    return;
+                }
+
+                var sourceCard = cards.find(function (card) {
+                    return card.dataset.weeklyDay === sourceDay;
+                });
+
+                if (!sourceCard) return;
+
+                targets.forEach(function (day) {
+                    var targetCard = cards.find(function (card) {
+                        return card.dataset.weeklyDay === day;
+                    });
+
+                    if (targetCard) {
+                        copyDay(sourceCard, targetCard);
+                    }
+                });
+
+                copyMessage.textContent =
+                    'تنظیمات روز انتخاب‌شده کپی شد. برای ثبت نهایی، فرم را ذخیره کنید.';
+                copyMessage.className = 'small mt-2 text-success';
+            });
+        }
+    })();
+
+    // ---------- موقعیت مکانی (اختیاری) ----------
+    var latInput = document.getElementById('id_latitude');
+    var lngInput = document.getElementById('id_longitude');
+    var status = document.getElementById('geo-status');
+    var clearBtn = document.getElementById('geo-clear');
+    var modalEl = document.getElementById('mapModal');
+    var coordsEl = document.getElementById('map-coords');
+    var msgEl = document.getElementById('map-msg');
+    var map = null, marker = null, picked = null;
+    var TEHRAN = [35.6892, 51.3890];
+    var IRAN_BOUNDS = {{ iran_bounds_json|safe }};   // از common.geo.IRAN_BOUNDS
+
+    function inIran(lat, lng) { return lat >= IRAN_BOUNDS[0] && lat <= IRAN_BOUNDS[1] && lng >= IRAN_BOUNDS[2] && lng <= IRAN_BOUNDS[3]; }
+    function refreshStatus() {
+        var has = latInput.value && lngInput.value;
+        status.textContent = has ? 'موقعیت ثبت شده است (' + latInput.value + ' , ' + lngInput.value + ')' : '';
+        clearBtn.style.display = has ? 'inline-block' : 'none';
+    }
+    function showPicked() {
+        coordsEl.textContent = picked ? picked.lat.toFixed(6) + ' , ' + picked.lng.toFixed(6) : 'هنوز نقطه‌ای انتخاب نشده';
+    }
+    function setPicked(lat, lng, recenter) {
+        picked = { lat: lat, lng: lng };
+        msgEl.textContent = '';
+        if (map) {
+            if (!marker) {
+                marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+                marker.on('dragend', function () {
+                    var p = marker.getLatLng();
+                    picked = { lat: p.lat, lng: p.lng };
+                    showPicked();
+                });
+            } else { marker.setLatLng([lat, lng]); }
+            if (recenter) { map.setView([lat, lng], 16); }
+        }
+        showPicked();
+    }
+    function initMap() {
+        if (map) { map.invalidateSize(); return; }
+        var mapDiv = document.getElementById('map');
+        if (typeof L === 'undefined') {
+            mapDiv.innerHTML = '<div class="p-3 text-danger small">بارگذاری نقشه ممکن نشد (اتصال اینترنت یا فیلترشکن را بررسی کنید). می‌توانید از «تشخیص خودکار موقعیت من» استفاده کنید.</div>';
+            return;
+        }
+        L.Icon.Default.imagePath = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/';
+        map = L.map('map').setView(TEHRAN, 11);
+        L.tileLayer('{{ map_tile_url|escapejs }}', {
+            maxZoom: 19, attribution: '{{ map_tile_attribution|escapejs }}', referrerPolicy: 'origin'
+        }).addTo(map);
+        map.on('click', function (e) { setPicked(e.latlng.lat, e.latlng.lng, false); });
+        if (picked) { setPicked(picked.lat, picked.lng, true); }
+    }
+
+    // موقعیت قبلاً ثبت‌شده (در حالت ویرایش یا بعد از خطای فرم)
+    if (latInput.value && lngInput.value) {
+        picked = { lat: parseFloat(latInput.value), lng: parseFloat(lngInput.value) };
+        showPicked();
+    }
+    refreshStatus();
+
+    modalEl.addEventListener('shown.bs.modal', function () { initMap(); });
+
+    document.getElementById('geo-auto').addEventListener('click', function () {
+        if (!navigator.geolocation) { msgEl.textContent = 'مرورگر شما از موقعیت‌یابی پشتیبانی نمی‌کند؛ روی نقشه کلیک کنید.'; return; }
+        msgEl.textContent = '';
+        coordsEl.textContent = 'در حال دریافت موقعیت...';
+        navigator.geolocation.getCurrentPosition(function (pos) {
+            setPicked(pos.coords.latitude, pos.coords.longitude, true);
+        }, function () {
+            showPicked();
+            msgEl.textContent = 'دریافت خودکار موقعیت ممکن نشد (دسترسی داده نشد یا سایت روی https نیست). روی نقشه کلیک کنید.';
+        }, { enableHighAccuracy: true, timeout: 15000 });
+    });
+
+    document.getElementById('map-confirm').addEventListener('click', function () {
+        if (!picked) { msgEl.textContent = 'ابتدا یک نقطه روی نقشه انتخاب کنید یا از تشخیص خودکار استفاده کنید.'; return; }
+        if (!inIran(picked.lat, picked.lng)) { msgEl.textContent = 'این نقطه خارج از محدوده‌ی ایران است.'; return; }
+        latInput.value = picked.lat.toFixed(6);
+        lngInput.value = picked.lng.toFixed(6);
+        refreshStatus();
+        bootstrap.Modal.getInstance(modalEl).hide();
+    });
+
+    clearBtn.addEventListener('click', function () {
+        latInput.value = '';
+        lngInput.value = '';
+        picked = null;
+        if (marker && map) { map.removeLayer(marker); marker = null; }
+        showPicked();
+        refreshStatus();
+    });
+});
+</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const categoryInputs = document.querySelectorAll(
+        '#store-categories-section input[name="categories"]'
+    );
+    const primarySelect = document.getElementById('id_primary_category');
+
+    if (!categoryInputs.length || !primarySelect) return;
+
+    function updatePrimaryCategories() {
+        const previousValue = primarySelect.value;
+        const selected = Array.from(categoryInputs).filter(input => input.checked);
+
+        primarySelect.replaceChildren(new Option('انتخاب صنف اصلی', ''));
+
+        selected.forEach(input => {
+            const label = input.closest('label');
+            const text = label
+                ? label.textContent.trim()
+                : (input.parentElement?.textContent || '').trim();
+
+            primarySelect.add(new Option(text, input.value));
+        });
+
+        if (selected.some(input => input.value === previousValue)) {
+            primarySelect.value = previousValue;
+        }
+    }
+
+    categoryInputs.forEach(input => {
+        input.addEventListener('change', updatePrimaryCategories);
+    });
+
+    updatePrimaryCategories();
+});
+</script>
+
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container">
+        
+        <div class="fm-store-head">
+            {% if store.logo %}
+                <img src="{{ store.logo.url }}" alt="{{ store.name }}" class="fm-store-head__logo">
+            {% else %}
+                <div class="fm-store-head__logo d-flex align-items-center justify-content-center bg-light text-secondary fs-1"><i class="bi bi-shop"></i></div>
+            {% endif %}
+            <div class="flex-grow-1">
+                <h1 class="fm-store-head__name">{{ store.name }}</h1>
+                <div class="fm-store-head__meta">
+                    <span><i class="bi bi-geo-alt"></i> <strong>محله:</strong> {{ store.neighborhood }}</span>
+                    <span><strong>آدرس:</strong> {{ store.address }}</span>
+                    <span><i class="bi bi-telephone"></i> <strong>شماره تماس:</strong> {{ store.phone_number }}</span>
+                </div>
+                <div class="fm-store__chips mt-2" style="justify-content: flex-start;">
+                    {% for chip in store.delivery_chips %}
+                        <span class="fm-chip{% if chip.kind == 'accent' %} fm-chip--accent{% endif %}"{% if chip.title %} title="{{ chip.title }}"{% endif %}><i class="bi {{ chip.icon }}"></i> {{ chip.text }}</span>
+                    {% endfor %}
+                    <span class="fm-chip"><i class="bi bi-clock"></i> {{ store.hours_text }}</span>
+                </div>
+            </div>
+        </div>
+
+        {% include 'stores/_store_notice.html' with store=store %}
+
+        <div class="fm-section-head">
+            <h2 class="h5 fw-bold">محصولات فروشگاه</h2>
+
+            <form method="get" action="" class="fm-search fm-search--inline" role="search">
+                <input type="text" name="q" value="{{ query|default:'' }}" maxlength="80" autocomplete="off"
+                       placeholder="جستجوی محصول در این فروشگاه..." aria-label="جستجوی محصول در این فروشگاه">
+                <button type="submit" title="جستجو" aria-label="جستجو"><i class="bi bi-search"></i></button>
+            </form>
+
+            <a href="{% url 'stores:store_list' %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به لیست فروشگاه‌ها</a>
+        </div>
+        {% if query %}
+            <div class="mb-3 small text-muted">نتایج «{{ query }}» در این فروشگاه — <a href="{% url 'stores:store_detail' store.slug %}">لغو جستجو</a></div>
+        {% endif %}
+
+        {% if products %}
+            <div class="fm-grid">
+                {% for product in products %}
+                    {% include 'stores/_product_card.html' with product=product %}
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="text-center text-muted py-5">
+                <i class="bi bi-box-seam d-block mb-3" style="font-size: 3rem;"></i>
+                <p class="fs-5 mb-0">هنوز محصولی ثبت نشده است.</p>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

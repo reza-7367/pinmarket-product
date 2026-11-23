@@ -1,0 +1,162 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block extra_head %}
+<style>
+    /* استایل دکمه بنفش مدیریت سفارش‌ها */
+    .btn-custom-purple {
+        background-color: #d8b4fe;
+        border-color: #c084fc;
+        color: #212529 !important;
+        transition: all 0.3s ease;
+    }
+    .btn-custom-purple:hover {
+        background-color: #c084fc !important;
+        border-color: #a855f7 !important;
+        color: #212529 !important;
+        box-shadow: 0 4px 12px rgba(168, 85, 247, 0.25);
+        transform: translateY(-1px);
+    }
+
+    /* استایل دکمه با داخل آبی و متن مشکی */
+    .btn-custom-blue {
+        background-color: #0d6efd;
+        border-color: #0d6efd;
+        color: #212529 !important;
+        transition: all 0.3s ease;
+    }
+    .btn-custom-blue:hover {
+        background-color: #0b5ed7 !important;
+        border-color: #0a58ca !important;
+        color: #ffffff !important;
+        box-shadow: 0 4px 12px rgba(13, 110, 253, 0.25);
+        transform: translateY(-1px);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container my-4" dir="rtl">
+    <!-- هدر صفحه و دکمه بازگشت -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <!-- متن عنوان هدر صفحه کاملاً مشکی تنظیم شد -->
+            <h2 class="fw-bold text-dark mb-1" style="color: #212529 !important;">پنل مدیریت فروشگاه {{ store.name }}</h2>
+        </div>
+        <!-- دکمه بازگشت -->
+        <a href="{% url 'accounts:profile' %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به حساب کاربری من</a>
+    </div>
+
+    <!-- دکمه‌های مدیریتی زیر عنوان پنل: مدیریت سفارش‌ها (راست) و ویرایش فروشگاه (چپ) -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div class="d-flex align-items-center gap-2">
+            <a href="{% url 'orders:vendor_order_list' store.slug %}" class="btn btn-custom-purple fw-semibold px-3 rounded-pill shadow-sm" title="تعداد سفارش‌های پرداخت‌شده‌ای که هنوز ارسال نکرده‌اید">
+                <i class="fas fa-clipboard-list ms-1"></i> مدیریت سفارش‌ها
+            </a>
+            {% if orders_count > 0 %}
+                <span class="rounded-circle bg-danger text-white d-inline-flex align-items-center justify-content-center fw-bold shadow-sm font-monospace"
+                      style="width: 30px; height: 30px; font-size: 13px;" title="سفارش در انتظار ارسال">{{ orders_count }}</span>
+            {% endif %}
+        </div>
+        {% if can_manage_store %}
+            <a href="{% url 'stores:store_edit' %}?store={{ store.slug }}" class="btn btn-custom-blue fw-semibold px-3 rounded-pill shadow-sm">
+                <i class="fas fa-store-alt ms-1"></i> ویرایش اطلاعات و ساعت کاری فروشگاه
+            </a>
+        {% endif %}
+    </div>
+
+    {% if current_membership and current_membership.role == 'OWNER' %}
+        <div class="mb-4">
+            <a href="{% url 'stores:store_members' %}?store={{ store.slug }}"
+               class="btn btn-outline-dark rounded-pill px-4">
+                <i class="bi bi-people ms-1"></i> مدیریت اعضای فروشگاه
+            </a>
+        </div>
+    {% endif %}
+
+    <!-- وضعیت تایید فروشگاه -->
+    <div class="alert {% if store.is_active %}alert-success{% else %}alert-warning{% endif %}" role="alert">
+        <strong>وضعیت فروشگاه:</strong>
+        {% if store.is_active %}
+            تایید شده و فعال در سایت
+        {% else %}
+            در انتظار تایید ادمین سایت
+        {% endif %}
+    </div>
+
+    <!-- اطلاعات خلاصه فروشگاه -->
+    <div class="card mb-4 border-0 shadow-sm rounded-4">
+        <div class="card-body">
+            <h5 class="card-title fw-bold">مشخصات فروشگاه</h5>
+            <p class="card-text"><strong>محله:</strong> {{ store.neighborhood }}</p>
+            <p class="card-text"><strong>شماره تماس:</strong> <span class="font-monospace" style="direction: ltr; display: inline-block;">{{ store.phone_number }}</span></p>
+            <p class="card-text"><strong>ساعت کاری:</strong> {{ store.hours_text }}
+                {% if store.is_open_now %}<span class="badge bg-success ms-2">الان باز است</span>{% elif not store.is_open %}<span class="badge bg-secondary ms-2">کلید دستی: بسته (سفارش نمی‌پذیرد)</span>{% else %}<span class="badge bg-danger ms-2">الان خارج از ساعت کاری</span>{% endif %}
+            </p>
+            <p class="card-text"><strong>ارسال:</strong> {{ store.delivery_text }}</p>
+            <p class="card-text"><strong>حداقل مبلغ سفارش:</strong> <span class="font-monospace fw-bold" style="direction: ltr; display: inline-block;">{{ store.min_order_amount|money }}</span> تومان</p>
+        </div>
+    </div>
+
+    {% if can_manage_store %}
+    <!-- لیست محصولات فروشگاه -->
+    <div class="fm-section-head">
+        <h4 class="fw-bold">محصولات فروشگاه</h4>
+
+        <!-- جستجو در محصولات همین فروشگاه (هم‌شکل جستجوی اصلی سایت، دقیقاً وسط) -->
+        <form method="get" class="fm-search fm-search--inline" role="search">
+            <input type="hidden" name="store" value="{{ store.slug }}">
+            <input type="text" name="pq" value="{{ product_query }}" maxlength="80" autocomplete="off"
+                   placeholder="جستجو در محصولات فروشگاه..." aria-label="جستجو در محصولات فروشگاه">
+            <button type="submit" title="جستجو" aria-label="جستجو"><i class="bi bi-search"></i></button>
+        </form>
+
+        <!-- دکمه افزودن محصول جدید -->
+        <a href="{% url 'stores:add_product' %}?store={{ store.slug }}" class="btn btn-primary fw-semibold px-3 rounded-pill shadow-sm">
+            <i class="bi bi-plus-lg"></i> افزودن محصول جدید
+        </a>
+    </div>
+    {% if product_query %}
+        <div class="mb-3 small text-muted">نتایج «{{ product_query }}» — <a href="{% url 'stores:vendor_dashboard' %}?store={{ store.slug }}">پاک کردن جستجو</a></div>
+    {% endif %}
+
+    {% if product_groups %}
+        {% for group in product_groups %}
+            <h6 class="fw-bold text-secondary mt-4 mb-2">
+                <i class="bi bi-folder2-open"></i> {% if group.category %}{{ group.category.name }} <span class="small fw-normal">(واحد: {{ group.category.unit }})</span>{% else %}بدون دسته‌بندی{% endif %}
+                <span class="badge bg-light text-muted border ms-1">{{ group.products|length }}</span>
+            </h6>
+            <ul class="list-group border-0 shadow-sm rounded-4 overflow-hidden">
+                {% for product in group.products %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center py-3 border-0 border-bottom">
+                        <div>
+                            <span class="fw-bold text-dark fs-6">{{ product.name }}</span>
+                            {% if product.is_active %}
+                                <span class="badge bg-success-subtle text-success border border-success-subtle ms-2"><i class="bi bi-check-circle-fill"></i> فعال — نمایش در سایت</span>
+                            {% else %}
+                                <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-2"><i class="bi bi-ban"></i> غیرفعال — برای مشتری نمایش داده نمی‌شود</span>
+                            {% endif %}
+                            {% if product.stock <= 0 %}
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-2"><i class="bi bi-exclamation-triangle-fill"></i> اتمام موجودی</span>
+                            {% endif %}
+                            <span class="text-muted small ms-3">(موجودی: <span class="font-monospace fw-bold" style="direction: ltr; display: inline-block;">{{ product.stock }}</span> {{ product.unit }})</span>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-3">
+                            <span class="badge bg-light text-success border border-success px-3 py-2 fs-6 font-monospace" style="direction: ltr; display: inline-block;">{{ product.price|money }} تومان / {{ product.unit }}</span>
+                            <a href="{% url 'stores:product_edit' product.id %}?store={{ store.slug }}" class="btn btn-outline-primary btn-sm rounded-pill px-3">
+                                <i class="fas fa-edit ms-1"></i> ویرایش
+                            </a>
+                        </div>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endfor %}
+    {% elif product_query %}
+        <p class="text-muted">محصولی با نام «{{ product_query }}» در فروشگاه شما پیدا نشد.</p>
+    {% else %}
+        <p class="text-muted">هنوز محصولی ثبت نکرده‌اید.</p>
+    {% endif %}
+    {% endif %}
+</div>
+{% endblock %}

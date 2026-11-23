@@ -1,0 +1,222 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block content %}
+<style>
+    .order-container { max-width: 760px; margin: 30px auto; background: #fff; padding: 25px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); direction: rtl; text-align: right; }
+    .order-summary { background: #f1f3f5; padding: 15px; border-radius: 6px; margin-bottom: 20px; }
+    .addr-card { display: block; border: 1px solid #ced4da; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; font-weight: normal; }
+    .addr-card:hover { border-color: #198754; }
+    .addr-card input { width: auto; margin-left: 8px; }
+    .addr-card.selected { border-color: #198754; background: #f0fbf4; }
+    .closed-box { background: #cff4fc; border: 1px solid #b6effb; color: #055160; border-radius: 8px; padding: 12px 14px; margin-bottom: 12px; }
+    .closed-box label { font-weight: normal; display: block; margin: 4px 0; }
+    .closed-box input { width: auto; margin-left: 6px; }
+    .store-box { border: 1px solid #dee2e6; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; background: #fff; }
+    .store-box.excluded { opacity: .55; background: #f1f3f5; }
+    .ship-line { font-size: 14px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #dee2e6; }
+    .warn-box { background: #fff3cd; border: 1px solid #ffecb5; color: #664d03; border-radius: 6px; padding: 8px 10px; margin-top: 8px; font-size: 14px; }
+    .totals { background: #f1f3f5; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px; }
+    .totals div { display: flex; justify-content: space-between; margin: 3px 0; }
+    .field-label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; }
+    .btn-submit { background: #28a745; color: white; border: none; padding: 10px 15px; border-radius: 4px; cursor: pointer; font-size: 16px; width: 100%; margin-top: 15px; }
+    .btn-submit:hover { background: #218838; }
+    .errorlist { color: #dc3545; list-style: none; padding: 0; margin: 5px 0 0 0; font-size: 14px; }
+</style>
+
+<div class="container">
+    <div class="order-container">
+        <h2 style="color: #2c3e50; font-size: 22px; margin-bottom: 20px;">تکمیل و ثبت سفارش <i class="bi bi-cart3"></i></h2>
+
+        {% if cart_errors %}
+        <div style="background:#fff3cd;border:1px solid #ffecb5;color:#664d03;padding:10px 14px;border-radius:6px;margin-bottom:12px;">
+            {% for e in cart_errors %}<div><i class="bi bi-exclamation-triangle-fill"></i> {{ e }}</div>{% endfor %}
+            <div style="margin-top:6px;"><a href="{% url 'cart:cart_detail' %}">بازگشت به سبد خرید</a></div>
+        </div>
+        {% endif %}
+
+        <form method="post" id="checkout-form">
+            {% csrf_token %}
+            <input type="hidden" name="recalc" id="recalc-flag" value="">
+
+            <h4 style="font-size: 16px; margin-bottom: 8px;"><i class="bi bi-geo-alt-fill"></i> آدرس تحویل</h4>
+
+            {% if addresses %}
+                {% for a in addresses %}
+                    <label class="addr-card {% if selected_address == a.pk|stringformat:'s' %}selected{% endif %}">
+                        <input type="radio" name="saved_address" value="{{ a.pk }}" data-recalc="1" {% if selected_address == a.pk|stringformat:'s' %}checked{% endif %}>
+                        <strong>{{ a.title }}</strong> — {{ a.full_name }}، {{ a.phone_number }}
+                        {% if a.latitude %}<span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-geo-alt-fill"></i> دارای موقعیت</span>{% else %}<span class="badge bg-secondary-subtle text-secondary border">بدون موقعیت روی نقشه</span>{% endif %}<br>
+                        <span class="text-muted small">{{ a.province }}، {{ a.city }}، {{ a.address }}</span>
+                    </label>
+                {% endfor %}
+                <label class="addr-card {% if not selected_address %}selected{% endif %}">
+                    <input type="radio" name="saved_address" value="" data-recalc="1" {% if not selected_address %}checked{% endif %}>
+                    <strong>آدرس جدید</strong> (ورود دستی اطلاعات تحویل‌گیرنده — مثلاً برای سفارش به شخص دیگر)
+                </label>
+            {% else %}
+                <input type="hidden" name="saved_address" value="">
+                <p class="text-muted small">هنوز آدرسی ذخیره نکرده‌اید. می‌توانید از «حساب کاربری من» آدرس ثبت کنید تا دفعه‌ی بعد انتخاب شود.</p>
+            {% endif %}
+
+            <div id="manual-address" style="margin-top: 12px;">
+                {% for field in form.visible_fields %}
+                    {% if field.name != 'saved_address' and field.name != 'save_address' and field.name != 'address_title' and field.name != 'address_province' and field.name != 'address_city' %}
+                    <div style="margin-bottom: 14px;">
+                        <label class="field-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}<ul class="errorlist"><li>{{ field.errors.0 }}</li></ul>{% endif %}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+
+                <!-- ذخیره‌ی آدرس دستی در «آدرس‌های من» -->
+                <div style="margin-bottom: 14px;">
+                    <label style="font-weight: normal; cursor: pointer;">
+                        <input type="checkbox" name="save_address" id="save-address-check" style="width: auto; margin-left: 6px;" {% if form.save_address.value %}checked{% endif %}>
+                        {{ form.save_address.label }}
+                    </label>
+                    <div id="save-address-fields" style="display: none; margin-top: 10px;">
+                        {% for f in form %}
+                            {% if f.name == 'address_title' or f.name == 'address_province' or f.name == 'address_city' %}
+                            <div style="margin-bottom: 10px;">
+                                <label class="field-label" for="{{ f.id_for_label }}">{{ f.label }}</label>
+                                {{ f }}
+                                {% if f.errors %}<ul class="errorlist"><li>{{ f.errors.0 }}</li></ul>{% endif %}
+                            </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- موقعیت تحویل روی نقشه: برای محاسبه‌ی دقیق فاصله و هزینه‌ی ارسال -->
+                <div style="margin-bottom: 14px;">
+                    {{ form.latitude }}{{ form.longitude }}
+                    {% include 'common/_geo_field.html' with toggle_label="ثبت موقعیت تحویل روی نقشه" confirm_label="استفاده از این موقعیت" %}
+                    {% if form.latitude.errors %}<ul class="errorlist"><li>{{ form.latitude.errors.0 }}</li></ul>{% endif %}
+                    {% if active_location %}
+                    <button type="button" id="use-active-location" class="btn btn-primary btn-sm fw-semibold px-3 rounded-pill shadow-sm mt-2"
+                            data-lat="{{ active_location.lat }}" data-lng="{{ active_location.lng }}">
+                        <i class="fas fa-map-marker-alt ms-1"></i> استفاده از موقعیت انتخاب‌شده‌ی من ({{ active_location.label }})
+                    </button>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="small mt-2 mb-3">
+                {% if point %}
+                    <i class="bi bi-pin-angle-fill"></i> مقصد محاسبه‌ی ارسال: <strong>{{ point_label }}</strong>
+                {% else %}
+                    <span class="text-muted"><i class="bi bi-pin-angle-fill"></i> موقعیت مقصد مشخص نیست؛ هزینه‌ی ارسال فروشگاه‌هایی که به فاصله وابسته‌اند بدون آن محاسبه نمی‌شود.</span>
+                {% endif %}
+            </div>
+
+            <h4 style="font-size: 16px; margin: 18px 0 8px;"><i class="bi bi-basket3"></i> فروشگاه‌ها و کالاها</h4>
+            {% for g in groups %}
+            <div class="store-box {% if g.excluded %}excluded{% endif %}">
+                <div class="d-flex justify-content-between flex-wrap gap-1">
+                    <strong>{{ g.store.name }}</strong>
+                    <span class="small text-muted"><i class="bi bi-truck"></i> {{ g.store.delivery_text }}</span>
+                </div>
+                <ul style="padding-right: 20px; margin: 8px 0 0;">
+                    {% for item in g.items %}
+                        <li>{{ item.product.name }} — تعداد: {{ item.quantity }} {{ item.product.unit }} — {{ item.total_price|money }} تومان</li>
+                    {% endfor %}
+                </ul>
+
+                {% if g.excluded %}
+                    <div class="ship-line"><strong>این فروشگاه از این سفارش حذف می‌شود</strong> (کالاها در سبد خرید می‌مانند).</div>
+                {% else %}
+                    <div class="ship-line">
+                        {% if g.calc.needs_location %}
+                            <i class="bi bi-exclamation-triangle-fill"></i> برای محاسبه‌ی هزینه‌ی ارسال، موقعیت تحویل را روی نقشه مشخص کنید.
+                        {% elif g.calc.free %}
+                            <i class="bi bi-truck"></i> ارسال: <strong>رایگان</strong>{% if g.calc.distance_text %} — فاصله‌ی تا مقصد: {{ g.calc.distance_text }}{% endif %}
+                        {% else %}
+                            <i class="bi bi-truck"></i> هزینه‌ی ارسال: <strong>{{ g.calc.fee|money }} تومان</strong>{% if g.calc.distance_text %} — فاصله‌ی تا مقصد: {{ g.calc.distance_text }}{% endif %}
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if g.calc.out_of_range %}
+                    <div class="warn-box" style="background:#f8d7da;border-color:#f5c2c7;color:#842029;">
+                        <i class="bi bi-slash-circle-fill"></i> این فروشگاه به این آدرس ارسال نمی‌کند (شعاع ارسال {{ g.store.delivery_radius_km|floatformat:"-1" }} کیلومتر، فاصله‌ی شما {{ g.calc.distance_text }}).
+                        <label style="display:block; font-weight: normal; margin-top: 6px;">
+                            <input type="checkbox" name="range_{{ g.store.id }}" value="remove" data-recalc="1" style="width:auto; margin-left: 6px;" {% if g.range_ack %}checked{% endif %}>
+                            کالاهای این فروشگاه از این سفارش حذف شوند (در سبد خرید می‌مانند)
+                        </label>
+                        <div class="small">یا آدرس دیگری انتخاب کنید.</div>
+                    </div>
+                {% elif g.calc.far %}
+                    <div class="warn-box"><i class="bi bi-stopwatch"></i> فاصله‌ی این فروشگاه تا مقصد زیاد است ({{ g.calc.distance_text }})؛ ممکن است ارسال دیرتر انجام شود.</div>
+                {% endif %}
+
+                {% if g.closed %}
+                    <div class="closed-box" style="margin-top: 8px; margin-bottom: 0;">
+                        <strong><i class="bi bi-clock"></i> «{{ g.store.name }}» الان بسته است</strong> (ساعت کاری: {{ g.store.hours_text }})
+                        <label><input type="radio" name="closed_{{ g.store.id }}" value="wait" data-recalc="1" {% if g.closed_choice == 'wait' %}checked{% endif %}>
+                            کالاهای این فروشگاه در <strong>اولین ساعت کاری</strong> ({{ g.store.opening_text }}) ارسال شود</label>
+                        <label><input type="radio" name="closed_{{ g.store.id }}" value="remove" data-recalc="1" {% if g.closed_choice == 'remove' %}checked{% endif %}>
+                            کالاهای این فروشگاه از این سفارش حذف شوند (در سبد می‌مانند)</label>
+                    </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+
+            <div class="totals">
+                <div><span>جمع کالاها</span><span>{{ items_total|money }} تومان</span></div>
+                <div><span>هزینه‌ی ارسال</span><span>{{ delivery_total|money }} تومان</span></div>
+                <div style="font-weight: bold; border-top: 1px solid #ced4da; padding-top: 6px; margin-top: 6px;"><span>مبلغ قابل پرداخت</span><span>{{ payable_total|money }} تومان</span></div>
+            </div>
+
+            <button type="submit" class="btn-submit">ثبت نهایی سفارش و رفتن به پرداخت</button>
+        </form>
+    </div>
+</div>
+
+{% include 'common/_geo_js.html' %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var form = document.getElementById('checkout-form');
+    var flag = document.getElementById('recalc-flag');
+
+    // آدرس ذخیره‌شده انتخاب شده → دوباره آدرس پرسیده نمی‌شود
+    var radios = document.querySelectorAll('input[name="saved_address"][type="radio"]');
+    var manual = document.getElementById('manual-address');
+    function sync() {
+        var chosen = document.querySelector('input[name="saved_address"][type="radio"]:checked');
+        var useSaved = chosen && chosen.value !== '';
+        manual.style.display = useSaved ? 'none' : 'block';
+        radios.forEach(function (r) { r.closest('.addr-card').classList.toggle('selected', r.checked); });
+    }
+    radios.forEach(function (r) { r.addEventListener('change', sync); });
+    sync();
+
+    // هر تغییری که مبلغ/فاصله را عوض می‌کند، فقط «محاسبه‌ی دوباره» انجام می‌دهد (سفارشی ثبت نمی‌شود)
+    function recalc() {
+        try { sessionStorage.setItem('checkoutScroll', String(window.scrollY)); } catch (e) {}
+        flag.value = '1';
+        form.submit();
+    }
+    form.querySelectorAll('[data-recalc]').forEach(function (el) { el.addEventListener('change', recalc); });
+    form.addEventListener('fmgeo:confirm', recalc);   // نقطه‌ی جدید روی نقشه تأیید شد
+
+    var saveCheck = document.getElementById('save-address-check');
+    var saveFields = document.getElementById('save-address-fields');
+    function syncSave() { saveFields.style.display = saveCheck.checked ? 'block' : 'none'; }
+    if (saveCheck) { saveCheck.addEventListener('change', syncSave); syncSave(); }
+
+    var useActive = document.getElementById('use-active-location');
+    if (useActive) useActive.addEventListener('click', function () {
+        form.querySelector('input[name="latitude"]').value = parseFloat(useActive.dataset.lat).toFixed(6);
+        form.querySelector('input[name="longitude"]').value = parseFloat(useActive.dataset.lng).toFixed(6);
+        recalc();
+    });
+
+    try {
+        var y = sessionStorage.getItem('checkoutScroll');
+        if (y !== null) { window.scrollTo(0, parseInt(y, 10)); sessionStorage.removeItem('checkoutScroll'); }
+    } catch (e) {}
+});
+</script>
+{% endblock %}

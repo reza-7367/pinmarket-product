@@ -1,0 +1,36 @@
+{% load jalali %}{% comment %}کارت فروشگاه (کل کارت قابل‌کلیک است). ورودی: store{% endcomment %}
+<article class="fm-store">
+    {% if store.logo %}
+        <img src="{{ store.logo.url }}" alt="{{ store.name }}" class="fm-store__logo" loading="lazy">
+    {% else %}
+        <div class="fm-store__logo"><i class="bi bi-shop"></i></div>
+    {% endif %}
+
+    <h3 class="fm-store__name">{{ store.name }}</h3>
+
+    <div class="fm-store__meta">
+        <span><i class="bi bi-geo-alt"></i> <strong>محله:</strong> {{ store.neighborhood }}</span>
+        <span><i class="bi bi-bag"></i> <strong>حداقل سفارش:</strong> {{ store.min_order_amount|money }} تومان</span>
+    </div>
+
+    <div class="fm-store__chips">
+        {% for chip in store.delivery_chips %}
+            <span class="fm-chip{% if chip.kind == 'accent' %} fm-chip--accent{% endif %}"{% if chip.title %} title="{{ chip.title }}"{% endif %}><i class="bi {{ chip.icon }}"></i> {{ chip.text }}</span>
+        {% endfor %}
+    </div>
+
+    <div class="fm-store__chips">
+        {% if store.is_open_now %}
+            <span class="fm-chip fm-chip--primary"><i class="bi bi-circle-fill"></i> باز است</span>
+        {% else %}
+            <span class="fm-chip fm-chip--danger"><i class="bi bi-circle-fill"></i> بسته است</span>
+        {% endif %}
+        <span class="fm-chip"><i class="bi bi-clock"></i> {{ store.hours_text }}</span>
+        {% if store.distance_text %}<span class="fm-chip"><i class="bi bi-geo-alt-fill"></i> {{ store.distance_text }}</span>{% endif %}
+        {% if store.out_of_range %}<span class="fm-chip fm-chip--danger"><i class="bi bi-ban"></i> به موقعیت شما ارسال نمی‌کند ({{ store.distance_text }})</span>{% endif %}
+    </div>
+
+    <div class="fm-store__actions">
+        <a href="{% url 'stores:store_detail' store.slug %}" class="fm-btn-outline stretched-link">ورود به فروشگاه</a>
+    </div>
+</article>

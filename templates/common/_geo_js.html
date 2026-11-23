@@ -1,0 +1,148 @@
+<script>
+/* بارگذاری Leaflet و راه‌اندازی همه‌ی کامپوننت‌های .fm-geo-field (یک بار برای هر صفحه) */
+(function () {
+    if (window.FMGeoLoaded) return;
+    window.FMGeoLoaded = true;
+
+    var BASE = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/';
+    var TEHRAN = [35.6892, 51.3890];
+    var IRAN_BOUNDS = {{ iran_bounds_json|safe }};   // [جنوب، شمال، غرب، شرق] از common.geo.IRAN_BOUNDS
+    var waiting = [], state = 'idle';
+
+    window.FMLoadLeaflet = function (cb) {
+        if (window.L) { cb(true); return; }
+        waiting.push(cb);
+        if (state === 'loading') return;
+        state = 'loading';
+        var css = document.createElement('link');
+        css.rel = 'stylesheet'; css.href = BASE + 'leaflet.min.css';
+        document.head.appendChild(css);
+        var js = document.createElement('script');
+        js.src = BASE + 'leaflet.min.js';
+        js.onload = function () {
+            state = 'ready';
+            L.Icon.Default.imagePath = BASE + 'images/';
+            waiting.splice(0).forEach(function (f) { f(true); });
+        };
+        js.onerror = function () {
+            state = 'idle';
+            waiting.splice(0).forEach(function (f) { f(false); });
+        };
+        document.head.appendChild(js);
+    };
+    window.FMTileLayer = function () {
+        // برای تولید، متغیر محیطی MAP_TILE_URL را با سرویس نقشه‌ی دارای کلید (نشان، بلد، ...) تنظیم کنید
+        // referrerPolicy: سرورهای نقشه Referer معتبر می‌خواهند (وگرنه ۴۰۳ «Access blocked» می‌دهند)
+        return L.tileLayer('{{ map_tile_url|escapejs }}', {
+            maxZoom: 19, attribution: '{{ map_tile_attribution|escapejs }}', referrerPolicy: 'origin'
+        });
+    };
+    function inIran(lat, lng) { return lat >= IRAN_BOUNDS[0] && lat <= IRAN_BOUNDS[1] && lng >= IRAN_BOUNDS[2] && lng <= IRAN_BOUNDS[3]; }
+
+    function initField(field) {
+        if (field._fmInit) return;
+        field._fmInit = true;
+        var q = function (s) { return field.querySelector(s); };
+        var form = field.closest('form');
+        var latIn = form ? form.querySelector('input[name="latitude"]') : null;
+        var lngIn = form ? form.querySelector('input[name="longitude"]') : null;
+        var alwaysOpen = field.dataset.open === '1';
+        var panel = q('.fm-geo-panel'), mapDiv = q('.fm-geo-map'), coordsEl = q('.fm-geo-coords'), msgEl = q('.fm-geo-msg');
+        var statusEl = q('.fm-geo-status'), clearBtn = q('.fm-geo-clear'), toggleBtn = q('.fm-geo-toggle'), cancelBtn = q('.fm-geo-cancel');
+        var map = null, marker = null, picked = null, source = 'map';
+
+        function showCoords() {
+            coordsEl.textContent = picked ? picked.lat.toFixed(6) + ' , ' + picked.lng.toFixed(6) : '—';
+        }
+        function refreshStatus() {
+            var has = latIn && lngIn && latIn.value && lngIn.value;
+            if (statusEl) statusEl.textContent = has ? 'موقعیت ثبت شده است' : '';
+            if (clearBtn) clearBtn.style.display = has ? 'inline-block' : 'none';
+        }
+        function loadFromInputs() {
+            picked = null;
+            if (latIn && lngIn && latIn.value && lngIn.value) {
+                var la = parseFloat(latIn.value), ln = parseFloat(lngIn.value);
+                if (!isNaN(la) && !isNaN(ln)) picked = { lat: la, lng: ln };
+            }
+            showCoords(); refreshStatus();
+        }
+        function place(lat, lng, recenter) {
+            picked = { lat: lat, lng: lng };
+            msgEl.textContent = '';
+            if (map) {
+                if (!marker) {
+                    marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+                    marker.on('dragend', function () {
+                        var p = marker.getLatLng();
+                        picked = { lat: p.lat, lng: p.lng }; source = 'map'; showCoords();
+                    });
+                } else { marker.setLatLng([lat, lng]); }
+                if (recenter) map.setView([lat, lng], 16);
+            }
+            showCoords();
+        }
+        function ensureMap() {
+            window.FMLoadLeaflet(function (ok) {
+                if (!ok) {
+                    mapDiv.innerHTML = '<div class="p-3 text-danger small">بارگذاری نقشه ممکن نشد (اتصال اینترنت یا فیلترشکن را بررسی کنید). می‌توانید از «تشخیص خودکار موقعیت من» استفاده کنید.</div>';
+                    return;
+                }
+                if (map) { map.invalidateSize(); return; }
+                map = L.map(mapDiv).setView(picked ? [picked.lat, picked.lng] : TEHRAN, picked ? 16 : 11);
+                FMTileLayer().addTo(map);
+                map.on('click', function (e) { source = 'map'; place(e.latlng.lat, e.latlng.lng, false); });
+                if (picked) place(picked.lat, picked.lng, false);
+                setTimeout(function () { map.invalidateSize(); }, 60);
+            });
+        }
+        field._fmEnsureMap = ensureMap;
+
+        if (toggleBtn) toggleBtn.addEventListener('click', function () {
+            var show = panel.style.display === 'none';
+            panel.style.display = show ? 'block' : 'none';
+            if (show) { loadFromInputs(); ensureMap(); }
+        });
+        if (cancelBtn) cancelBtn.addEventListener('click', function () { loadFromInputs(); panel.style.display = 'none'; });
+        if (clearBtn) clearBtn.addEventListener('click', function () {
+            if (latIn) latIn.value = ''; if (lngIn) lngIn.value = '';
+            picked = null;
+            if (marker && map) { map.removeLayer(marker); marker = null; }
+            showCoords(); refreshStatus();
+        });
+        q('.fm-geo-auto').addEventListener('click', function () {
+            if (!navigator.geolocation) { msgEl.textContent = 'مرورگر شما از موقعیت‌یابی پشتیبانی نمی‌کند؛ روی نقشه کلیک کنید.'; return; }
+            msgEl.textContent = ''; coordsEl.textContent = 'در حال دریافت موقعیت...';
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                source = 'gps'; place(pos.coords.latitude, pos.coords.longitude, true);
+            }, function () {
+                showCoords();
+                msgEl.textContent = 'دریافت خودکار موقعیت ممکن نشد (دسترسی داده نشد یا سایت روی https نیست). روی نقشه کلیک کنید.';
+            }, { enableHighAccuracy: true, timeout: 15000 });
+        });
+        q('.fm-geo-confirm').addEventListener('click', function () {
+            if (!picked) { msgEl.textContent = 'ابتدا یک نقطه روی نقشه انتخاب کنید یا از تشخیص خودکار استفاده کنید.'; return; }
+            if (!inIran(picked.lat, picked.lng)) { msgEl.textContent = 'این نقطه خارج از محدوده‌ی ایران است.'; return; }
+            if (latIn && lngIn) {
+                latIn.value = picked.lat.toFixed(6); lngIn.value = picked.lng.toFixed(6);
+                refreshStatus();
+                if (!alwaysOpen) panel.style.display = 'none';
+            }
+            field.dispatchEvent(new CustomEvent('fmgeo:confirm', { bubbles: true, detail: { lat: picked.lat, lng: picked.lng, source: source } }));
+        });
+
+        loadFromInputs();
+    }
+
+    function initAll(root) { (root || document).querySelectorAll('.fm-geo-field').forEach(initField); }
+    document.addEventListener('DOMContentLoaded', function () { initAll(); });
+    // مودال‌ها: نقشه فقط وقتی مودال دیده می‌شود ساخته/اصلاح اندازه می‌شود
+    document.addEventListener('shown.bs.modal', function (e) {
+        e.target.querySelectorAll('.fm-geo-field').forEach(function (f) {
+            initField(f);
+            var panel = f.querySelector('.fm-geo-panel');
+            if (f.dataset.open === '1' || (panel && panel.style.display !== 'none')) f._fmEnsureMap();
+        });
+    });
+})();
+</script>

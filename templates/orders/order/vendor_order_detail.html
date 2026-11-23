@@ -1,0 +1,182 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block content %}
+<div class="container-fluid py-4 px-4" dir="rtl">
+    <!-- هدر مرسوله -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <h2 class="fw-bold text-dark mb-1">جزئیات سفارش</h2>
+            <p class="text-muted mb-0">
+                فروشگاه: <span class="fw-semibold text-primary">{{ vendor_order.store.name }}</span> | 
+                شماره سفارش: <span class="font-monospace fw-bold text-dark">{{ vendor_order.tracking_code }}</span> | 
+                تاریخ ثبت: <span class="font-monospace fw-bold text-dark" style="direction: ltr; display: inline-block;">{{ vendor_order.created|jdatetime }}</span>
+                {% if vendor_order.deliver_at_opening %}<span class="badge bg-info text-dark ms-2"><i class="bi bi-clock"></i> ارسال در اولین ساعت کاری ({{ vendor_order.store.opening_text }})</span>{% endif %}
+            </p>
+        </div>
+        <a href="{% url 'orders:vendor_order_list' vendor_order.store.slug %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به مدیریت سفارش‌ها</a>
+    </div>
+
+    <!-- تغییر وضعیت مرسوله -->
+    <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h5 class="fw-bold text-dark mb-2"><i class="fas fa-exchange-alt text-primary ms-2"></i>وضعیت مرسوله</h5>
+                <span class="badge px-3 py-2 fs-6
+                    {% if vendor_order.status == 'pending' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle
+                    {% elif vendor_order.status == 'processing' %}bg-info-subtle text-info-emphasis border border-info-subtle
+                    {% elif vendor_order.status == 'shipped' %}bg-primary-subtle text-primary-emphasis border border-primary-subtle
+                    {% elif vendor_order.status == 'completed' %}bg-success-subtle text-success-emphasis border border-success-subtle
+                    {% elif vendor_order.status == 'cancelled' %}bg-danger-subtle text-danger-emphasis border border-danger-subtle{% endif %}">
+                    {{ vendor_order.get_status_display }}
+                </span>
+                {% if vendor_order.status == 'cancelled' and vendor_order.cancel_reason %}<div class="small text-danger mt-2"><strong>علت لغو:</strong> {{ vendor_order.cancel_reason }}</div>{% endif %}
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                {% for action in actions %}
+                    {% if action.status == 'cancelled' %}
+                    {% if can_cancel %}
+                    <details class="d-inline-block">
+                        <summary class="btn btn-danger fw-semibold px-3 rounded-pill shadow-sm" style="list-style: none; cursor: pointer;"><i class="bi bi-x-circle-fill"></i> لغو مرسوله</summary>
+                        <form method="post" action="{% url 'orders:vendor_order_status' vendor_order.id %}" class="card card-body mt-2 shadow-sm border-danger" style="min-width: 300px; max-width: 440px;">
+                            {% csrf_token %}
+                            <input type="hidden" name="status" value="cancelled">
+                            <label class="form-label fw-bold small" for="reason_choice">علت لغو <span class="text-muted fw-normal">(به مشتری نمایش داده می‌شود)</span></label>
+                            <select name="reason_choice" id="reason_choice" class="form-select" required>
+                                <option value="">— انتخاب کنید —</option>
+                                {% for value, label in cancel_reasons %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                            </select>
+                            <textarea name="reason_text" rows="2" maxlength="200" class="form-control mt-2" placeholder="توضیح بیشتر (برای «سایر موارد» الزامی است)"></textarea>
+                            <div class="small text-muted mt-2">لغو نهایی است و موجودی کالاها به انبار برمی‌گردد.</div>
+                            <button type="submit" class="btn btn-danger fw-semibold rounded-pill mt-2" onclick="return confirm('لغو مرسوله نهایی است. ادامه می‌دهید؟');">تأیید لغو مرسوله</button>
+                        </form>
+                    </details>
+                    {% endif %}
+                    {% else %}
+                    <form method="post" action="{% url 'orders:vendor_order_status' vendor_order.id %}" class="d-inline">
+                        {% csrf_token %}
+                        <input type="hidden" name="status" value="{{ action.status }}">
+                        <button type="submit" class="btn {{ action.style }} fw-semibold px-3 rounded-pill shadow-sm"><i class="bi {{ action.icon }}"></i> {{ action.label }}</button>
+                    </form>
+                    {% endif %}
+                {% empty %}
+                    <span class="text-muted small">این مرسوله در وضعیت نهایی است و تغییری برای آن ممکن نیست.</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- اطلاعات مرجع (سفارش‌دهنده، گیرنده و اطلاعات مرسوله) -->
+    <div class="row g-4 mb-4">
+        <!-- ۱. مشخصات سفارش‌دهنده -->
+        <div class="col-xl-4">
+            <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h5 class="fw-bold text-dark mb-3"><i class="fas fa-user-circle text-primary ms-2"></i>مشخصات سفارش‌دهنده</h5>
+                <p class="mb-2"><strong>نام کاربر:</strong> <span class="text-primary fw-semibold">
+                    {% if vendor_order.order.user.first_name or vendor_order.order.user.last_name %}
+                        {{ vendor_order.order.user.first_name }} {{ vendor_order.order.user.last_name }}
+                    {% else %}
+                        ثبت‌نشده
+                    {% endif %}
+                </span></p>
+                <p class="mb-0"><strong>موبایل:</strong> <span class="text-primary fw-semibold font-monospace" style="direction: ltr; display: inline-block;">{{ vendor_order.order.user.username }}</span></p>
+            </div>
+        </div>
+
+        <!-- ۲. مشخصات گیرنده -->
+        <div class="col-xl-4">
+            <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h5 class="fw-bold text-dark mb-3"><i class="fas fa-user-tag text-danger ms-2"></i>مشخصات گیرنده</h5>
+                <p class="mb-2"><strong>نام گیرنده:</strong> <span class="text-danger fw-semibold">{{ vendor_order.order.first_name }} {{ vendor_order.order.last_name }}</span></p>
+                <p class="mb-2"><strong>تلفن تماس:</strong> <span class="text-danger fw-semibold font-monospace" style="direction: ltr; display: inline-block;">{{ vendor_order.order.phone_number }}</span></p>
+                <p class="mb-0"><strong>آدرس دقیق:</strong> <span class="text-dark fw-medium lh-base">{{ vendor_order.order.address }}</span></p>
+            </div>
+        </div>
+
+        <!-- ۳. اطلاعات مرسوله -->
+        <div class="col-xl-4">
+            <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+                <h5 class="fw-bold text-dark mb-3"><i class="fas fa-info-circle text-success ms-2"></i>اطلاعات مرسوله</h5>
+                <p class="mb-2"><strong>وضعیت پرداخت:</strong> 
+                    {% if vendor_order.order.paid %}
+                        <span class="text-success fw-semibold">پرداخت موفق <i class="bi bi-check-circle-fill"></i></span>
+                    {% else %}
+                        <span class="text-danger fw-semibold">پرداخت ناموفق <i class="bi bi-x-circle-fill"></i></span>
+                    {% endif %}
+                </p>
+                {% if vendor_order.delivery_distance_km is not None %}
+                <p class="mb-2"><strong>فاصله‌ی تا مقصد:</strong> {{ vendor_order.delivery_distance_km }} کیلومتر</p>
+                {% endif %}
+                {% if vendor_order.order.has_location %}
+                <p class="mb-2"><strong>مقصد روی نقشه:</strong> <a href="{{ vendor_order.order.map_url }}" target="_blank" rel="noopener" class="fw-semibold"><i class="bi bi-geo-alt-fill"></i> مشاهده‌ی موقعیت تحویل</a></p>
+                {% endif %}
+                <p class="mb-2"><strong>هزینه‌ی ارسال (طبق شرایط شما):</strong> {% if vendor_order.delivery_fee %}{{ vendor_order.delivery_fee|money }} تومان{% else %}رایگان{% endif %}</p>
+                <p class="mb-0"><strong>مجموع مبلغ این مرسوله:</strong> <span class="text-success fw-bold fs-5">{{ vendor_order.get_total_cost|money }} تومان</span></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- جدول اقلام این مرسوله -->
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4">
+        <div class="card-header bg-light py-3 px-4">
+            <h5 class="fw-bold text-dark mb-0"><i class="fas fa-boxes text-primary ms-2"></i>محصولات موجود در این مرسوله</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="bg-light text-secondary text-uppercase fs-7">
+                    <tr class="text-center">
+                        <th class="py-3 px-4 text-start">محصول</th>
+                        <th class="py-3 text-center text-nowrap">قیمت واحد</th>
+                        <th class="py-3 text-center text-nowrap">تعداد</th>
+                        <th class="py-3 text-end px-4 text-nowrap">قیمت کل</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in vendor_order.items.all %}
+                        <tr>
+                            <td class="px-4 py-3 text-start">
+                                <div class="d-flex align-items-center gap-3">
+                                    {% if item.product.image %}
+                                        <img src="{{ item.product.image.url }}" alt="{{ item.product.name }}" class="rounded-3 border" style="width: 50px; height: 50px; object-fit: cover;">
+                                    {% endif %}
+                                    <div>
+                                        <h6 class="fw-semibold text-dark mb-0">{{ item.product.name }}</h6>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="text-center fw-medium text-nowrap">{{ item.price|money }} تومان</td>
+                            <td class="text-center font-monospace fw-bold text-nowrap">{{ item.quantity }}</td>
+                            <td class="text-end px-4 fw-bold text-success text-nowrap">{{ item.get_cost|money }} تومان</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot class="table-light">
+                    <tr>
+                        <td colspan="3" class="text-end py-2 px-4">هزینه‌ی ارسال:</td>
+                        <td class="text-end px-4 py-2 text-nowrap">{% if vendor_order.delivery_fee %}{{ vendor_order.delivery_fee|money }} تومان{% else %}رایگان{% endif %}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="3" class="text-end fw-bold py-3 px-4">جمع کل این مرسوله:</td>
+                        <td class="text-end px-4 fw-bold text-success py-3 text-nowrap">{{ vendor_order.get_total_cost|money }} تومان</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    {% if status_logs %}
+    <div class="card border-0 shadow-sm rounded-4 p-4 mt-4">
+        <h5 class="fw-bold text-dark mb-3"><i class="fas fa-history text-secondary ms-2"></i>تاریخچه‌ی وضعیت</h5>
+        <ul class="list-unstyled mb-0">
+            {% for log in status_logs %}
+            <li class="mb-2 small">
+                <span class="font-monospace text-muted" style="direction: ltr; display: inline-block;">{{ log.created|jdatetime }}</span>
+                — از «{{ log.from_display }}» به «<strong>{{ log.to_display }}</strong>»
+                <span class="text-muted">({% if log.changed_by %}{% if log.changed_by.first_name or log.changed_by.last_name %}{{ log.changed_by.first_name }} {{ log.changed_by.last_name }}{% else %}{{ log.changed_by.username }}{% endif %}{% else %}سیستم{% endif %})</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

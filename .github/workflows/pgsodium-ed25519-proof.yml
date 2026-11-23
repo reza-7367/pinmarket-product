@@ -1,0 +1,1216 @@
+name: PostgreSQL 18 pgsodium Ed25519 Compatibility Proof
+
+on:
+  push:
+    branches:
+      - architecture/reconciliation-v3.2
+      - integration/geo-postgis
+    paths:
+      - ".github/workflows/pgsodium-ed25519-proof.yml"
+      - "devtools/postgres_privilege_proof/**"
+      - "devtools/ed25519_envelope_proof/codec.py"
+      - "devtools/ed25519_envelope_proof/test_codec.py"
+      - "devtools/ed25519_envelope_proof/payloads.py"
+      - "devtools/ed25519_envelope_proof/test_payloads.py"
+      - "devtools/ed25519_envelope_proof/postgres_parser.sql"
+      - "devtools/ed25519_envelope_proof/postgres_verifier_provision.sql"
+      - "devtools/ed25519_envelope_proof/postgres_verifier_runtime.sql"
+      - "devtools/ed25519_envelope_proof/postgres_payload_parser.sql"
+      - "devtools/ed25519_envelope_proof/postgres_catalog_authorization_proof.sql"
+      - "devtools/ed25519_envelope_proof/test_postgres_catalog_authorization.py"
+      - "devtools/ed25519_envelope_proof/postgres_signed_role_mutation_provision.sql"
+      - "devtools/ed25519_envelope_proof/postgres_signed_role_mutation_assertions.sql"
+      - "devtools/ed25519_envelope_proof/postgres_category_transfer_proof.sql"
+      - "devtools/ed25519_envelope_proof/postgres_category_transfer_lifecycle_proof.sql"
+      - "devtools/ed25519_envelope_proof/postgres_category_transfer_assertions.sql"
+      # Product-create SQL is part of the required signed-operation proof.
+      - "devtools/ed25519_envelope_proof/postgres_product_create_proof.sql"
+      - "devtools/ed25519_envelope_proof/postgres_product_create_runtime.sql"
+      - "devtools/ed25519_envelope_proof/postgres_product_create_failure_setup.sql"
+      - "devtools/ed25519_envelope_proof/postgres_product_create_failure_assertions.sql"
+      - "devtools/ed25519_envelope_proof/postgres_product_create_failure_teardown.sql"
+      - "devtools/ed25519_envelope_proof/postgres_product_create_concurrency_assertions.sql"
+      - "devtools/ed25519_envelope_proof/test_postgres_category_transfer.py"
+      - "devtools/ed25519_envelope_proof/test_postgres_replay_concurrency.py"
+      - "devtools/ed25519_envelope_proof/postgres_key_lifecycle_proof.sql"
+      - "devtools/ed25519_envelope_proof/postgres_replay_provision.sql"
+      - "devtools/ed25519_envelope_proof/postgres_replay_runtime.sql"
+      - "devtools/ed25519_envelope_proof/postgres_replay_assertions.sql"
+      - "devtools/ed25519_envelope_proof/test_postgres_replay_concurrency.py"
+      - "devtools/ed25519_envelope_proof/test_postgres_key_revocation_concurrency.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pgsodium-ed25519-proof-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pgsodium-postgres18:
+    # postgis=false is the control run (pgsodium only, as before).
+    # postgis=true runs the identical proofs in a cluster and database that ALSO
+    # has PostGIS installed, which is the target production shape after the Geo
+    # integration (DM-080/DM-081).
+    name: pgsodium-postgres18 (postgis=${{ matrix.postgis }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        postgis: [false, true]
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Install PostgreSQL 18 and build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg build-essential git pkg-config python3-pip postgresql-common
+          # pgsodium v3.1.11 uses IPcrypt APIs introduced in libsodium 1.0.21.
+          # Ubuntu 24.04's packaged libsodium is older, so build the pinned upstream
+          # 1.0.22 release and verify its immutable release-asset SHA-256 first.
+          curl -fsSLo /tmp/libsodium-1.0.22.tar.gz https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz
+          echo "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349  /tmp/libsodium-1.0.22.tar.gz" | sha256sum --check -
+          tar -xzf /tmp/libsodium-1.0.22.tar.gz -C /tmp
+          cd /tmp/libsodium-1.0.22
+          ./configure --prefix=/usr/local --disable-static
+          make -j"$(nproc)"
+          sudo make install
+          sudo ldconfig
+          pkg-config --modversion libsodium
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+            | sudo gpg --dearmor --yes -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] http://apt.postgresql.org/pub/repos/apt noble-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-18 postgresql-server-dev-18 postgresql-client-18
+          /usr/lib/postgresql/18/bin/pg_config --version
+
+      - name: Build pinned pgsodium release
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch v3.1.11 https://github.com/michelp/pgsodium.git /tmp/pgsodium
+          cd /tmp/pgsodium
+          test "$(git rev-parse HEAD)" = "a8b8a2739bab1f7a07445b1c911e2bd1abf67784"
+          make PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
+          sudo make install PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
+          grep -E '^default_version' /usr/share/postgresql/18/extension/pgsodium.control
+
+      - name: Start isolated PostgreSQL 18 and install extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          if sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { found=1 } END { exit !found }'; then
+            sudo pg_ctlcluster 18 main start
+          else
+            sudo pg_createcluster 18 main --start
+          fi
+          # pg_createcluster may choose 5433 when another PostgreSQL major owns 5432.
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+          echo "Using PostgreSQL 18 cluster port: $PG18_PORT"
+          sudo -u postgres pg_isready --host=/var/run/postgresql --port="$PG18_PORT" --dbname=postgres
+
+          # pgsodium registers pgsodium.enable_event_trigger only when preloaded.
+          # Its preload also requires a server-key script; use a fresh ephemeral
+          # key in this disposable CI cluster, never a project or production key.
+          sudo install -m 0755 /dev/stdin /usr/local/bin/pgsodium-ci-getkey <<'SH'
+          #!/bin/sh
+          exec /usr/bin/openssl rand -hex 32
+          SH
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+          ALTER SYSTEM SET shared_preload_libraries = 'pgsodium';
+          ALTER SYSTEM SET pgsodium.getkey_script = '/usr/local/bin/pgsodium-ci-getkey';
+          ALTER SYSTEM SET pgsodium.enable_event_trigger = 'off';
+          SQL
+          sudo pg_ctlcluster 18 main restart
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+          sudo -u postgres pg_isready --host=/var/run/postgresql --port="$PG18_PORT" --dbname=postgres
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+          SHOW shared_preload_libraries;
+          SHOW pgsodium.enable_event_trigger;
+          CREATE EXTENSION pgsodium;
+          SELECT current_setting('server_version'), extversion
+          FROM pg_extension
+          WHERE extname = 'pgsodium';
+          SELECT to_regprocedure('pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)') IS NOT NULL
+            AS detached_ed25519_verifier_available;
+          SQL
+
+      - name: Install PostGIS 3.6.x into the same cluster and database
+        if: matrix.postgis
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Target series is 3.6.x (DM-091), the same series as the postgis/postgis:18-3.6 image
+          # used by every Django job. Never silently accept another series.
+          sudo apt-get update
+          echo "PGDG offers:"; apt-cache madison postgresql-18-postgis-3 || true
+          CAND="$(apt-cache madison postgresql-18-postgis-3 | awk '{print $3}' | grep -E '^3\.6\.' | sort -V | tail -1 || true)"
+          if [ -n "$CAND" ]; then
+            echo "Installing PGDG package version $CAND"
+            sudo apt-get install -y --no-install-recommends \
+              "postgresql-18-postgis-3=$CAND" "postgresql-18-postgis-3-scripts=$CAND"
+          else
+            echo "No 3.6.x PostGIS package for PostgreSQL 18 in PGDG; building the latest 3.6.x release from source."
+            sudo apt-get install -y --no-install-recommends autoconf automake libtool xsltproc \
+              libgeos-dev libproj-dev libgdal-dev libjson-c-dev libxml2-dev libprotobuf-c-dev protobuf-c-compiler libpcre2-dev
+            TAG="$(git ls-remote --tags --refs https://github.com/postgis/postgis.git '3.6.*' | awk -F/ '{print $3}' | grep -E '^3\.6\.[0-9]+$' | sort -V | tail -1)"
+            test -n "$TAG"
+            echo "Building PostGIS $TAG"
+            curl -fsSLo /tmp/postgis.tar.gz "https://download.osgeo.org/postgis/source/postgis-${TAG}.tar.gz"
+            sha256sum /tmp/postgis.tar.gz
+            tar -xzf /tmp/postgis.tar.gz -C /tmp
+            cd "/tmp/postgis-${TAG}"
+            ./configure --with-pgconfig=/usr/lib/postgresql/18/bin/pg_config
+            make -j"$(nproc)"
+            sudo make install
+          fi
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+          # Same database ("postgres") that every later proof runs in.
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+          CREATE EXTENSION postgis;
+          SELECT extname, extversion FROM pg_extension WHERE extname IN ('pgsodium', 'postgis') ORDER BY extname;
+          SELECT postgis_full_version();
+          DO $version$
+          BEGIN
+            IF postgis_lib_version() NOT LIKE '3.6.%' THEN
+              RAISE EXCEPTION 'PostGIS % is not in the 3.6.x target series (DM-091)', postgis_lib_version();
+            END IF;
+          END
+          $version$;
+          DO $check$
+          BEGIN
+            IF (SELECT count(*) FROM pg_extension WHERE extname IN ('pgsodium', 'postgis')) <> 2 THEN
+              RAISE EXCEPTION 'pgsodium and postgis are not both installed in this database';
+            END IF;
+          END
+          $check$;
+          SQL
+
+      - name: Verify detached Ed25519 signatures from an external Python signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --break-system-packages --no-cache-dir 'PyNaCl==1.5.0' 'psycopg[binary]==3.2.6'
+          python3 - <<'PY' > "$RUNNER_TEMP/ed25519-vectors.env"
+          from nacl.signing import SigningKey
+          import os
+          key = SigningKey.generate()
+          message = b"pinmarket-ed25519-postgresql18-proof-v1"
+          signature = key.sign(message).signature
+          print(f"PUBLIC_KEY_HEX={key.verify_key.encode().hex()}")
+          print(f"SIGNATURE_HEX={signature.hex()}")
+          print(f"MESSAGE_HEX={message.hex()}")
+          PY
+          source "$RUNNER_TEMP/ed25519-vectors.env"
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" -v ON_ERROR_STOP=1 -d postgres \
+            -v public_key_hex="$PUBLIC_KEY_HEX" \
+            -v signature_hex="$SIGNATURE_HEX" \
+            -v message_hex="$MESSAGE_HEX" <<'SQL'
+          CREATE TEMP TABLE ed25519_proof_vectors AS
+          SELECT decode(:'public_key_hex', 'hex') AS public_key,
+                 decode(:'signature_hex', 'hex') AS signature,
+                 decode(:'message_hex', 'hex') AS message;
+          DO $proof$
+          DECLARE
+            v_public_key bytea;
+            v_signature bytea;
+            v_message bytea;
+          BEGIN
+            SELECT public_key, signature, message
+              INTO v_public_key, v_signature, v_message
+              FROM ed25519_proof_vectors;
+            IF octet_length(v_public_key) <> 32 OR octet_length(v_signature) <> 64 THEN
+              RAISE EXCEPTION 'unexpected Ed25519 key/signature size';
+            END IF;
+            IF pgsodium.crypto_sign_verify_detached(v_signature, v_message, v_public_key) IS DISTINCT FROM TRUE THEN
+              RAISE EXCEPTION 'PostgreSQL rejected a valid externally signed Ed25519 message';
+            END IF;
+            IF pgsodium.crypto_sign_verify_detached(v_signature, v_message || decode('00', 'hex'), v_public_key) IS DISTINCT FROM FALSE THEN
+              RAISE EXCEPTION 'PostgreSQL accepted a tampered Ed25519 message';
+            END IF;
+          END
+          $proof$;
+          SELECT 'PASS: PostgreSQL 18 verified an external Ed25519 signature and rejected a tampered message.' AS result;
+          SQL
+
+      - name: Verify canonical Ed25519 envelope v1 codec and golden vectors
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest -v \
+            devtools.ed25519_envelope_proof.test_codec \
+            devtools.ed25519_envelope_proof.test_payloads
+
+      - name: Verify PostgreSQL canonical envelope parser against golden vectors
+        shell: bash
+        run: |
+          set -euo pipefail
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_parser.sql
+
+      - name: Verify signature-bound envelope parsing through the least-privilege Runtime API
+        shell: bash
+        run: |
+          set -euo pipefail
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+
+          python3 - <<'PY' > "$RUNNER_TEMP/signed-envelope-v1.env"
+          from dataclasses import replace
+          import secrets
+          import time
+          import uuid
+          from nacl.signing import SigningKey
+          from devtools.ed25519_envelope_proof.codec import encode
+          from devtools.ed25519_envelope_proof.test_codec import sample_envelope
+          from devtools.ed25519_envelope_proof.payloads import (
+              RoleGrantPayload, RoleRevokePayload,
+              CategoryTransferApplyPayload, encode_category_transfer_apply_payload,
+              CategoryTransferSubmitPayload, encode_category_transfer_submit_payload,
+              CategoryTransferDecisionPayload, encode_category_transfer_decision_payload,
+              ProductCreatePayload, encode_product_create_payload,
+              encode_role_grant_payload, encode_role_revoke_payload,
+          )
+
+          signer = SigningKey.generate()
+          wrong_signer = SigningKey.generate()
+          rotation_signer = SigningKey.generate()
+          race_signer = SigningKey.generate()
+          now_us = time.time_ns() // 1000
+          base_envelope = sample_envelope(
+              issued_at_us=now_us - 1_000_000,
+              expires_at_us=now_us + 240_000_000,
+          )
+          envelope = encode(base_envelope)
+          signature = signer.sign(envelope).signature
+          tampered = bytearray(envelope)
+          tampered[-1] ^= 1
+          rotation_envelope = encode(replace(
+              base_envelope,
+              key_id="rotation-key-02",
+              command_id=uuid.uuid4(),
+              nonce=secrets.token_bytes(16),
+          ))
+          rotation_signature = rotation_signer.sign(rotation_envelope).signature
+
+          replay_base = replace(
+              base_envelope, command_id=uuid.uuid4(), nonce=secrets.token_bytes(16)
+          )
+          replay_envelope = encode(replay_base)
+          replay_signature = signer.sign(replay_envelope).signature
+          conflict_envelope = encode(replace(replay_base, payload=b"changed-payload"))
+          conflict_signature = signer.sign(conflict_envelope).signature
+          nonce_reuse_envelope = encode(replace(
+              replay_base, command_id=uuid.uuid4()
+          ))
+          nonce_reuse_signature = signer.sign(nonce_reuse_envelope).signature
+          failure_envelope = encode(replace(
+              replay_base, command_id=uuid.uuid4(),
+              nonce=secrets.token_bytes(16), payload=b"\xff"
+          ))
+          failure_signature = signer.sign(failure_envelope).signature
+          concurrent_envelope = encode(replace(
+              replay_base, command_id=uuid.uuid4(), nonce=secrets.token_bytes(16)
+          ))
+          concurrent_signature = signer.sign(concurrent_envelope).signature
+          nonce_race_nonce = secrets.token_bytes(16)
+          nonce_race_a_envelope = encode(replace(
+              replay_base, command_id=uuid.uuid4(), nonce=nonce_race_nonce
+          ))
+          nonce_race_b_envelope = encode(replace(
+              replay_base, command_id=uuid.uuid4(), nonce=nonce_race_nonce
+          ))
+          nonce_race_a_signature = signer.sign(nonce_race_a_envelope).signature
+          nonce_race_b_signature = signer.sign(nonce_race_b_envelope).signature
+          race_consume_envelope = encode(replace(
+              replay_base, key_id="race-consume-first",
+              command_id=uuid.uuid4(), nonce=secrets.token_bytes(16)
+          ))
+          race_revoke_envelope = encode(replace(
+              replay_base, key_id="race-revoke-first",
+              command_id=uuid.uuid4(), nonce=secrets.token_bytes(16)
+          ))
+          race_consume_signature = race_signer.sign(race_consume_envelope).signature
+          race_revoke_signature = race_signer.sign(race_revoke_envelope).signature
+
+          def signed_role_grant(name, *, actor_id=100, target_id=200, scope_type="ENTITY",
+                                scope_id=11, authority_assignment_id=500,
+                                authority_scope_id=10, role="CATALOG_EDITOR",
+                                operation="ROLE_GRANT", target_type="USER", payload_override=None, reason="CI role grant"):
+              payload = payload_override
+              if payload is None:
+                  payload = encode_role_grant_payload(RoleGrantPayload(
+                      role=role,
+                      authority_assignment_id=authority_assignment_id,
+                      authority_scope_id=authority_scope_id,
+                      correlation_id=uuid.uuid4(),
+                      reason=reason,
+                  ))
+              command = encode(replace(
+                  replay_base, operation=operation, actor_id=actor_id,
+                  target=(target_type, target_id), scope_type=scope_type,
+                  scope_id=scope_id, payload=payload,
+                  command_id=uuid.uuid4(), nonce=secrets.token_bytes(16),
+              ))
+              signature_value = signer.sign(command).signature
+              print(f"{name}_ENVELOPE_HEX={command.hex()}")
+              print(f"{name}_SIGNATURE_HEX={signature_value.hex()}")
+              return command, signature_value
+
+          def signed_role_revoke(name, *, actor_id=100, target_id=201, scope_type="ENTITY",
+                                 scope_id=11, authority_assignment_id=500,
+                                 authority_scope_id=10, assignment_id=600):
+              payload = encode_role_revoke_payload(RoleRevokePayload(
+                  assignment_id=assignment_id,
+                  authority_assignment_id=authority_assignment_id,
+                  authority_scope_id=authority_scope_id,
+                  correlation_id=uuid.uuid4(),
+                  reason="CI role revoke",
+              ))
+              command = encode(replace(
+                  replay_base, operation="ROLE_REVOKE", actor_id=actor_id,
+                  target=("USER", target_id), scope_type=scope_type,
+                  scope_id=scope_id, payload=payload,
+                  command_id=uuid.uuid4(), nonce=secrets.token_bytes(16),
+              ))
+              signature_value = signer.sign(command).signature
+              print(f"{name}_ENVELOPE_HEX={command.hex()}")
+              print(f"{name}_SIGNATURE_HEX={signature_value.hex()}")
+              return command, signature_value
+
+          def signed_category_transfer(name, *, transfer_id, product_id,
+                                      source_category_id=10, target_category_id=20,
+                                      source_decision_id, target_decision_id,
+                                      source_authority_assignment_id=7001,
+                                      target_authority_assignment_id=7002,
+                                      reason, actor_id=201, envelope_target_id=None,
+                                      envelope_scope_id=None, payload_override=None,
+                                      correlation_id=None):
+              payload = payload_override
+              if payload is None:
+                  payload = encode_category_transfer_apply_payload(CategoryTransferApplyPayload(
+                      transfer_id=transfer_id, product_id=product_id,
+                      source_category_id=source_category_id, target_category_id=target_category_id,
+                      source_decision_id=source_decision_id, target_decision_id=target_decision_id,
+                      source_authority_assignment_id=source_authority_assignment_id,
+                      target_authority_assignment_id=target_authority_assignment_id,
+                      correlation_id=correlation_id or uuid.uuid4(), reason=reason,
+                  ))
+              command = encode(replace(
+                  replay_base, operation="CATEGORY_TRANSFER_APPLY", actor_type="USER",
+                  actor_id=actor_id, target=("PRODUCT", envelope_target_id or product_id),
+                  scope_type="CATEGORY", scope_id=envelope_scope_id or source_category_id,
+                  payload=payload, command_id=uuid.uuid4(), nonce=secrets.token_bytes(16),
+              ))
+              signature_value = signer.sign(command).signature
+              print(f"{name}_ENVELOPE_HEX={command.hex()}")
+              print(f"{name}_SIGNATURE_HEX={signature_value.hex()}")
+              return command, signature_value
+
+          def signed_category_transfer_submit(name, *, transfer_id, product_id,
+                                              source_category_id=10, target_category_id=20,
+                                              reason, actor_id=201, correlation_id=None):
+              payload = encode_category_transfer_submit_payload(CategoryTransferSubmitPayload(
+                  transfer_id=transfer_id, product_id=product_id,
+                  source_category_id=source_category_id, target_category_id=target_category_id,
+                  correlation_id=correlation_id or uuid.uuid4(), reason=reason,
+              ))
+              command = encode(replace(
+                  replay_base, operation="CATEGORY_TRANSFER_SUBMIT", actor_type="USER",
+                  actor_id=actor_id, target=("PRODUCT", product_id),
+                  scope_type="CATEGORY", scope_id=source_category_id,
+                  payload=payload, command_id=uuid.uuid4(), nonce=secrets.token_bytes(16),
+              ))
+              signature_value = signer.sign(command).signature
+              print(f"{name}_ENVELOPE_HEX={command.hex()}")
+              print(f"{name}_SIGNATURE_HEX={signature_value.hex()}")
+              return command, signature_value
+
+          def signed_category_transfer_decision(name, *, decision_id, transfer_id, product_id,
+                                                source_category_id=10, target_category_id=20,
+                                                side, decision, authority_assignment_id,
+                                                authority_scope_id, actor_id, comment="",
+                                                correlation_id=None):
+              payload = encode_category_transfer_decision_payload(CategoryTransferDecisionPayload(
+                  decision_id=decision_id, transfer_id=transfer_id, product_id=product_id,
+                  source_category_id=source_category_id, target_category_id=target_category_id,
+                  side=side, decision=decision,
+                  authority_assignment_id=authority_assignment_id,
+                  authority_scope_id=authority_scope_id,
+                  correlation_id=correlation_id or uuid.uuid4(), comment=comment,
+              ))
+              side_category_id = source_category_id if side == "SOURCE" else target_category_id
+              command = encode(replace(
+                  replay_base, operation="CATEGORY_TRANSFER_DECIDE", actor_type="USER",
+                  actor_id=actor_id, target=("PRODUCT", product_id),
+                  scope_type="CATEGORY", scope_id=side_category_id,
+                  payload=payload, command_id=uuid.uuid4(), nonce=secrets.token_bytes(16),
+              ))
+              signature_value = signer.sign(command).signature
+              print(f"{name}_ENVELOPE_HEX={command.hex()}")
+              print(f"{name}_SIGNATURE_HEX={signature_value.hex()}")
+              return command, signature_value
+
+          def signed_product_create(name, *, actor_id=201, category_id=10,
+                                    scope_type="ENTITY", scope_id=13, payload_override=None,
+                                    nonce=None, command_id=None):
+              payload = payload_override
+              if payload is None:
+                  payload = encode_product_create_payload(ProductCreatePayload(
+                      correlation_id=uuid.uuid4()
+                  ))
+              command = encode(replace(
+                  replay_base, operation="PRODUCT_CREATE", actor_type="USER",
+                  actor_id=actor_id, target=("CATEGORY", category_id),
+                  scope_type=scope_type, scope_id=scope_id,
+                  payload=payload, command_id=command_id or uuid.uuid4(),
+                  nonce=nonce or secrets.token_bytes(16),
+              ))
+              signature_value = signer.sign(command).signature
+              print(f"{name}_ENVELOPE_HEX={command.hex()}")
+              print(f"{name}_SIGNATURE_HEX={signature_value.hex()}")
+              return command, signature_value
+
+          signed_product_create(
+              "PRODUCT_CREATE",
+              command_id=uuid.UUID("bbbbbbbb-cccc-4ddd-8eee-ffffffffffff"),
+              nonce=bytes.fromhex("0102030405060708090a0b0c0d0e0f10"),
+          )
+          signed_product_create("PRODUCT_CREATE_WRONG_SCOPE", scope_id=20)
+          signed_product_create("PRODUCT_CREATE_INACTIVE_ACTOR", actor_id=702)
+          signed_product_create("PRODUCT_CREATE_MISSING_CATEGORY", category_id=999)
+          signed_product_create("PRODUCT_CREATE_UNAUTHORIZED_ACTOR", actor_id=400)
+          signed_product_create("PRODUCT_CREATE_MALFORMED", payload_override=bytes(16))
+          signed_product_create(
+              "PRODUCT_CREATE_FAILURE",
+              command_id=uuid.UUID("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"),
+          )
+          signed_product_create("PRODUCT_CREATE_CONCURRENT")
+          product_create_nonce_race = secrets.token_bytes(16)
+          signed_product_create("PRODUCT_CREATE_NONCE_RACE_A", nonce=product_create_nonce_race)
+          signed_product_create("PRODUCT_CREATE_NONCE_RACE_B", nonce=product_create_nonce_race)
+          signed_product_create("PRODUCT_CREATE_LOCK_RACE_A")
+          signed_product_create("PRODUCT_CREATE_LOCK_RACE_B")
+
+          signed_category_transfer("XFER_VALID", transfer_id=101, product_id=202,
+              source_decision_id=301, target_decision_id=302, reason="Move product to target")
+          signed_category_transfer("XFER_WRONG_ACTOR", transfer_id=101, product_id=202,
+              source_decision_id=301, target_decision_id=302, reason="Move product to target", actor_id=700)
+          signed_category_transfer("XFER_WRONG_TARGET", transfer_id=101, product_id=202,
+              source_decision_id=301, target_decision_id=302, reason="Move product to target", envelope_target_id=999)
+          signed_category_transfer("XFER_WRONG_SCOPE", transfer_id=101, product_id=202,
+              source_decision_id=301, target_decision_id=302, reason="Move product to target", envelope_scope_id=20)
+          signed_category_transfer("XFER_UNAPPROVED", transfer_id=102, product_id=203,
+              source_decision_id=303, target_decision_id=304, reason="Unapproved request")
+          signed_category_transfer("XFER_NONLEAF", transfer_id=103, product_id=223,
+              target_category_id=21, source_decision_id=305, target_decision_id=306,
+              target_authority_assignment_id=7003, reason="Move to nonleaf")
+          signed_category_transfer("XFER_TARGET_DRAFT_ONLY", transfer_id=104, product_id=204,
+              source_category_id=20, target_category_id=10, source_decision_id=307, target_decision_id=308,
+              source_authority_assignment_id=7002, target_authority_assignment_id=7001,
+              reason="Move to draft-only target")
+          signed_category_transfer("XFER_STALE_SOURCE", transfer_id=105, product_id=205,
+              source_decision_id=309, target_decision_id=310, reason="Stale source request")
+          signed_category_transfer("XFER_BAD_AUTHORITY", transfer_id=106, product_id=206,
+              source_decision_id=311, target_decision_id=312,
+              source_authority_assignment_id=7003, reason="Wrong authority evidence")
+          signed_category_transfer("XFER_INACTIVE_REVIEWER", transfer_id=116, product_id=216,
+              source_decision_id=332, target_decision_id=333,
+              source_authority_assignment_id=7004, reason="Inactive reviewer request")
+          for suffix, transfer_id, product_id, source_decision_id, target_decision_id, reason in (
+              ("PRODUCT_UPDATE",110,210,320,321,"FAIL_AFTER_PRODUCT_UPDATE"),
+              ("HISTORY_INSERT",111,211,322,323,"FAIL_AFTER_HISTORY_INSERT"),
+              ("TRANSFER_UPDATE",112,212,324,325,"FAIL_AFTER_TRANSFER_UPDATE"),
+              ("AUDIT_INSERT",113,213,326,327,"FAIL_AFTER_AUDIT_INSERT"),
+              ("OUTBOX_INSERT",114,214,328,329,"FAIL_AFTER_OUTBOX_INSERT"),
+          ):
+              signed_category_transfer(f"XFER_FAILURE_{suffix}", transfer_id=transfer_id,
+                  product_id=product_id, source_decision_id=source_decision_id,
+                  target_decision_id=target_decision_id, reason=reason)
+          signed_category_transfer("XFER_REVOKED_AUTH", transfer_id=115, product_id=215,
+              source_decision_id=330, target_decision_id=331, reason="Revoked authority request")
+          signed_category_transfer("XFER_PERMISSION_REVOKED", transfer_id=117, product_id=217,
+              source_decision_id=334, target_decision_id=335,
+              source_authority_assignment_id=7005, reason="Permission revoked request")
+          signed_category_transfer("XFER_SUBMITTER_REVOKED", transfer_id=118, product_id=218,
+              source_decision_id=336, target_decision_id=337, reason="Submitter authority revoked request",
+              actor_id=204)
+          signed_category_transfer("XFER_CONCURRENT_A", transfer_id=120, product_id=220,
+              source_decision_id=340, target_decision_id=341, reason="Concurrent transfer request")
+          signed_category_transfer("XFER_CONCURRENT_B", transfer_id=120, product_id=220,
+              source_decision_id=340, target_decision_id=341, reason="Concurrent transfer request")
+          lifecycle_correlation = uuid.uuid4()
+          signed_category_transfer_submit("XFER_LIFECYCLE_SUBMIT", transfer_id=130, product_id=230,
+              reason="Lifecycle transfer 130", correlation_id=lifecycle_correlation)
+          signed_category_transfer_decision("XFER_LIFECYCLE_SOURCE_APPROVE", decision_id=401,
+              transfer_id=130, product_id=230, side="SOURCE", decision="APPROVE",
+              authority_assignment_id=7001, authority_scope_id=10, actor_id=700,
+              comment="approve source transfer", correlation_id=lifecycle_correlation)
+          signed_category_transfer_decision("XFER_LIFECYCLE_TARGET_APPROVE", decision_id=402,
+              transfer_id=130, product_id=230, side="TARGET", decision="APPROVE",
+              authority_assignment_id=7002, authority_scope_id=20, actor_id=701,
+              comment="approve target transfer", correlation_id=lifecycle_correlation)
+          signed_category_transfer("XFER_LIFECYCLE_APPLY", transfer_id=130, product_id=230,
+              source_decision_id=401, target_decision_id=402, reason="Lifecycle transfer 130",
+              correlation_id=lifecycle_correlation)
+
+          reject_correlation = uuid.uuid4()
+          signed_category_transfer_submit("XFER_REJECT_SUBMIT", transfer_id=131, product_id=231,
+              reason="Rejected transfer 131", correlation_id=reject_correlation)
+          signed_category_transfer_decision("XFER_REJECT_DECISION", decision_id=403,
+              transfer_id=131, product_id=231, side="SOURCE", decision="REJECT",
+              authority_assignment_id=7001, authority_scope_id=10, actor_id=700,
+              comment="reject request", correlation_id=reject_correlation)
+
+          revoke_correlation = uuid.uuid4()
+          signed_category_transfer_submit("XFER_REVOKE_SUBMIT", transfer_id=132, product_id=232,
+              reason="Revocation race transfer 132", correlation_id=revoke_correlation)
+          signed_category_transfer_decision("XFER_REVOKE_SOURCE_APPROVE", decision_id=404,
+              transfer_id=132, product_id=232, side="SOURCE", decision="APPROVE",
+              authority_assignment_id=7001, authority_scope_id=10, actor_id=700,
+              comment="approve before revocation", correlation_id=revoke_correlation)
+          signed_category_transfer_decision("XFER_DECISION_REVOKED_AUTH", decision_id=405,
+              transfer_id=132, product_id=232, side="TARGET", decision="APPROVE",
+              authority_assignment_id=7002, authority_scope_id=20, actor_id=701,
+              comment="attempt after source authority revocation", correlation_id=revoke_correlation)
+
+          signed_category_transfer_submit("XFER_SUBMIT_REVOKED", transfer_id=133, product_id=233,
+              reason="Submitter authority revoked", actor_id=204)
+
+          malformed_xfer = bytearray(encode_category_transfer_apply_payload(CategoryTransferApplyPayload(
+              transfer_id=101, product_id=202, source_category_id=10, target_category_id=20,
+              source_decision_id=301, target_decision_id=302,
+              source_authority_assignment_id=7001, target_authority_assignment_id=7002,
+              correlation_id=uuid.uuid4(), reason="Move product to target",
+          )))
+          malformed_xfer[31] = 10
+          signed_category_transfer("XFER_MALFORMED_PAYLOAD", transfer_id=101, product_id=202,
+              source_decision_id=301, target_decision_id=302,
+              reason="Move product to target", payload_override=bytes(malformed_xfer))
+
+          signed_role_grant("AUTH_VALID_GRANT")
+          signed_role_grant("AUTH_CONCURRENT_GRANT", target_id=201, scope_id=21, authority_assignment_id=501, authority_scope_id=1)
+          signed_role_grant("AUTH_WRONG_AUTHORITY", authority_assignment_id=501, authority_scope_id=1)
+          signed_role_grant("AUTH_INACTIVE_ACTOR", actor_id=300)
+          signed_role_grant("AUTH_INACTIVE_TARGET", target_id=301)
+          signed_role_grant("AUTH_SELF_GRANT", target_id=100)
+          signed_role_grant("AUTH_NO_AUTHORITY", actor_id=400)
+          signed_role_grant("AUTH_EXACT_ENTITY_GRANT", scope_id=12,
+                            authority_assignment_id=502, authority_scope_id=12)
+          signed_role_grant("AUTH_GLOBAL_FALLBACK_GRANT", scope_id=21,
+                            authority_assignment_id=501, authority_scope_id=1)
+          signed_role_grant("AUTH_EXPANSION_GRANT", role="CATALOG_VIEWER")
+          signed_role_grant("AUTH_DUPLICATE_GRANT", target_id=201)
+          signed_role_grant("AUTH_FAIL_AFTER_MUTATION", target_id=400, reason="FAIL_AFTER_DOMAIN_MUTATION")
+          signed_role_grant("AUTH_FAIL_AFTER_AUDIT", target_id=400, reason="FAIL_AFTER_AUDIT_INSERT")
+          signed_role_grant("AUTH_FAIL_AFTER_OUTBOX", target_id=400, reason="FAIL_AFTER_OUTBOX_INSERT")
+          signed_role_grant("AUTH_PERMISSION_REVOKED")
+          signed_role_grant("AUTH_SCOPE_MISMATCH", scope_type="CATEGORY")
+          signed_role_grant("AUTH_WRONG_TARGET_TYPE", target_type="CATEGORY")
+          signed_role_grant("AUTH_WRONG_OPERATION", operation="AUDIT_OUTBOX_APPEND")
+          valid_role_payload = encode_role_grant_payload(RoleGrantPayload(
+              role="CATALOG_EDITOR", authority_assignment_id=500,
+              authority_scope_id=10, correlation_id=uuid.uuid4(), reason="CI malformed role",
+          ))
+          malformed_role_payload = bytearray(valid_role_payload)
+          malformed_role_payload[0] = 255
+          signed_role_grant("AUTH_UNKNOWN_ROLE_CODE", payload_override=bytes(malformed_role_payload))
+          signed_role_revoke("AUTH_VALID_REVOKE")
+          signed_role_revoke("AUTH_REVOKE_MISMATCH", target_id=200)
+          signed_role_revoke("AUTH_LAST_ADMIN_REVOKE", target_id=100, scope_type="GLOBAL",
+                             scope_id=1, authority_assignment_id=501,
+                             authority_scope_id=1, assignment_id=501)
+
+          unknown_key_envelope = encode(replace(base_envelope, key_id="bad-key-001"))
+          unknown_key_signature = signer.sign(unknown_key_envelope).signature
+          print(f"PUBLIC_KEY_HEX={signer.verify_key.encode().hex()}")
+          print(f"ROTATION_PUBLIC_KEY_HEX={rotation_signer.verify_key.encode().hex()}")
+          print(f"RACE_PUBLIC_KEY_HEX={race_signer.verify_key.encode().hex()}")
+          print(f"KEY_ADMIN_PASSWORD={secrets.token_urlsafe(32)}")
+          print(f"RACE_CONSUME_ENVELOPE_HEX={race_consume_envelope.hex()}")
+          print(f"RACE_CONSUME_SIGNATURE_HEX={race_consume_signature.hex()}")
+          print(f"RACE_REVOKE_ENVELOPE_HEX={race_revoke_envelope.hex()}")
+          print(f"RACE_REVOKE_SIGNATURE_HEX={race_revoke_signature.hex()}")
+          print(f"ROTATION_ENVELOPE_HEX={rotation_envelope.hex()}")
+          print(f"ROTATION_SIGNATURE_HEX={rotation_signature.hex()}")
+          print(f"REPLAY_ENVELOPE_HEX={replay_envelope.hex()}")
+          print(f"REPLAY_SIGNATURE_HEX={replay_signature.hex()}")
+          print(f"CONFLICT_ENVELOPE_HEX={conflict_envelope.hex()}")
+          print(f"CONFLICT_SIGNATURE_HEX={conflict_signature.hex()}")
+          print(f"NONCE_REUSE_ENVELOPE_HEX={nonce_reuse_envelope.hex()}")
+          print(f"NONCE_REUSE_SIGNATURE_HEX={nonce_reuse_signature.hex()}")
+          print(f"FAILURE_ENVELOPE_HEX={failure_envelope.hex()}")
+          print(f"FAILURE_SIGNATURE_HEX={failure_signature.hex()}")
+          print(f"CONCURRENT_ENVELOPE_HEX={concurrent_envelope.hex()}")
+          print(f"CONCURRENT_SIGNATURE_HEX={concurrent_signature.hex()}")
+          print(f"NONCE_RACE_A_ENVELOPE_HEX={nonce_race_a_envelope.hex()}")
+          print(f"NONCE_RACE_A_SIGNATURE_HEX={nonce_race_a_signature.hex()}")
+          print(f"NONCE_RACE_B_ENVELOPE_HEX={nonce_race_b_envelope.hex()}")
+          print(f"NONCE_RACE_B_SIGNATURE_HEX={nonce_race_b_signature.hex()}")
+          print(f"ENVELOPE_HEX={envelope.hex()}")
+          print(f"SIGNATURE_HEX={signature.hex()}")
+          print(f"TAMPERED_ENVELOPE_HEX={bytes(tampered).hex()}")
+          print(f"WRONG_SIGNATURE_HEX={wrong_signer.sign(envelope).signature.hex()}")
+          print(f"MALFORMED_SIGNATURE_HEX={signature[:63].hex()}")
+          print(f"UNKNOWN_ENVELOPE_HEX={unknown_key_envelope.hex()}")
+          print(f"UNKNOWN_SIGNATURE_HEX={unknown_key_signature.hex()}")
+          print(f"RUNTIME_PASSWORD={secrets.token_urlsafe(32)}")
+          PY
+          set -a
+          source "$RUNNER_TEMP/signed-envelope-v1.env"
+          set +a
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -v public_key_hex="$PUBLIC_KEY_HEX" \
+            -v runtime_password="$RUNTIME_PASSWORD" \
+            -f devtools/ed25519_envelope_proof/postgres_verifier_provision.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_payload_parser.sql
+
+          # Extend the disposable one-key fixture into the multi-key lifecycle
+          # registry and prove state/time policy before Runtime exercises the API.
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -v rotation_public_key_hex="$ROTATION_PUBLIC_KEY_HEX" \
+            -v race_public_key_hex="$RACE_PUBLIC_KEY_HEX" \
+            -v key_admin_password="$KEY_ADMIN_PASSWORD" \
+            -f devtools/ed25519_envelope_proof/postgres_key_lifecycle_proof.sql
+
+          PGPASSWORD="$RUNTIME_PASSWORD" psql --host=127.0.0.1 --port="$PG18_PORT" \
+            -U pinmarket_envelope_runtime -v ON_ERROR_STOP=1 -d postgres \
+            -v envelope_hex="$ENVELOPE_HEX" \
+            -v signature_hex="$SIGNATURE_HEX" \
+            -v tampered_envelope_hex="$TAMPERED_ENVELOPE_HEX" \
+            -v wrong_signature_hex="$WRONG_SIGNATURE_HEX" \
+            -v malformed_signature_hex="$MALFORMED_SIGNATURE_HEX" \
+            -v unknown_envelope_hex="$UNKNOWN_ENVELOPE_HEX" \
+            -v unknown_signature_hex="$UNKNOWN_SIGNATURE_HEX" \
+            -v rotation_envelope_hex="$ROTATION_ENVELOPE_HEX" \
+            -v rotation_signature_hex="$ROTATION_SIGNATURE_HEX" \
+            -f devtools/ed25519_envelope_proof/postgres_verifier_runtime.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_replay_provision.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_catalog_authorization_proof.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_signed_role_mutation_provision.sql
+
+          PGPASSWORD="$RUNTIME_PASSWORD" psql --host=127.0.0.1 --port="$PG18_PORT" \
+            -U pinmarket_envelope_runtime -v ON_ERROR_STOP=1 -d postgres \
+            -v replay_envelope_hex="$REPLAY_ENVELOPE_HEX" \
+            -v replay_signature_hex="$REPLAY_SIGNATURE_HEX" \
+            -v conflict_envelope_hex="$CONFLICT_ENVELOPE_HEX" \
+            -v conflict_signature_hex="$CONFLICT_SIGNATURE_HEX" \
+            -v nonce_reuse_envelope_hex="$NONCE_REUSE_ENVELOPE_HEX" \
+            -v nonce_reuse_signature_hex="$NONCE_REUSE_SIGNATURE_HEX" \
+            -v failure_envelope_hex="$FAILURE_ENVELOPE_HEX" \
+            -v failure_signature_hex="$FAILURE_SIGNATURE_HEX" \
+            -f devtools/ed25519_envelope_proof/postgres_replay_runtime.sql
+
+          # Ledger reads are deliberately performed as the database owner,
+          # never by the restricted Runtime login.
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -v expected_rows=1 \
+            -f devtools/ed25519_envelope_proof/postgres_replay_assertions.sql
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            CONCURRENT_ENVELOPE_HEX="$CONCURRENT_ENVELOPE_HEX" \
+            CONCURRENT_SIGNATURE_HEX="$CONCURRENT_SIGNATURE_HEX" \
+            NONCE_RACE_A_ENVELOPE_HEX="$NONCE_RACE_A_ENVELOPE_HEX" \
+            NONCE_RACE_A_SIGNATURE_HEX="$NONCE_RACE_A_SIGNATURE_HEX" \
+            NONCE_RACE_B_ENVELOPE_HEX="$NONCE_RACE_B_ENVELOPE_HEX" \
+            NONCE_RACE_B_SIGNATURE_HEX="$NONCE_RACE_B_SIGNATURE_HEX" \
+            python3 devtools/ed25519_envelope_proof/test_postgres_replay_concurrency.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -v expected_rows=3 \
+            -f devtools/ed25519_envelope_proof/postgres_replay_assertions.sql
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            KEY_ADMIN_PASSWORD="$KEY_ADMIN_PASSWORD" \
+            RACE_CONSUME_ENVELOPE_HEX="$RACE_CONSUME_ENVELOPE_HEX" \
+            RACE_CONSUME_SIGNATURE_HEX="$RACE_CONSUME_SIGNATURE_HEX" \
+            RACE_REVOKE_ENVELOPE_HEX="$RACE_REVOKE_ENVELOPE_HEX" \
+            RACE_REVOKE_SIGNATURE_HEX="$RACE_REVOKE_SIGNATURE_HEX" \
+            python3 devtools/ed25519_envelope_proof/test_postgres_key_revocation_concurrency.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -v expected_rows=4 \
+            -f devtools/ed25519_envelope_proof/postgres_replay_assertions.sql
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            AUTH_PERMISSION_REVOKED_ENVELOPE_HEX="$AUTH_PERMISSION_REVOKED_ENVELOPE_HEX" \
+            AUTH_PERMISSION_REVOKED_SIGNATURE_HEX="$AUTH_PERMISSION_REVOKED_SIGNATURE_HEX" \
+            python3 devtools/ed25519_envelope_proof/test_postgres_catalog_authorization.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -v expected_rows=9 \
+            -f devtools/ed25519_envelope_proof/postgres_replay_assertions.sql
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_signed_role_mutation_assertions.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_category_transfer_proof.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_category_transfer_lifecycle_proof.sql
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            python3 devtools/ed25519_envelope_proof/test_postgres_category_transfer.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -c \
+            "UPDATE proof_envelope_v1.proof_catalog_assignments SET is_active=FALSE, revoked_at=clock_timestamp(), revoked_by_id=100 WHERE id=604;"
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            CATEGORY_TRANSFER_REJECTION=XFER_SUBMITTER_REVOKED \
+            python3 devtools/ed25519_envelope_proof/test_postgres_category_transfer.py
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            CATEGORY_TRANSFER_REJECTION=XFER_SUBMIT_REVOKED \
+            python3 devtools/ed25519_envelope_proof/test_postgres_category_transfer.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -c \
+            "UPDATE proof_envelope_v1.proof_catalog_assignments SET is_active=FALSE, revoked_at=clock_timestamp(), revoked_by_id=100 WHERE id=7001;"
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            CATEGORY_TRANSFER_REJECTION=XFER_DECISION_REVOKED_AUTH \
+            python3 devtools/ed25519_envelope_proof/test_postgres_category_transfer.py
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            CATEGORY_TRANSFER_REJECTION=XFER_REVOKED_AUTH \
+            python3 devtools/ed25519_envelope_proof/test_postgres_category_transfer.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -c \
+            "DELETE FROM proof_envelope_v1.proof_catalog_role_permissions WHERE role = 'CATALOG_ADMIN' AND permission_code = 'catalog.permission_manage';"
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            AUTH_PERMISSION_REVOKED_ENVELOPE_HEX="$AUTH_PERMISSION_REVOKED_ENVELOPE_HEX" \
+            AUTH_PERMISSION_REVOKED_SIGNATURE_HEX="$AUTH_PERMISSION_REVOKED_SIGNATURE_HEX" \
+            EXPECT_PERMISSION_REVOKED=1 \
+            python3 devtools/ed25519_envelope_proof/test_postgres_catalog_authorization.py
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            CATEGORY_TRANSFER_REJECTION=XFER_PERMISSION_REVOKED \
+            python3 devtools/ed25519_envelope_proof/test_postgres_category_transfer.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_category_transfer_assertions.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_product_create_proof.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -v product_create_failure_envelope_hex="$PRODUCT_CREATE_FAILURE_ENVELOPE_HEX" \
+            -f devtools/ed25519_envelope_proof/postgres_product_create_failure_setup.sql
+
+          PGPASSWORD="$RUNTIME_PASSWORD" psql --host=127.0.0.1 --port="$PG18_PORT" \
+            -U pinmarket_envelope_runtime -v ON_ERROR_STOP=1 -d postgres \
+            -v product_create_envelope_hex="$PRODUCT_CREATE_ENVELOPE_HEX" \
+            -v product_create_signature_hex="$PRODUCT_CREATE_SIGNATURE_HEX" \
+            -v product_create_wrong_scope_envelope_hex="$PRODUCT_CREATE_WRONG_SCOPE_ENVELOPE_HEX" \
+            -v product_create_wrong_scope_signature_hex="$PRODUCT_CREATE_WRONG_SCOPE_SIGNATURE_HEX" \
+            -v product_create_inactive_actor_envelope_hex="$PRODUCT_CREATE_INACTIVE_ACTOR_ENVELOPE_HEX" \
+            -v product_create_inactive_actor_signature_hex="$PRODUCT_CREATE_INACTIVE_ACTOR_SIGNATURE_HEX" \
+            -v product_create_missing_category_envelope_hex="$PRODUCT_CREATE_MISSING_CATEGORY_ENVELOPE_HEX" \
+            -v product_create_missing_category_signature_hex="$PRODUCT_CREATE_MISSING_CATEGORY_SIGNATURE_HEX" \
+            -v product_create_unauthorized_actor_envelope_hex="$PRODUCT_CREATE_UNAUTHORIZED_ACTOR_ENVELOPE_HEX" \
+            -v product_create_unauthorized_actor_signature_hex="$PRODUCT_CREATE_UNAUTHORIZED_ACTOR_SIGNATURE_HEX" \
+            -v product_create_malformed_envelope_hex="$PRODUCT_CREATE_MALFORMED_ENVELOPE_HEX" \
+            -v product_create_malformed_signature_hex="$PRODUCT_CREATE_MALFORMED_SIGNATURE_HEX" \
+            -v product_create_failure_envelope_hex="$PRODUCT_CREATE_FAILURE_ENVELOPE_HEX" \
+            -v product_create_failure_signature_hex="$PRODUCT_CREATE_FAILURE_SIGNATURE_HEX" \
+            -f devtools/ed25519_envelope_proof/postgres_product_create_runtime.sql
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_product_create_failure_assertions.sql
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_product_create_failure_teardown.sql
+
+          PGHOST=127.0.0.1 PGPORT="$PG18_PORT" PGDATABASE=postgres \
+            PGUSER=pinmarket_envelope_runtime PGPASSWORD="$RUNTIME_PASSWORD" \
+            EXPECT_PRODUCT_RESULT=1 \
+            CONCURRENT_ENVELOPE_HEX="$PRODUCT_CREATE_CONCURRENT_ENVELOPE_HEX" \
+            CONCURRENT_SIGNATURE_HEX="$PRODUCT_CREATE_CONCURRENT_SIGNATURE_HEX" \
+            NONCE_RACE_A_ENVELOPE_HEX="$PRODUCT_CREATE_NONCE_RACE_A_ENVELOPE_HEX" \
+            NONCE_RACE_A_SIGNATURE_HEX="$PRODUCT_CREATE_NONCE_RACE_A_SIGNATURE_HEX" \
+            NONCE_RACE_B_ENVELOPE_HEX="$PRODUCT_CREATE_NONCE_RACE_B_ENVELOPE_HEX" \
+            NONCE_RACE_B_SIGNATURE_HEX="$PRODUCT_CREATE_NONCE_RACE_B_SIGNATURE_HEX" \
+            DOMAIN_RACE_A_ENVELOPE_HEX="$PRODUCT_CREATE_LOCK_RACE_A_ENVELOPE_HEX" \
+            DOMAIN_RACE_A_SIGNATURE_HEX="$PRODUCT_CREATE_LOCK_RACE_A_SIGNATURE_HEX" \
+            DOMAIN_RACE_B_ENVELOPE_HEX="$PRODUCT_CREATE_LOCK_RACE_B_ENVELOPE_HEX" \
+            DOMAIN_RACE_B_SIGNATURE_HEX="$PRODUCT_CREATE_LOCK_RACE_B_SIGNATURE_HEX" \
+            python3 devtools/ed25519_envelope_proof/test_postgres_replay_concurrency.py
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres \
+            -f devtools/ed25519_envelope_proof/postgres_product_create_concurrency_assertions.sql
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -d postgres -v expected_rows=24 \
+            -f devtools/ed25519_envelope_proof/postgres_replay_assertions.sql
+
+          if PGPASSWORD="$RUNTIME_PASSWORD" psql --host=127.0.0.1 --port="$PG18_PORT" \
+              -U pinmarket_envelope_runtime -d postgres -v ON_ERROR_STOP=1 -c \
+              "SELECT proof_envelope_v1.verify_and_parse(decode('$ENVELOPE_HEX','hex'), decode('$SIGNATURE_HEX','hex'));" >/dev/null 2>&1; then
+            echo "FAIL: Runtime bypassed replay by calling the verifier directly." >&2
+            exit 1
+          else
+            echo "PASS: Runtime can consume commands only through the atomic replay API."
+          fi
+
+          if PGPASSWORD="$RUNTIME_PASSWORD" psql --host=127.0.0.1 --port="$PG18_PORT" \
+              -U pinmarket_envelope_runtime -d postgres -v ON_ERROR_STOP=1 -c \
+              "SELECT pgsodium.crypto_sign_verify_detached(decode('$SIGNATURE_HEX','hex'), decode('$ENVELOPE_HEX','hex'), decode('$PUBLIC_KEY_HEX','hex'));" >/dev/null 2>&1; then
+            echo "FAIL: Runtime directly invoked pgsodium." >&2
+            exit 1
+          else
+            echo "PASS: Runtime cannot directly invoke pgsodium."
+          fi
+
+          if PGPASSWORD="$RUNTIME_PASSWORD" psql --host=127.0.0.1 --port="$PG18_PORT" \
+              -U pinmarket_envelope_runtime -d postgres -v ON_ERROR_STOP=1 -c \
+              "SELECT proof_envelope_v1.parse(decode('$ENVELOPE_HEX','hex'));" >/dev/null 2>&1; then
+            echo "FAIL: Runtime directly invoked the parser." >&2
+            exit 1
+          else
+            echo "PASS: Runtime cannot directly invoke the parser."
+          fi
+
+          if PGPASSWORD="$RUNTIME_PASSWORD" psql --host=127.0.0.1 --port="$PG18_PORT" \
+              -U pinmarket_envelope_runtime -d postgres -v ON_ERROR_STOP=1 -c \
+              "CREATE OR REPLACE FUNCTION proof_envelope_v1.verify_and_parse(bytea,bytea) RETURNS proof_envelope_v1.parsed_envelope LANGUAGE sql AS 'SELECT NULL';" >/dev/null 2>&1; then
+            echo "FAIL: Runtime replaced the verifier API." >&2
+            exit 1
+          else
+            echo "PASS: Runtime cannot replace the verifier API."
+          fi
+
+      - name: Verify public-key-only SECURITY DEFINER boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+
+          python3 - <<'PY' > "$RUNNER_TEMP/ed25519-boundary.env"
+          from nacl.signing import SigningKey
+          import uuid
+          key = SigningKey.generate()
+          message = b"pinmarket-ed25519-public-key-only-boundary-v1"
+          signature = key.sign(message).signature
+          wrong_key = SigningKey.generate()
+          wrong_key_signature = wrong_key.sign(message).signature
+          print(f"PUBLIC_KEY_HEX={key.verify_key.encode().hex()}")
+          print(f"SIGNATURE_HEX={signature.hex()}")
+          print(f"WRONG_KEY_SIGNATURE_HEX={wrong_key_signature.hex()}")
+          print(f"MESSAGE_HEX={message.hex()}")
+          print(f"COMMAND_ID={uuid.uuid4()}")
+          PY
+          source "$RUNNER_TEMP/ed25519-boundary.env"
+
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" -v ON_ERROR_STOP=1 -d postgres \
+            -v public_key_hex="$PUBLIC_KEY_HEX" <<'SQL'
+          CREATE ROLE pinmarket_proof_verifier NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE pinmarket_proof_runtime LOGIN PASSWORD 'proof-runtime-password'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          -- pgsodium grants schema USAGE to PUBLIC by default. Remove that broad
+          -- path and grant it only to the SECURITY DEFINER verifier owner.
+          REVOKE ALL ON SCHEMA pgsodium FROM PUBLIC;
+          GRANT USAGE ON SCHEMA pgsodium TO pinmarket_proof_verifier;
+          CREATE SCHEMA proof_ed25519 AUTHORIZATION pinmarket_proof_verifier;
+          REVOKE ALL ON SCHEMA proof_ed25519 FROM PUBLIC;
+
+          CREATE TABLE proof_ed25519.public_keys (
+            key_id text PRIMARY KEY,
+            algorithm text NOT NULL CHECK (algorithm = 'Ed25519'),
+            public_key bytea NOT NULL CHECK (octet_length(public_key) = 32)
+          );
+          ALTER TABLE proof_ed25519.public_keys OWNER TO pinmarket_proof_verifier;
+          INSERT INTO proof_ed25519.public_keys(key_id, algorithm, public_key)
+          VALUES ('proof-ed25519-v1', 'Ed25519', decode(:'public_key_hex', 'hex'));
+
+          CREATE OR REPLACE FUNCTION proof_ed25519.verify_command(
+            p_key_id text,
+            p_message bytea,
+            p_signature bytea
+          )
+          RETURNS boolean
+          LANGUAGE plpgsql
+          SECURITY DEFINER
+          SET search_path = pg_catalog, proof_ed25519
+          AS $fn$
+          DECLARE
+            v_public_key bytea;
+          BEGIN
+            IF session_user <> 'pinmarket_proof_runtime' THEN
+              RAISE EXCEPTION 'runtime login required' USING ERRCODE = '42501';
+            END IF;
+            IF p_key_id IS DISTINCT FROM 'proof-ed25519-v1'
+               OR p_message IS NULL
+               OR p_signature IS NULL
+               OR octet_length(p_signature) <> 64 THEN
+              RETURN FALSE;
+            END IF;
+            SELECT public_key INTO v_public_key
+            FROM proof_ed25519.public_keys
+            WHERE key_id = p_key_id;
+            RETURN v_public_key IS NOT NULL
+              AND pgsodium.crypto_sign_verify_detached(p_signature, p_message, v_public_key);
+          END
+          $fn$;
+          ALTER FUNCTION proof_ed25519.verify_command(text, bytea, bytea)
+            OWNER TO pinmarket_proof_verifier;
+          REVOKE ALL ON FUNCTION proof_ed25519.verify_command(text, bytea, bytea) FROM PUBLIC;
+          GRANT USAGE ON SCHEMA proof_ed25519 TO pinmarket_proof_runtime;
+          GRANT EXECUTE ON FUNCTION proof_ed25519.verify_command(text, bytea, bytea)
+            TO pinmarket_proof_runtime;
+          REVOKE ALL ON TABLE proof_ed25519.public_keys FROM PUBLIC, pinmarket_proof_runtime;
+          GRANT SELECT ON TABLE proof_ed25519.public_keys TO pinmarket_proof_verifier;
+          SQL
+
+          PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" \
+            -v ON_ERROR_STOP=1 -U pinmarket_proof_runtime -d postgres \
+            -v message_hex="$MESSAGE_HEX" -v signature_hex="$SIGNATURE_HEX" <<'SQL'
+          SELECT proof_ed25519.verify_command(
+            'proof-ed25519-v1',
+            decode(:'message_hex', 'hex'),
+            decode(:'signature_hex', 'hex')
+          ) AS valid_signature;
+
+          SELECT proof_ed25519.verify_command(
+            'proof-ed25519-v1',
+            decode(:'message_hex', 'hex') || decode('00', 'hex'),
+            decode(:'signature_hex', 'hex')
+          ) AS tampered_signature;
+
+          SELECT has_table_privilege(
+            current_user, 'proof_ed25519.public_keys', 'SELECT'
+          ) AS runtime_can_read_public_key_table;
+
+          SELECT has_function_privilege(
+            current_user,
+            'proof_ed25519.verify_command(text,bytea,bytea)',
+            'EXECUTE'
+          ) AS runtime_can_execute_only_verifier_function;
+          SQL
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -Atqc \
+              "SELECT has_table_privilege(current_user, 'proof_ed25519.public_keys', 'SELECT');" \
+              | grep -qx 'f'; then
+            echo "PASS: Runtime cannot read the public-key registry directly."
+          else
+            echo "FAIL: Runtime can read the public-key registry directly." >&2
+            exit 1
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -Atqc \
+              "SELECT has_schema_privilege(current_user, 'pgsodium', 'USAGE');" \
+              | grep -qx 'f'; then
+            echo "PASS: Runtime cannot directly use the pgsodium schema."
+          else
+            echo "FAIL: Runtime has direct pgsodium schema access." >&2
+            exit 1
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -Atqc \
+              "SELECT proof_ed25519.verify_command('proof-ed25519-v1', decode('$MESSAGE_HEX','hex'), decode('$SIGNATURE_HEX','hex'));" \
+              | grep -qx 't'; then
+            echo "PASS: Runtime can invoke only the fixed verifier API; valid external signature accepted."
+          else
+            echo "FAIL: Runtime verifier call did not accept the valid external signature." >&2
+            exit 1
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -Atqc \
+              "SELECT proof_ed25519.verify_command('proof-ed25519-v1', decode('${MESSAGE_HEX}00','hex'), decode('$SIGNATURE_HEX','hex'));" \
+              | grep -qx 'f'; then
+            echo "PASS: Fixed verifier rejected a tampered message."
+          else
+            echo "FAIL: Fixed verifier accepted a tampered message." >&2
+            exit 1
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -Atqc \
+              "SELECT proof_ed25519.verify_command('unknown-key-id', decode('$MESSAGE_HEX','hex'), decode('$SIGNATURE_HEX','hex'));" \
+              | grep -qx 'f'; then
+            echo "PASS: Fixed verifier rejected an unknown key_id."
+          else
+            echo "FAIL: Fixed verifier accepted an unknown key_id." >&2
+            exit 1
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -Atqc \
+              "SELECT proof_ed25519.verify_command('proof-ed25519-v1', decode('$MESSAGE_HEX','hex'), decode('$WRONG_KEY_SIGNATURE_HEX','hex'));" \
+              | grep -qx 'f'; then
+            echo "PASS: Fixed verifier rejected a signature from the wrong private key."
+          else
+            echo "FAIL: Fixed verifier accepted a signature from the wrong private key." >&2
+            exit 1
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -Atqc \
+              "SELECT proof_ed25519.verify_command('proof-ed25519-v1', decode('$MESSAGE_HEX','hex'), decode(substr('$SIGNATURE_HEX',1,126),'hex'));" \
+              | grep -qx 'f'; then
+            echo "PASS: Fixed verifier rejected a malformed signature length."
+          else
+            echo "FAIL: Fixed verifier accepted a malformed signature length." >&2
+            exit 1
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -v ON_ERROR_STOP=1 -c \
+              "UPDATE proof_ed25519.public_keys SET public_key = public_key;" >/dev/null 2>&1; then
+            echo "FAIL: Runtime modified the public-key registry." >&2
+            exit 1
+          else
+            echo "PASS: Runtime cannot modify the public-key registry."
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -v ON_ERROR_STOP=1 -c \
+              "SELECT pgsodium.crypto_sign_verify_detached(decode('$SIGNATURE_HEX','hex'), decode('$MESSAGE_HEX','hex'), decode('$PUBLIC_KEY_HEX','hex'));" >/dev/null 2>&1; then
+            echo "FAIL: Runtime directly invoked a pgsodium verifier function." >&2
+            exit 1
+          else
+            echo "PASS: Runtime cannot directly invoke pgsodium functions."
+          fi
+
+          if PGPASSWORD='proof-runtime-password' psql --host=127.0.0.1 --port="$PG18_PORT" -U pinmarket_proof_runtime -d postgres -v ON_ERROR_STOP=1 -c \
+              "CREATE OR REPLACE FUNCTION proof_ed25519.verify_command(text,bytea,bytea) RETURNS boolean LANGUAGE sql AS 'SELECT true';" >/dev/null 2>&1; then
+            echo "FAIL: Runtime replaced the verifier function." >&2
+            exit 1
+          else
+            echo "PASS: Runtime cannot replace the verifier function."
+          fi
+
+      - name: Combined PostGIS and pgsodium use in one database and one transaction
+        if: matrix.postgis
+        shell: bash
+        run: |
+          set -euo pipefail
+          PG18_PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+          test -n "$PG18_PORT"
+          python3 - <<'PY' > "$RUNNER_TEMP/combined-vectors.env"
+          from nacl.signing import SigningKey
+          key = SigningKey.generate()
+          message = b"pinmarket-postgis-pgsodium-combined-v1"
+          print(f"PUBLIC_KEY_HEX={key.verify_key.encode().hex()}")
+          print(f"SIGNATURE_HEX={key.sign(message).signature.hex()}")
+          print(f"MESSAGE_HEX={message.hex()}")
+          PY
+          source "$RUNNER_TEMP/combined-vectors.env"
+          sudo -u postgres psql --host=/var/run/postgresql --port="$PG18_PORT" -v ON_ERROR_STOP=1 -d postgres \
+            -v public_key_hex="$PUBLIC_KEY_HEX" -v signature_hex="$SIGNATURE_HEX" -v message_hex="$MESSAGE_HEX" <<'SQL'
+          BEGIN;
+          -- psql variables are not interpolated inside dollar-quoted DO bodies: stage them in a temp table.
+          CREATE TEMP TABLE combined_vectors AS
+          SELECT decode(:'public_key_hex', 'hex') AS public_key,
+                 decode(:'signature_hex', 'hex') AS signature,
+                 decode(:'message_hex', 'hex') AS message;
+          -- Geo-shaped table: generated geography column + GiST index (as in stores.0015).
+          CREATE TEMP TABLE combined_store (
+            id integer PRIMARY KEY,
+            latitude double precision NOT NULL,
+            longitude double precision NOT NULL,
+            location geography(Point, 4326) GENERATED ALWAYS AS (
+              ST_SetSRID(ST_MakePoint(longitude, latitude), 4326)::geography
+            ) STORED
+          );
+          CREATE INDEX combined_store_location_gist ON combined_store USING gist (location);
+          INSERT INTO combined_store (id, latitude, longitude) VALUES
+            (1, 35.6892, 51.3890), (2, 35.7000, 51.4000), (3, 32.6539, 51.6660);
+          DO $proof$
+          DECLARE
+            v_public_key bytea;
+            v_signature bytea;
+            v_message bytea;
+            v_near integer;
+            v_first integer;
+          BEGIN
+            SELECT public_key, signature, message INTO v_public_key, v_signature, v_message
+              FROM combined_vectors;
+            -- spatial side
+            SELECT count(*) INTO v_near FROM combined_store
+              WHERE ST_DWithin(location, ST_SetSRID(ST_MakePoint(51.3890, 35.6892), 4326)::geography, 500);
+            IF v_near <> 1 THEN RAISE EXCEPTION 'ST_DWithin(500 m) returned % rows, expected 1', v_near; END IF;
+            SELECT id INTO v_first FROM combined_store
+              ORDER BY location <-> ST_SetSRID(ST_MakePoint(51.4000, 35.7000), 4326)::geography LIMIT 1;
+            IF v_first <> 2 THEN RAISE EXCEPTION 'KNN returned %, expected 2', v_first; END IF;
+            -- signature side, same database, same transaction
+            IF pgsodium.crypto_sign_verify_detached(v_signature, v_message, v_public_key) IS DISTINCT FROM TRUE THEN
+              RAISE EXCEPTION 'valid signature rejected while PostGIS is installed';
+            END IF;
+            IF pgsodium.crypto_sign_verify_detached(v_signature, v_message || decode('00', 'hex'), v_public_key) IS DISTINCT FROM FALSE THEN
+              RAISE EXCEPTION 'tampered message accepted while PostGIS is installed';
+            END IF;
+          END
+          $proof$;
+          -- fixed, minimal search_path (as the SECURITY DEFINER verifiers use) must still resolve both
+          SET LOCAL search_path = pg_catalog, pg_temp;
+          DO $proof$
+          BEGIN
+            IF to_regprocedure('pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)') IS NULL THEN
+              RAISE EXCEPTION 'pgsodium verifier not resolvable with fixed search_path';
+            END IF;
+            -- PostGIS defines ST_DWithin(geography, geography, double precision, boolean DEFAULT true).
+            -- With search_path = pg_catalog, pg_temp the type name "geography" itself is not
+            -- resolvable either, so qualify the types with the extension schema as well.
+            IF to_regprocedure(format('%1$I.st_dwithin(%1$I.geography,%1$I.geography,double precision,boolean)',
+                   (SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace
+                     WHERE e.extname = 'postgis'))) IS NULL THEN
+              RAISE EXCEPTION 'PostGIS ST_DWithin not resolvable schema-qualified in the postgis extension schema';
+            END IF;
+          END
+          $proof$;
+          ROLLBACK;
+          SELECT 'PASS: PostGIS and pgsodium work together in one cluster, one database and one transaction.' AS result;
+          SQL
+
+      - name: Record extension and toolchain versions
+        if: always()
+        run: |
+          /usr/lib/postgresql/18/bin/pg_config --version || true
+          pkg-config --modversion libsodium || true
+          dpkg-query -W -f='${Package}=${Version}\n' postgresql-18 postgresql-server-dev-18 2>/dev/null || true

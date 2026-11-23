@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container my-4" dir="rtl">
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <h2 class="fw-bold text-dark mb-1" style="color: #212529 !important;">نقشه‌ی فروشگاه‌ها</h2>
+            <span class="text-muted small">فروشگاه‌های اطراف موقعیت تحویل را روی نقشه ببینید</span>
+        </div>
+        <a href="{% url 'stores:store_list' %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به لیست فروشگاه‌ها</a>
+    </div>
+
+    {% include 'stores/_location_bar.html' with current='map' show_radius=True %}
+
+    <div class="bg-white shadow-sm rounded-4 p-3">
+        <div id="store-map" style="height: 520px; border-radius: 12px; direction: ltr;"></div>
+        <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 small text-muted">
+            <span>
+                <span style="color:#15803D;">●</span> باز &nbsp;
+                <span style="color:#DC2626;">●</span> بسته &nbsp;
+                <i class="bi bi-geo-alt-fill"></i> موقعیت تحویل
+            </span>
+            <span id="map-summary"></span>
+        </div>
+    </div>
+</div>
+
+{{ map_config|json_script:"map-config" }}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var cfg = JSON.parse(document.getElementById('map-config').textContent);
+    var summary = document.getElementById('map-summary');
+    var mapDiv = document.getElementById('store-map');
+    var FA = '۰۱۲۳۴۵۶۷۸۹';
+    function fa(n) { return String(n).replace(/[0-9]/g, function (d) { return FA[d]; }); }
+
+    window.FMLoadLeaflet(function (ok) {
+        if (!ok) {
+            mapDiv.innerHTML = '<div class="p-4 text-danger">بارگذاری نقشه ممکن نشد (اتصال اینترنت یا فیلترشکن را بررسی کنید). می‌توانید از «لیست» استفاده کنید.</div>';
+            return;
+        }
+        var map = L.map(mapDiv);
+        FMTileLayer().addTo(map);
+        var layer = L.layerGroup().addTo(map);
+        var hasCenter = !!cfg.center;
+
+        if (hasCenter) {
+            var c = [cfg.center.lat, cfg.center.lng];
+            map.setView(c, cfg.radius ? 13 : 14);
+            L.marker(c, {
+                zIndexOffset: 1000,
+                icon: L.divIcon({ html: '<i class="bi bi-geo-alt-fill" style="font-size:32px;line-height:32px;color:#15803D;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));"></i>', className: '', iconSize: [32, 32], iconAnchor: [16, 32] })
+            }).bindTooltip(cfg.center.label || 'موقعیت تحویل').addTo(map);
+            if (cfg.radius) {
+                var circle = L.circle(c, { radius: cfg.radius * 1000, color: '#0d6efd', weight: 1, fillOpacity: 0.05 }).addTo(map);
+                map.fitBounds(circle.getBounds());
+            }
+        } else {
+            map.setView([35.6892, 51.3890], 11);
+        }
+
+        function popupNode(s) {   // با textContent ساخته می‌شود (نام فروشگاه ورودی کاربر است)
+            var d = document.createElement('div');
+            d.style.direction = 'rtl'; d.style.textAlign = 'right'; d.style.minWidth = '170px';
+            var h = document.createElement('strong'); h.textContent = s.name; d.appendChild(h);
+            function line(text) { var p = document.createElement('div'); p.className = 'small'; p.textContent = text; d.appendChild(p); }
+            if (s.neighborhood) line('محله: ' + s.neighborhood);
+            line((s.open ? 'باز است' : (s.accepting ? 'الان بسته است' : 'فعلاً سفارش نمی‌پذیرد')) + ' — ساعت کاری: ' + s.hours);
+            if (s.distance_text) line('فاصله: ' + s.distance_text);
+            var a = document.createElement('a'); a.href = s.url; a.textContent = 'ورود به فروشگاه'; a.className = 'fw-bold';
+            d.appendChild(a);
+            return d;
+        }
+        function draw(data) {
+            layer.clearLayers();
+            data.stores.forEach(function (s) {
+                L.circleMarker([s.lat, s.lng], {
+                    radius: 10, color: '#ffffff', weight: 2, fillOpacity: 1,
+                    fillColor: s.open ? '#15803D' : '#DC2626'
+                }).bindPopup(popupNode(s)).bindTooltip(s.name).addTo(layer);
+            });
+            summary.textContent = data.count ? fa(data.count) + ' فروشگاه روی نقشه' : 'فروشگاهی با موقعیت ثبت‌شده در این محدوده نیست.';
+        }
+        function load(useBounds) {
+            var p = new URLSearchParams();
+            if (cfg.radius) p.set('r', cfg.radius);
+            if (cfg.category) p.set('category', cfg.category);
+            if (useBounds) {
+                var b = map.getBounds();
+                p.set('south', b.getSouth()); p.set('west', b.getWest());
+                p.set('north', b.getNorth()); p.set('east', b.getEast());
+            }
+            return fetch(cfg.api + '?' + p.toString(), { credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) { draw(data); return data; })
+                .catch(function () { summary.textContent = 'دریافت فروشگاه‌ها ممکن نشد.'; });
+        }
+
+        load(false).then(function (data) {
+            if (data && !hasCenter && data.stores.length) {
+                map.fitBounds(L.latLngBounds(data.stores.map(function (s) { return [s.lat, s.lng]; })).pad(0.2));
+            }
+            var t = null;   // با جابه‌جایی نقشه، فقط فروشگاه‌های داخل محدوده‌ی دیده‌شده بارگذاری می‌شوند
+            map.on('moveend', function () { clearTimeout(t); t = setTimeout(function () { load(true); }, 350); });
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,109 @@
+name: geo-tests
+
+on:
+  push:
+    branches: [integration/geo-postgis, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  geo:
+    name: geo tests (required)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # PostgreSQL + PostGIS واقعی؛ تست‌ها هرگز روی SQLite اجرا نمی‌شوند.
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pinmarket_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DB_NAME: pinmarket_ci
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: localhost
+      DB_PORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install GDAL/GEOS/PROJ (required by django.contrib.gis)
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Show PostGIS version
+        run: |
+          set -euo pipefail
+          PGPASSWORD=postgres psql -h localhost -U postgres -d pinmarket_ci -c "CREATE EXTENSION IF NOT EXISTS postgis; SELECT postgis_full_version();"
+          PV="$(PGPASSWORD=postgres psql -h localhost -U postgres -d pinmarket_ci -tAc "SELECT postgis_lib_version()")"
+          SV="$(PGPASSWORD=postgres psql -h localhost -U postgres -d pinmarket_ci -tAc "SHOW server_version")"
+          echo "PostgreSQL $SV / PostGIS $PV (target series 3.6.x, DM-091)"
+          case "$PV" in 3.6.*) ;; *) echo "::error::PostGIS $PV is not in the 3.6.x target series"; exit 1;; esac
+      - name: Check for missing migrations
+        run: python manage.py makemigrations --check --dry-run
+      - name: Run geo tests (tag geo)
+        run: python manage.py test --tag geo --verbosity 2
+
+  full-suite:
+    name: "full suite (required, DM-093)"
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # PostgreSQL + PostGIS واقعی؛ تست‌ها هرگز روی SQLite اجرا نمی‌شوند.
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pinmarket_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "1"
+      DB_NAME: pinmarket_ci
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_HOST: localhost
+      DB_PORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install GDAL/GEOS/PROJ (required by django.contrib.gis)
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Show PostGIS version
+        run: |
+          set -euo pipefail
+          PGPASSWORD=postgres psql -h localhost -U postgres -d pinmarket_ci -c "CREATE EXTENSION IF NOT EXISTS postgis; SELECT postgis_full_version();"
+          PV="$(PGPASSWORD=postgres psql -h localhost -U postgres -d pinmarket_ci -tAc "SELECT postgis_lib_version()")"
+          SV="$(PGPASSWORD=postgres psql -h localhost -U postgres -d pinmarket_ci -tAc "SHOW server_version")"
+          echo "PostgreSQL $SV / PostGIS $PV (target series 3.6.x, DM-091)"
+          case "$PV" in 3.6.*) ;; *) echo "::error::PostGIS $PV is not in the 3.6.x target series"; exit 1;; esac
+      - name: Check for missing migrations
+        run: python manage.py makemigrations --check --dry-run
+      - name: Run tests
+        run: python manage.py test --verbosity 2

@@ -1,0 +1,68 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block content %}
+<div id="content-main">
+  <h1>{{ title }}</h1>
+
+  <div class="module">
+    <table>
+      <tr>
+        <th>Store</th>
+        <td>{{ original.store }}</td>
+      </tr>
+      <tr>
+        <th>Submitted by</th>
+        <td>{{ original.submitted_by }}</td>
+      </tr>
+      <tr>
+        <th>Submitted at</th>
+        <td>{{ original.submitted_at }}</td>
+      </tr>
+      <tr>
+        <th>Status</th>
+        <td>{{ original.get_status_display }}</td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>Proposed changes</h2>
+  <div class="module">
+    <table>
+      {% for row in rows %}
+      <tr>
+        <th>{{ row.label }}</th>
+        <td>{{ row.value }}</td>
+      </tr>
+      {% empty %}
+      <tr><td>No scalar changes recorded.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  {% if original.pending_logo %}
+  <h2>Proposed logo</h2>
+  <p><a href="{{ pending_logo_preview_url }}" target="_blank" rel="noopener">View pending logo</a></p>
+  {% endif %}
+
+  {% if original.status == "PENDING" and has_change_permission %}
+  <div class="module">
+    <form method="post">
+      {% csrf_token %}
+      <p>
+        <label for="rejection_reason">Rejection reason (required when rejecting)</label><br>
+        <textarea name="rejection_reason" id="rejection_reason" rows="4" cols="70"></textarea>
+      </p>
+      <button type="submit" name="decision" value="approve" class="button default">
+        Approve and apply changes
+      </button>
+      <button type="submit" name="decision" value="reject" class="button">
+        Reject request
+      </button>
+    </form>
+  </div>
+  {% endif %}
+
+  <p><a href="{% url 'admin:stores_storeeditrequest_changelist' %}">Back to requests</a></p>
+</div>
+{% endblock %}

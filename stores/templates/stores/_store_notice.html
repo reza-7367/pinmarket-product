@@ -1,0 +1,14 @@
+{% comment %}هشدار وضعیت فروشگاه برای مشتری. ورودی: store{% endcomment %}
+{% if not store.is_open %}
+<div class="alert alert-danger d-flex align-items-start gap-2 py-2 mb-3" role="alert" style="direction: rtl; text-align: right;">
+    <span><i class="bi bi-slash-circle-fill"></i></span>
+    <div><strong>«{{ store.name }}» فعلاً سفارش نمی‌پذیرد.</strong>
+        <div class="small">فروشنده دریافت سفارش را موقتاً متوقف کرده است؛ لطفاً بعداً دوباره سر بزنید.</div></div>
+</div>
+{% elif not store.is_within_hours %}
+<div class="alert alert-warning d-flex align-items-start gap-2 py-2 mb-3" role="alert" style="direction: rtl; text-align: right;">
+    <span><i class="bi bi-clock"></i></span>
+    <div><strong>«{{ store.name }}» الان بسته است</strong> (ساعت کاری: {{ store.hours_text }}).
+        <div class="small">می‌توانید سفارش بدهید؛ هنگام ثبت سفارش انتخاب می‌کنید که کالا در اولین ساعت کاری ({{ store.opening_text }}) ارسال شود یا از سفارش حذف شود.</div></div>
+</div>
+{% endif %}

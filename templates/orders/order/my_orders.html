@@ -1,0 +1,83 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block content %}
+<div class="container my-5" dir="rtl">
+    <div class="row justify-content-center">
+        <div class="col-lg-10">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h3 class="fw-bold text-dark mb-0"><i class="fas fa-box-open text-primary ms-2"></i>سفارش‌های من</h3>
+                <a href="{% url 'accounts:profile' %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به حساب کاربری من</a>
+            </div>
+
+            {% if orders %}
+                {% for order in orders %}
+                    <div class="card border-0 shadow-sm rounded-4 mb-4 overflow-hidden">
+                        <div class="card-header bg-light py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <span class="fw-bold text-dark fs-6">سفارش شماره: <span class="font-monospace fw-bold text-dark">{{ order.id }}</span></span>
+                                <span class="ms-3 fs-7 fw-bold text-success">مبلغ کل: {{ order.get_total_cost|money }} تومان</span>
+                                <span class="ms-3 fs-7 text-secondary" title="{{ order.address }}"><i class="bi bi-geo-alt-fill"></i> تحویل به: <strong>{% if order.address_title %}{{ order.address_title }}{% else %}{{ order.address|truncatechars:50 }}{% endif %}</strong></span>
+                                <span class="text-muted ms-3 fs-7">تاریخ ثبت: <span class="font-monospace fw-bold text-dark" style="direction: ltr; display: inline-block;">{{ order.created|jdatetime }}</span></span>
+                            </div>
+                            <div>
+                                <span class="badge {% if order.paid %}bg-success-subtle text-success border border-success-subtle{% else %}bg-danger-subtle text-danger border border-danger-subtle{% endif %} px-3 py-1">
+                                    {% if order.paid %}پرداخت شده <i class="bi bi-check-circle-fill"></i>{% else %}پرداخت نشده <i class="bi bi-x-circle-fill"></i>{% endif %}
+                                </span>
+                                {% if not order.paid %}
+                                <a href="{% url 'orders:simulate_payment' order.id %}" class="btn btn-warning text-dark btn-sm rounded-pill px-3 ms-2 fw-semibold">ادامه پرداخت</a>
+                                {% endif %}
+                                <a href="{% url 'orders:order_detail' order.id %}" class="btn btn-primary btn-sm rounded-pill px-3 ms-2">
+                                    جزئیات فاکتور <i class="fas fa-arrow-left me-1"></i>
+                                </a>
+                            </div>
+                        </div>
+                        <div class="card-body p-4">
+                            <p class="mb-3 text-secondary"><strong>مبلغ کل فاکتور:</strong> <span class="text-success fw-bold font-monospace" style="direction: ltr; display: inline-block;">{{ order.get_total_cost|money }} تومان</span></p>
+                            
+                            <!-- نمایش مرسوله‌های این سفارش -->
+                            <h6 class="fw-bold text-dark mb-3">مرسوله‌های این سفارش:</h6>
+                            <div class="row g-3">
+                                {% for vendor_order in order.vendor_orders.all %}
+                                    <div class="col-md-6">
+                                        <div class="p-3 border rounded-3 bg-white shadow-xs">
+                                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                                <span class="fw-semibold text-primary"><i class="fas store-alt ms-1"></i> {{ vendor_order.store.name }}</span>
+                                                <span class="badge 
+                                                    {% if vendor_order.status == 'pending' %}bg-warning-subtle text-warning-emphasis
+                                                    {% elif vendor_order.status == 'processing' %}bg-info-subtle text-info-emphasis
+                                                    {% elif vendor_order.status == 'shipped' %}bg-primary-subtle text-primary-emphasis
+                                                    {% elif vendor_order.status == 'completed' or vendor_order.status == 'delivered' %}bg-success-subtle text-success-emphasis
+                                                    {% elif vendor_order.status == 'cancelled' %}bg-danger-subtle text-danger-emphasis
+                                                    {% endif %} px-2 py-1">
+                                                    {% if not order.paid %}در انتظار پرداخت{% else %}{{ vendor_order.get_status_display }}{% endif %}
+                                                </span>
+                                            </div>
+                                            {% if order.paid and vendor_order.status == 'cancelled' %}
+                                            <div class="alert alert-danger py-2 px-3 small mb-2" role="alert">
+                                                <i class="bi bi-x-circle-fill"></i> این مرسوله توسط فروشگاه لغو شد.
+                                                <div><strong>علت:</strong> {% if vendor_order.cancel_reason %}{{ vendor_order.cancel_reason }}{% else %}توسط فروشگاه اعلام نشده است{% endif %}</div>
+                                            </div>
+                                            {% endif %}
+                                            <p class="text-muted small mb-0">تعداد اقلام: <span class="font-monospace fw-bold" style="direction: ltr; display: inline-block;">{{ vendor_order.items.count }}</span> محصول</p>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="text-center py-5 card border-0 shadow-sm rounded-4">
+                    <div class="card-body">
+                        <i class="fas fa-shopping-basket fa-3x text-muted mb-3"></i>
+                        <h5 class="fw-bold text-dark">هنوز سفارشی ثبت نکرده‌اید!</h5>
+                        <p class="text-muted">محصولات مورد نظر خود را به سبد خرید اضافه کنید و سفارش خود را ثبت نمایید.</p>
+                        <a href="{% url 'stores:store_list' %}" class="btn btn-primary rounded-pill px-4 mt-2">مشاهده فروشگاه‌ها</a>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

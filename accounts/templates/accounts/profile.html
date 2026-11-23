@@ -1,0 +1,425 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block title %}حساب کاربری من - فرش‌مارکت{% endblock %}
+
+{% block extra_head %}
+<style>
+    .btn-edit-profile {
+        color: #0d6efd;
+        border: 1px solid #0d6efd;
+        background-color: transparent;
+        transition: all 0.3s ease;
+    }
+    .btn-edit-profile:hover {
+        background-color: #0d6efd !important;
+        color: #ffffff !important;
+        border-color: #0d6efd !important;
+        box-shadow: 0 4px 12px rgba(13, 110, 253, 0.25);
+        transform: translateY(-1px);
+    }
+
+    .btn-custom-logout {
+        color: #dc3545;
+        border: 1px solid #dc3545;
+        background-color: transparent;
+        transition: all 0.3s ease;
+    }
+    .btn-custom-logout:hover {
+        background-color: #dc3545 !important;
+        color: #ffffff !important;
+        border-color: #dc3545 !important;
+        box-shadow: 0 4px 12px rgba(220, 53, 69, 0.25);
+        transform: translateY(-1px);
+    }
+
+    .hover-card {
+        transition: all 0.3s ease;
+    }
+    .hover-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 .5rem 1rem rgba(0,0,0,.08)!important;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container my-4" dir="rtl">
+    <!-- هدر صفحه و دکمه بازگشت (مثل پنل مدیریت فروشگاه) -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <h2 class="fw-bold text-dark mb-1" style="color: #212529 !important;">حساب کاربری من</h2>
+        </div>
+        <a href="{% url 'stores:store_list' %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به لیست فروشگاه‌ها</a>
+    </div>
+    <div class="row">
+        <!-- منوی کناری: اطلاعات کاربر و مدیریت فروشگاه -->
+        <div class="col-lg-4 mb-4">
+            <div class="card border-0 shadow-sm rounded-4 p-4 text-center">
+                <div class="mb-3">
+                    <i class="fas fa-user-circle text-success" style="font-size: 80px; color: #6ee774 !important;"></i>
+                </div>
+                <h4 class="fw-bold mb-1">{{ request.user.get_full_name|default:request.user.username }}</h4>
+                <p class="text-muted small mb-3">شماره موبایل: {{ request.user.username }}</p>
+                <hr>
+                <div class="text-start">
+                    <p class="mb-2 text-secondary"><i class="fas fa-envelope ms-2"></i>ایمیل: {{ request.user.email|default:"ثبت‌نشده" }}</p>
+                    <p class="mb-2 text-secondary"><i class="fas fa-calendar-alt ms-2"></i>تاریخ عضویت: {{ request.user.date_joined|jdate }}</p>
+                </div>
+                
+                <hr class="my-3">
+
+                <div class="mt-2">
+                    <button type="button" class="btn btn-edit-profile btn-sm w-100 rounded-pill mb-2 py-2 fw-semibold shadow-sm" data-bs-toggle="modal" data-bs-target="#editProfileModal">
+                        <i class="fas fa-user-edit ms-1"></i> ویرایش اطلاعات شخصی
+                    </button>
+                    <!-- دکمه خروج که مودال تایید را باز می‌کند -->
+                    <button type="button" class="btn btn-custom-logout btn-sm w-100 rounded-pill py-2 fw-semibold shadow-sm" data-bs-toggle="modal" data-bs-target="#globalLogoutModal">
+                        <i class="fas fa-sign-out-alt ms-1"></i> خروج از حساب
+                    </button>
+                </div>
+
+                <hr class="my-3">
+
+                <div class="mb-3">
+                    {% for membership in pending_stores %}
+                        <div class="alert alert-warning mb-2" role="alert">
+                            <i class="bi bi-hourglass-split ms-1"></i>
+                            ثبت فروشگاه {{ membership.store.name }} در حال بررسی توسط ادمین سایت است.
+                        </div>
+                        <a href="{% url 'stores:vendor_dashboard' %}?store={{ membership.store.slug }}" class="btn btn-secondary btn-sm w-100 rounded-pill mb-2 py-2 fw-semibold shadow-sm">
+                            <i class="bi bi-shop ms-1"></i>
+                            ورود به پنل مدیریت {{ membership.store.name }} (در انتظار تأیید)
+                        </a>
+                    {% endfor %}
+
+                    {% for membership in approved_stores %}
+                        <a href="{% url 'stores:vendor_dashboard' %}?store={{ membership.store.slug }}" class="btn btn-success btn-sm w-100 rounded-pill mb-2 py-2 fw-semibold shadow-sm">
+                            <i class="bi bi-shop ms-1"></i>
+                            ورود به پنل مدیریت {{ membership.store.name }}
+                        </a>
+                    {% endfor %}
+
+                    {% for membership in other_store_memberships %}
+                        <a href="{% url 'stores:vendor_dashboard' %}?store={{ membership.store.slug }}" class="btn btn-success btn-sm w-100 rounded-pill mb-2 py-2 fw-semibold shadow-sm">
+                            <i class="bi bi-shop ms-1"></i>
+                            ورود به پنل فروشگاه {{ membership.store.name }}
+                            {% if membership.role == 'MANAGER' %}(مدیر){% elif membership.role == 'STAFF' %}(کارمند){% endif %}
+                        </a>
+                    {% endfor %}
+
+                    {% if has_pending_store or has_approved_store %}
+                        <a href="{% url 'stores:store_register' %}" class="btn btn-primary btn-sm w-100 rounded-pill mb-2 py-2 fw-semibold shadow-sm">
+                            <i class="bi bi-shop-window ms-1"></i> ثبت نام فروشگاه من
+                        </a>
+                    {% else %}
+                        <a href="{% url 'stores:store_register' %}" class="btn btn-primary btn-sm w-100 rounded-pill mb-2 py-2 fw-semibold shadow-sm">
+                            <i class="bi bi-shop-window ms-1"></i> ثبت نام فروشگاه من
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- بخش محتوای اصلی: تاریخچه سفارشات و آدرس‌ها -->
+        <div class="col-lg-8">
+            
+            <!-- دکمه/کارت یکپارچه تاریخچه سفارشات -->
+            <div class="mb-4">
+                <a href="{% url 'orders:my_orders' %}" class="card border-0 shadow-sm rounded-4 p-4 text-decoration-none text-dark bg-white d-block position-relative overflow-hidden hover-card">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="bg-success-subtle text-success rounded-3 p-3 d-flex align-items-center justify-content-center" style="width: 55px; height: 55px;">
+                                <i class="fas fa-shopping-bag fs-3"></i>
+                            </div>
+                            <div>
+                                <h4 class="fw-bold text-dark fs-5 mb-1">تاریخچه سفارشات</h4>
+                                <p class="text-muted small mb-0">مشاهده وضعیت مرسوله‌ها، فاکتورها و پیگیری خریدهای قبلی</p>
+                            </div>
+                        </div>
+                        <div class="text-success fs-5 ms-2">
+                            <i class="fas fa-arrow-left"></i>
+                        </div>
+                    </div>
+                </a>
+            </div>
+
+            <!-- کارت آدرس‌های من -->
+            <div class="card border-0 shadow-sm rounded-4 p-4">
+                <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="bg-success-subtle text-success rounded-3 p-3 d-flex align-items-center justify-content-center" style="width: 55px; height: 55px;">
+                            <i class="fas fa-map-marker-alt fs-3"></i>
+                        </div>
+                        <div>
+                            <h3 class="fw-bold text-dark fs-5 mb-1">آدرس‌های من</h3>
+                            <p class="text-muted small mb-0">مدیریت آدرس‌های ثبت‌شده برای تحویل سفارش‌ها</p>
+                        </div>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-sm rounded-pill px-3 py-2 fw-bold shadow-sm" style="background-color: #6ee774; border-color: #52dc64; color: #212529 !important;" data-bs-toggle="modal" data-bs-target="#addAddressModal">
+                            <i class="fas fa-plus ms-1"></i> افزودن آدرس جدید
+                        </button>
+                    </div>
+                </div>
+
+                {% if addresses %}
+                    <div class="row">
+                        {% for addr, edit_form in address_items %}
+                        <div class="col-md-6 mb-3">
+                            <div class="card border shadow-sm rounded-3 p-3 h-100 position-relative">
+                                {% if addr.is_default %}
+                                    <span class="position-absolute top-0 end-0 translate-middle-y badge me-3 mt-3 fw-bold" style="background-color: #6ee774; border: 1px solid #52dc64; color: #212529 !important; font-size: 10px;">پیش‌فرض</span>
+                                {% endif %}
+                                <h6 class="fw-bold text-dark mb-2"><i class="fas fa-home text-secondary ms-1"></i>{{ addr.title }}</h6>
+                                <p class="text-muted small mb-1"><strong>گیرنده:</strong> {{ addr.full_name }} ({{ addr.phone_number }})</p>
+                                <p class="text-muted small mb-2"><strong>آدرس:</strong> {{ addr.province }}، {{ addr.city }}، {{ addr.address }}</p>
+                                {% if addr.postal_code %}<p class="text-muted small mb-3"><strong>کد پستی:</strong> {{ addr.postal_code }}</p>{% endif %}
+                                {% if addr.latitude %}<p class="small mb-3"><span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-geo-alt-fill"></i> موقعیت روی نقشه ثبت شده</span></p>{% endif %}
+                                
+                                <div class="mt-auto text-end d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-edit-profile btn-sm rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#editAddressModal{{ addr.id }}">
+                                        <i class="fas fa-edit ms-1"></i> ویرایش
+                                    </button>
+                                    <button type="button" class="btn btn-custom-logout btn-sm rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#deleteAddressModal{{ addr.id }}">
+                                        <i class="fas fa-trash-alt ms-1"></i> حذف
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Modal ویرایش آدرس -->
+                        <div class="modal fade" id="editAddressModal{{ addr.id }}" tabindex="-1" aria-labelledby="editAddressModalLabel{{ addr.id }}" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content rounded-4 border-0 shadow">
+                                    <div class="modal-header border-0 pb-0 justify-content-center">
+                                        <h5 class="modal-title fw-bold text-dark w-100 text-center" id="editAddressModalLabel{{ addr.id }}">
+                                            <i class="fas fa-edit text-primary" style="margin-left: 10px;"></i>ویرایش آدرس "{{ addr.title }}"
+                                        </h5>
+                                    </div>
+                                    <form method="post" action="{% url 'accounts:profile' %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="edit_address_submit" value="1">
+                                        <input type="hidden" name="address_id" value="{{ addr.id }}">
+
+                                        <div class="modal-body text-start pt-3">
+                                            {% if edit_form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ edit_form.non_field_errors }}</div>{% endif %}
+                                            <div class="mb-3">
+                                                <label class="form-label text-secondary small fw-bold">عنوان آدرس</label>
+                                                {{ edit_form.title }}
+                                                {% if edit_form.title.errors %}<div class="text-danger small mt-1">{{ edit_form.title.errors.0 }}</div>{% endif %}
+                                            </div>
+                                            <div class="row">
+                                                <div class="col-md-6 mb-3">
+                                                    <label class="form-label text-secondary small fw-bold">نام تحویل‌گیرنده</label>
+                                                {{ edit_form.full_name }}
+                                                {% if edit_form.full_name.errors %}<div class="text-danger small mt-1">{{ edit_form.full_name.errors.0 }}</div>{% endif %}
+                                                </div>
+                                                <div class="col-md-6 mb-3">
+                                                    <label class="form-label text-secondary small fw-bold">شماره تماس گیرنده</label>
+                                                {{ edit_form.phone_number }}
+                                                {% if edit_form.phone_number.errors %}<div class="text-danger small mt-1">{{ edit_form.phone_number.errors.0 }}</div>{% endif %}
+                                                </div>
+                                            </div>
+                                            <div class="row">
+                                                <div class="col-md-6 mb-3">
+                                                    <label class="form-label text-secondary small fw-bold">استان</label>
+                                                {{ edit_form.province }}
+                                                {% if edit_form.province.errors %}<div class="text-danger small mt-1">{{ edit_form.province.errors.0 }}</div>{% endif %}
+                                                </div>
+                                                <div class="col-md-6 mb-3">
+                                                    <label class="form-label text-secondary small fw-bold">شهر</label>
+                                                {{ edit_form.city }}
+                                                {% if edit_form.city.errors %}<div class="text-danger small mt-1">{{ edit_form.city.errors.0 }}</div>{% endif %}
+                                                </div>
+                                            </div>
+                                            <div class="mb-3">
+                                                <label class="form-label text-secondary small fw-bold">آدرس پستی دقیق</label>
+                                                {{ edit_form.address }}
+                                                {% if edit_form.address.errors %}<div class="text-danger small mt-1">{{ edit_form.address.errors.0 }}</div>{% endif %}
+                                            </div>
+                                            <div class="row">
+                                                <div class="col-md-6 mb-3">
+                                                    <label class="form-label text-secondary small fw-bold">کد پستی (اختیاری)</label>
+                                                {{ edit_form.postal_code }}
+                                                {% if edit_form.postal_code.errors %}<div class="text-danger small mt-1">{{ edit_form.postal_code.errors.0 }}</div>{% endif %}
+                                                </div>
+                                                <div class="col-md-6 mb-3 d-flex align-items-center pt-3">
+                                                    <div class="form-check">
+                                                        {{ edit_form.is_default }}
+                                                        <label class="form-check-label small fw-bold ms-2" for="{{ edit_form.is_default.id_for_label }}">انتخاب به عنوان آدرس پیش‌فرض</label>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="mb-3">
+                                                {{ edit_form.latitude }}{{ edit_form.longitude }}
+                                                {% include 'common/_geo_field.html' with toggle_label="ثبت / تغییر موقعیت روی نقشه (اختیاری)" %}
+                                                {% if edit_form.latitude.errors %}<div class="text-danger small mt-1">{{ edit_form.latitude.errors.0 }}</div>{% endif %}
+                                            </div>
+                                        </div>
+                                        <div class="modal-footer border-0 pt-0">
+                                            <button type="button" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm" data-bs-dismiss="modal" style="color: #212529 !important;">انصراف</button>
+                                            <button type="submit" class="btn rounded-pill px-4 fw-bold" style="background-color: #6ee774; border-color: #52dc64; color: #212529 !important;">ذخیره تغییرات</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Modal تایید حذف آدرس -->
+                        <div class="modal fade" id="deleteAddressModal{{ addr.id }}" tabindex="-1" aria-labelledby="deleteAddressModalLabel{{ addr.id }}" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <div class="modal-content rounded-4 border-0 shadow text-center p-4">
+                                    <div class="modal-header border-0 pb-0 justify-content-center">
+                                        <div class="bg-danger-subtle text-danger rounded-circle d-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
+                                            <i class="fas fa-trash-alt fs-3"></i>
+                                        </div>
+                                    </div>
+                                    <div class="modal-body">
+                                        <h5 class="fw-bold text-dark mb-2">حذف آدرس</h5>
+                                        <p class="text-muted small mb-0">آیا مطمئن هستید که می‌خواهید آدرس "{{ addr.title }}" را حذف کنید؟</p>
+                                    </div>
+                                    <div class="modal-footer border-0 justify-content-center gap-2 pt-0">
+                                        <button type="button" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm" data-bs-dismiss="modal" style="color: #212529 !important;">انصراف</button>
+                                        <form action="{% url 'accounts:delete_address' addr.id %}" method="post" class="d-inline">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold">بله، حذف شود</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="text-center py-4">
+                        <i class="fas fa-map-marked-alt text-muted fs-2 mb-2"></i>
+                        <p class="text-muted small">هنوز هیچ آدرسی ثبت نکرده‌اید. برای تسویه حساب سریع‌تر، یک آدرس اضافه کنید.</p>
+                    </div>
+                {% endif %}
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- Modal ویرایش اطلاعات شخصی -->
+<div class="modal fade" id="editProfileModal" tabindex="-1" aria-labelledby="editProfileModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-0 pb-0 justify-content-center">
+                <h5 class="modal-title fw-bold text-dark w-100 text-center" id="editProfileModalLabel">
+                    <i class="fas fa-user-edit text-primary" style="margin-left: 10px;"></i>ویرایش اطلاعات شخصی
+                </h5>
+            </div>
+            <form method="post" action="{% url 'accounts:profile' %}">
+                {% csrf_token %}
+                <div class="modal-body text-start pt-3">
+                    <input type="hidden" name="edit_profile_submit" value="1">
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-bold">شماره موبایل (نام کاربری)</label>
+                        {{ form.username }}{% if form.username.errors %}<div class="text-danger small mt-1">{{ form.username.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label text-secondary small fw-bold">نام</label>
+                            {{ form.first_name }}{% if form.first_name.errors %}<div class="text-danger small mt-1">{{ form.first_name.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label text-secondary small fw-bold">نام خانوادگی</label>
+                            {{ form.last_name }}{% if form.last_name.errors %}<div class="text-danger small mt-1">{{ form.last_name.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-bold">آدرس ایمیل (اختیاری)</label>
+                        {{ form.email }}{% if form.email.errors %}<div class="text-danger small mt-1">{{ form.email.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm" data-bs-dismiss="modal" style="color: #212529 !important;">انصراف</button>
+                    <button type="submit" class="btn rounded-pill px-4 fw-bold" style="background-color: #6ee774; border-color: #52dc64; color: #212529 !important;">ذخیره تغییرات</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal افزودن آدرس جدید -->
+<div class="modal fade" id="addAddressModal" tabindex="-1" aria-labelledby="addAddressModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-0 pb-0 justify-content-center">
+                <h5 class="modal-title fw-bold text-dark w-100 text-center" id="addAddressModalLabel">
+                    <i class="fas fa-map-marker-alt text-danger" style="margin-left: 10px;"></i>افزودن آدرس جدید
+                </h5>
+            </div>
+            <form method="post" action="{% url 'accounts:profile' %}">
+                {% csrf_token %}
+                <div class="modal-body text-start pt-3">
+                    <input type="hidden" name="add_address_submit" value="1">
+                    {% if address_form.non_field_errors %}<div class="alert alert-danger py-2 small">{{ address_form.non_field_errors }}</div>{% endif %}
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-bold">عنوان آدرس</label>
+                        {{ address_form.title }}{% if address_form.title.errors %}<div class="text-danger small mt-1">{{ address_form.title.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label text-secondary small fw-bold">نام تحویل‌گیرنده</label>
+                            {{ address_form.full_name }}{% if address_form.full_name.errors %}<div class="text-danger small mt-1">{{ address_form.full_name.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label text-secondary small fw-bold">شماره تماس گیرنده</label>
+                            {{ address_form.phone_number }}{% if address_form.phone_number.errors %}<div class="text-danger small mt-1">{{ address_form.phone_number.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label text-secondary small fw-bold">استان</label>
+                            {{ address_form.province }}{% if address_form.province.errors %}<div class="text-danger small mt-1">{{ address_form.province.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label text-secondary small fw-bold">شهر</label>
+                            {{ address_form.city }}{% if address_form.city.errors %}<div class="text-danger small mt-1">{{ address_form.city.errors.0 }}</div>{% endif %}
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small fw-bold">آدرس پستی دقیق</label>
+                        {{ address_form.address }}{% if address_form.address.errors %}<div class="text-danger small mt-1">{{ address_form.address.errors.0 }}</div>{% endif %}
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label text-secondary small fw-bold">کد پستی (اختیاری)</label>
+                            {{ address_form.postal_code }}{% if address_form.postal_code.errors %}<div class="text-danger small mt-1">{{ address_form.postal_code.errors.0 }}</div>{% endif %}
+                        </div>
+                        <div class="col-md-6 mb-3 d-flex align-items-center pt-3">
+                            <div class="form-check">
+                                {{ address_form.is_default }}{% if address_form.is_default.errors %}<div class="text-danger small mt-1">{{ address_form.is_default.errors.0 }}</div>{% endif %}
+                                <label class="form-check-label small fw-bold ms-2" for="{{ address_form.is_default.id_for_label }}">انتخاب به عنوان آدرس پیش‌فرض</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        {{ address_form.latitude }}{{ address_form.longitude }}
+                        {% include 'common/_geo_field.html' with toggle_label="ثبت موقعیت روی نقشه (اختیاری)" %}
+                        {% if address_form.latitude.errors %}<div class="text-danger small mt-1">{{ address_form.latitude.errors.0 }}</div>{% endif %}
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm" data-bs-dismiss="modal" style="color: #212529 !important;">انصراف</button>
+                    <button type="submit" class="btn rounded-pill px-4 fw-bold" style="background-color: #6ee774; border-color: #52dc64; color: #212529 !important;">ثبت آدرس</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% include 'common/_geo_js.html' %}
+{% if open_modal %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var el = document.getElementById('{{ open_modal }}');
+    if (el && window.bootstrap) { new bootstrap.Modal(el).show(); }
+});
+</script>
+{% endif %}
+{% endblock %}

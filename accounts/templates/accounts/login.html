@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card shadow-sm border-0">
+            <div class="card-header bg-success text-white text-center py-3">
+                <h5 class="mb-0 fw-bold">ورود به حساب کاربری</h5>
+            </div>
+            <div class="card-body p-4">
+                
+                {% if request.GET.next %}
+                    <div class="alert alert-info small text-center mb-3">
+                        برای ادامه، لطفاً وارد شوید یا حساب کاربری جدید بسازید.
+                    </div>
+                {% endif %}
+
+                <!-- اضافه کردن این بخش برای نمایش خطاهای فرم (اطلاعات اشتباه یا کاربر ناموجود) -->
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger text-center small mb-3">
+                        {% for error in form.non_field_errors %}
+                            {{ error }}
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                <!-- فرم ورود -->
+                <form method="post">
+                    {% csrf_token %}
+                    
+                    {% if request.GET.next %}
+                        <input type="hidden" name="next" value="{{ request.GET.next }}">
+                    {% endif %}
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">شماره موبایل</label>
+                        <input type="text" name="username" class="form-control" dir="ltr" maxlength="150" autocomplete="username" placeholder="شماره موبایل خود را وارد کنید" required>
+                        <!-- اگر خطا روی خود فیلد باشد -->
+                        {% if form.username.errors %}
+                            <div class="text-danger small mt-1">
+                                {% for error in form.username.errors %}{{ error }}{% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">رمز عبور</label>
+                        <input type="password" name="password" class="form-control" dir="ltr" maxlength="128" autocomplete="current-password" placeholder="رمز عبور" required>
+                        <!-- اگر خطا روی فیلد پسورد باشد -->
+                        {% if form.password.errors %}
+                            <div class="text-danger small mt-1">
+                                {% for error in form.password.errors %}{{ error }}{% endfor %}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="d-grid gap-2 mt-4">
+                        <button type="submit" class="btn btn-success btn-lg">ورود به سیستم</button>
+                    </div>
+                </form>
+
+                <!-- خط جداکننده -->
+                <hr class="my-4">
+
+                <!-- بخش ثبت‌نام برای کاربران جدید -->
+                <div class="text-center">
+                    <p class="text-muted small mb-2">هنوز در سایت ثبت‌نام نکرده‌اید؟</p>
+                    <a href="{% url 'accounts:register' %}{% if request.GET.next %}?next={{ request.GET.next }}{% endif %}" class="btn btn-success fw-semibold rounded-pill shadow-sm w-100">
+                        <i class="fas fa-user-plus ms-1"></i> ثبت‌نام حساب کاربری جدید
+                    </a>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

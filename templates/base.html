@@ -1,0 +1,249 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}FreshMarket | فروشگاه‌های محلی{% endblock %}</title>
+    
+    <!-- Bootstrap 5 RTL CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- آیکون‌های Bootstrap Icons (محلی) و سیستم طراحی FreshMarket (رنگ‌ها، فونت وزیرمتن، هدر، کارت محصول) -->
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
+    <link rel="stylesheet" href="{% static 'css/freshmarket.css' %}">
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+
+    <nav class="sticky-top" id="fm-navbar">
+        <div class="fm-nav-inner">
+
+            <!-- سمت راست: لوگو (صفحه اصلی) و ورود به پنل فروشگاه (فقط برای فروشگاه تأییدشده) -->
+            <div class="fm-nav-group first">
+                <a class="fm-logo" href="{% url 'stores:store_list' %}" title="صفحه اصلی" aria-label="صفحه اصلی">
+                    <span class="smile">😊</span><span class="wink">😉</span>
+                </a>
+                {% if nav_store_approved %}
+                    <a href="{% url 'stores:vendor_dashboard' %}" class="fm-nav-link fm-nav-btn icon-only-sm" title="ورود به پنل فروشگاه من" aria-label="ورود به پنل فروشگاه من">
+                        <i class="bi bi-shop"></i><span class="fm-nav-label lg-only">ورود به پنل فروشگاه من</span>
+                    </a>
+                {% endif %}
+            </div>
+
+            <!-- وسط: جستجو؛ تمام فضای خالیِ بین دکمه‌های راست و چپ را پر می‌کند (در موبایل ردیف دوم) -->
+            <form method="get" action="{% url 'stores:store_list' %}" class="fm-search" role="search">
+                <input type="text" name="q" value="{{ request.GET.q|default:'' }}" maxlength="80" autocomplete="off"
+                       placeholder="جستجوی محصول در میان تمام فروشگاه‌ها..." aria-label="جستجوی محصول">
+                <button type="submit" title="جستجو" aria-label="جستجو"><i class="bi bi-search"></i></button>
+            </form>
+
+            <!-- سمت چپ (از راست به چپ): سلام کاربر، ورود/ثبت‌نام یا حساب کاربری من، سبد خرید -->
+            <div class="fm-nav-group">
+                {% if user.is_authenticated %}
+                    <span class="fm-hello">سلام {{ user.first_name|default:user.username }}</span>
+                    <a href="{% url 'accounts:profile' %}" class="fm-nav-link fm-nav-btn icon-only-sm" title="حساب کاربری" aria-label="حساب کاربری">
+                        <i class="bi bi-person-circle"></i><span class="fm-nav-label">حساب کاربری</span>
+                    </a>
+                {% else %}
+                    <a href="{% url 'accounts:login' %}" class="fm-nav-link fm-nav-btn" title="ورود / ثبت‌نام">
+                        <i class="bi bi-box-arrow-in-left"></i><span class="d-none d-md-inline">ورود / ثبت‌نام</span><span class="d-md-none">ورود</span>
+                    </a>
+                {% endif %}
+
+                <a href="{% url 'cart:cart_detail' %}" class="fm-nav-link fm-nav-btn icon-only-sm" title="سبد خرید" aria-label="سبد خرید">
+                    <i class="bi bi-cart3"></i><span class="fm-nav-label">سبد خرید</span>
+                    <span class="fm-cart-badge" id="cart-count"{% if cart_items_count == 0 %} style="display: none;"{% endif %}>{{ cart_items_count }}</span>
+                </a>
+            </div>
+
+        </div>
+    </nav>
+
+    <main class="container pt-4">
+        {% if messages %}
+        <div class="mb-3">
+            {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} py-2">{{ message }}</div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% block content %}
+        {% endblock %}
+    </main>
+
+    <!-- Modal عمومی تأیید خروج از حساب کاربری -->
+    {% if user.is_authenticated %}
+    <div class="modal fade" id="globalLogoutModal" tabindex="-1" aria-labelledby="globalLogoutModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow text-center p-3">
+                <div class="modal-header border-0 pb-0 justify-content-center">
+                    <div class="bg-danger-subtle text-danger rounded-circle p-3 d-flex align-items-center justify-content-center" style="width: 60px; height: 60px;">
+                        <i class="fas fa-sign-out-alt fs-3"></i>
+                    </div>
+                </div>
+                <div class="modal-body pt-2">
+                    <h5 class="fw-bold text-dark mb-2" id="globalLogoutModalLabel">خروج از حساب کاربری</h5>
+                    <p class="text-muted small mb-0">آیا مطمئن هستید که می‌خواهید از حساب کاربری خود خارج شوید؟</p>
+                </div>
+                <div class="modal-footer border-0 justify-content-center pt-0">
+                    <!-- دکمه انصراف با رنگ زرد استاندارد و متن مشکی -->
+                    <button type="button" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm" data-bs-dismiss="modal" style="color: #212529 !important;">انصراف</button>
+                    <form action="{% url 'accounts:logout' %}" method="post" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger rounded-pill px-4 fw-bold text-white">بله، خارج شو</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- اسکریپت‌های بوت‌استرپ و ایجکس سبد خرید -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    /* شمارنده‌ی تعداد روی کارت محصول (+ / −) */
+    function incrementQty(btn) {
+        var input = btn.parentElement.querySelector('.qty-input');
+        input.value = Math.min(parseInt(input.value || '1', 10) + 1, 999);
+    }
+    function decrementQty(btn) {
+        var input = btn.parentElement.querySelector('.qty-input');
+        var current = parseInt(input.value || '1', 10);
+        if (current > 1) input.value = current - 1;
+    }
+    </script>
+    <script>
+    /* تنها هندلر «افزودن به سبد خرید» برای همه‌ی صفحه‌ها (هندلرهای تکراریِ صفحه‌ها حذف شده‌اند) */
+    document.addEventListener('DOMContentLoaded', function () {
+        function setBadge(n) {
+            var badge = document.getElementById('cart-count');
+            if (!badge) return;
+            badge.textContent = n;
+            badge.style.display = n > 0 ? 'inline-block' : 'none';
+        }
+
+        document.querySelectorAll('.add-to-cart-form').forEach(function (form) {
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (form.dataset.busy === '1') return;      // جلوگیری از ارسال دوباره‌ی همزمان
+                form.dataset.busy = '1';
+                var btn = form.querySelector('button[type="submit"]');
+                if (btn) btn.disabled = true;
+
+                fetch(form.action, {
+                    method: 'POST',
+                    body: new FormData(form),
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.success) {
+                        var qty = form.querySelector('.qty-input');
+                        if (qty) qty.value = 1;
+                        var scope = form.closest('.product-card') || document;
+                        var overlay = scope.querySelector('.ajax-overlay-msg');
+                        if (overlay) {
+                            overlay.style.display = 'flex';
+                            setTimeout(function () { overlay.style.display = 'none'; }, 2000);
+                        }
+                        var msgDiv = form.querySelector('.ajax-msg');
+                        if (msgDiv) {
+                            msgDiv.style.display = 'block';
+                            setTimeout(function () { msgDiv.style.display = 'none'; }, 2000);
+                        }
+                        if (data.cart_count !== undefined) setBadge(data.cart_count);
+                    } else {
+                        alert(data.error || 'خطا در افزودن به سبد خرید');
+                    }
+                })
+                .catch(function () { alert('ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید.'); })
+                .finally(function () {
+                    form.dataset.busy = '0';
+                    if (btn) btn.disabled = false;
+                });
+            });
+        });
+
+        // برگشت با دکمه‌ی «بازگشت» مرورگر: صفحه از حافظه‌ی مرورگر می‌آید و شمارنده کهنه است
+        window.addEventListener('pageshow', function (e) {
+            if (!e.persisted) return;
+            fetch("{% url 'cart:cart_count' %}", { credentials: 'same-origin' })
+                .then(function (r) { return r.json(); })
+                .then(function (d) { setBadge(d.count); })
+                .catch(function () {});
+        });
+    });
+    </script>
+    {% block extra_js %}{% endblock %}
+
+<script>
+/* اعتبارسنجی نوع کاراکتر (فارسی/انگلیسی) و هشدار Caps Lock برای همه‌ی کادرها */
+(function () {
+    var FA = 'ءآأؤإئابةتثجحخدذرزسشصضطظعغفقكلمنهوىيپچژکگی\u200c';
+    var NUM = '0-9۰-۹٠-٩';
+    var P = '.,،؛:!؟?()\\-_/#@&%+*\'"«»';
+    var tests = {
+        fa:       function (c) { return FA.indexOf(c) > -1 || c === ' '; },
+        fa_text:  function (c) { return FA.indexOf(c) > -1 || new RegExp('[' + NUM + P + '\\s]').test(c); },
+        mixed:    function (c) { return FA.indexOf(c) > -1 || new RegExp('[A-Za-z' + NUM + P + '\\s]').test(c); },
+        slug:     function (c) { return /[a-z0-9\-]/.test(c); },
+        password: function (c) { return /[\x21-\x7E]/.test(c); },
+        digits:   function (c) { return new RegExp('[' + NUM + '+]').test(c); }
+    };
+    var msgs = {
+        fa: 'فقط حروف فارسی مجاز است؛ کیبورد را روی فارسی بگذارید.',
+        fa_text: 'این کادر را فارسی پر کنید (حروف انگلیسی مجاز نیست).',
+        mixed: 'فقط حروف فارسی یا انگلیسی، ارقام و علائم معمول مجاز است.',
+        slug: 'فقط حروف کوچک انگلیسی، ارقام و خط تیره مجاز است.',
+        password: 'رمز عبور را با کیبورد انگلیسی و بدون فاصله بنویسید.',
+        digits: 'فقط ارقام مجاز است.'
+    };
+
+    function note(el, key, cls) {
+        el._notes = el._notes || {};
+        if (!el._notes[key]) {
+            var d = document.createElement('div');
+            d.className = 'small mt-1 ' + cls;
+            d.style.display = 'none';
+            el.insertAdjacentElement('afterend', d);
+            el._notes[key] = d;
+        }
+        return el._notes[key];
+    }
+    function show(el, key, cls, text, on) {
+        var n = note(el, key, cls);
+        n.textContent = text;
+        n.style.display = on ? 'block' : 'none';
+    }
+
+    document.addEventListener('input', function (e) {
+        var el = e.target, kind = el.dataset && el.dataset.script;
+        if (!kind || !tests[kind]) return;
+        var bad = Array.from(el.value).some(function (c) { return !tests[kind](c); });
+        show(el, 'script', 'text-danger', msgs[kind], bad);
+        el.classList.toggle('is-invalid', bad);
+    });
+
+    function isTextField(el) {
+        if (!el || !el.tagName) return false;
+        if (el.tagName === 'TEXTAREA') return true;
+        return el.tagName === 'INPUT' &&
+            ['text', 'password', 'email', 'tel', 'search', 'url', 'number', ''].indexOf((el.type || '').toLowerCase()) > -1;
+    }
+    function caps(e) {
+        var el = e.target;
+        if (!isTextField(el) || !e.getModifierState) return;
+        show(el, 'caps', 'text-warning', 'کلید Caps Lock روشن است.', e.getModifierState('CapsLock'));
+    }
+    document.addEventListener('keydown', caps);
+    document.addEventListener('keyup', caps);
+    document.addEventListener('focusout', function (e) {
+        if (e.target._notes && e.target._notes.caps) e.target._notes.caps.style.display = 'none';
+    });
+})();
+</script>
+</body>
+</html>

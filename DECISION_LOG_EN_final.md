@@ -1,0 +1,334 @@
+# PinMarket — Decision Log (Full Reconciliation)
+
+**Version:** 3.1 — Final (reconciled with code + full owner confirmation)
+**Reconciled and confirmed on:** 2026-11-18 (Q&A session with the owner)
+**Source of truth used:** code in `PinMarket-backup-pre-permission-audit-20261114` + `DECISION_LOG.md` v1.0 (2026-11-13) + `Technical-Baseline-*.txt` + `README.md` + `STAGE1_MIGRATION_CHANGESET.md`
+**Supersedes:** `DECISION_LOG.md` v1.0 and v2.0 (nothing in v1.0 is deleted; changed statuses reference the old ID, per section 15 of v1.0)
+
+---
+
+## 0. How to read this document
+
+### Important honesty notes
+
+1. **Test results are the owner's report, not my run.** The owner stated (2026-11-18) that **all tests were run and passed.** I did not run them myself (Django and network access were unavailable); I only read the code. The exact count and run output were not provided; it is recommended to attach the output of `python manage.py test` to the repo. Passing tests do not contradict RISK-01, because the current test does not cover that case.
+2. **Confirmation status:** every `DM-xxx` decision in this document was confirmed by the owner in the 2026-11-18 session and is `CONFIRMED`. No unconfirmed decisions remain. What is still open is only OPEN-005, 006, 007 (partly), 008 (partly), 009 (partly), 011, 012, and the risks / gaps in Part B.
+3. Evidence is given as file paths so every line can be checked.
+
+### Statuses
+
+| Status | Meaning |
+|---|---|
+| CONFIRMED | Agreed by owner (from v1.0, the Technical Baseline, or the 2026-11-18 confirmation session) |
+| IMPLEMENTED | Exists in code |
+| INFERRED | Exists in code but the decision itself was never recorded; needs owner confirmation |
+| PARTIAL | Some of the decision exists in code |
+| NOT STARTED | No code found |
+| OPEN | Still needs a design decision |
+| DEFERRED | Intentionally postponed |
+| DRIFT | Code and documents disagree |
+| RISK | Known defect / hazard found in review that needs a work item |
+
+### Test inventory (test functions found; **run result per owner report: all passed**)
+
+| File | Test functions |
+|---|---|
+| `orders/tests.py` | 288 (also covers stores UI, accounts, cart, location, design-system checks) |
+| `stores/tests.py` | 31 |
+| `stores/test_admin_review.py` | 14 |
+| `accounts/tests.py` | 2 |
+| `cart/tests.py` | 0 (cart behaviour is tested indirectly from `orders/tests.py`) |
+| **Total** | **≈ 335** |
+
+---
+
+# PART A — WHAT IS DONE
+
+## A1. Project & technology (from v1.0, unchanged)
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| DM-001 | Project name PinMarket (formerly FreshMarket) | CONFIRMED | Package dir is still `FreshMarket/`; README title still "FreshMarket" (see DRIFT-07) |
+| DM-002 | Target market Iran (Persian/RTL, Toman, Jalali dates) | CONFIRMED / IMPLEMENTED | `LANGUAGE_CODE='fa'`, `TIME_ZONE='Asia/Tehran'`, `common/jalali.py`, `templatetags/jalali.py` (`jdate`, `jdatetime`, `jdate_long`, `fa_digits`, `money`) |
+| DM-003 | Python + Django | CONFIRMED / IMPLEMENTED | `requirements.txt` (Django 6.1.3) |
+| DM-004 | Django Templates + Bootstrap + JS, no SPA | CONFIRMED / IMPLEMENTED | `templates/`, `static/` |
+| DM-005 | PostgreSQL | CONFIRMED / IMPLEMENTED | `settings.DATABASES`, `psycopg 3` |
+| DM-007 | Leaflet maps | CONFIRMED / IMPLEMENTED | `templates/common/_geo_js.html`, tile URL via `MAP_TILE_URL` env |
+| DM-008 | Git + GitHub | CONFIRMED | `.gitignore` present (no `.git` in the zip) |
+| DM-009 | Ubuntu + Nginx deployment direction | CONFIRMED | Config itself not done (see B6) |
+| DM-010 | Modular monolith, no Redis/Celery/K8s | CONFIRMED / IMPLEMENTED | 5 apps: `common, accounts, stores, cart, orders` |
+| DM-011 | Existing FreshMarket code is the starting point | CONFIRMED | Followed |
+| DM-025 (updated) | **All tests have been run and passed** (v1.0 recorded only 3 tests) | CONFIRMED (owner report, 2026-11-18) | ≈ 335 test functions in the repo; run output not attached |
+
+## A2. Identity & accounts
+
+| ID | Decision | Status | Evidence / notes |
+|---|---|---|---|
+| DM-012 | One user can be both customer and seller | CONFIRMED / IMPLEMENTED | Any logged-in user can register a store (`stores/views.py::store_register`) |
+| **DM-026** | **Custom User; login identifier is the mobile number in E.164 (`+989XXXXXXXXX`)**; `username` kept only as a read-only compatibility property | CONFIRMED / IMPLEMENTED | `accounts/models.py`, `managers.py`, `validators.py`. Login accepts `09…`, `+98…`, `0098…`, Persian/Arabic digits (`UserLoginForm.clean_username`, `UserManager.get_by_natural_key`). Supersedes FreshMarket's username login. **Confirmed by owner (2026-11-18): mobile-only login is final.** |
+| **DM-027** | Email is optional and not unique; no email verification or password reset flow | CONFIRMED / IMPLEMENTED | `User.email blank=True`; `EMAIL_BACKEND` is console |
+| **DM-028** | Passwords: ASCII printable only, 8–64 chars, plus Django's 4 validators | CONFIRMED / IMPLEMENTED | `common/textrules.py` (`password` kind), `settings.AUTH_PASSWORD_VALIDATORS` |
+| **DM-029** | Address book: many `UserAddress` per user, one default, optional map point, optional 10-digit postal code | CONFIRMED / IMPLEMENTED | `accounts/models.py`, `accounts/views.py::profile_view`; checkout auto-defaults the first saved address |
+| **DM-030** | Admin recovery command `make_superuser <mobile>` | CONFIRMED / IMPLEMENTED | `accounts/management/commands/make_superuser.py` (README also lists `set_username`, which does not exist: DRIFT-06) |
+
+## A3. Input validation & UI conventions
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-031** | **Single rules table for text fields** (`RULES`): Persian-only for person/place names, Persian+digits for addresses/neighbourhood, mixed Persian/Latin for store/product names and descriptions, Latin-only slug. Enforced server-side by `RuleFormMixin` and client-side via `data-script` | CONFIRMED / IMPLEMENTED | `common/textrules.py`, `common/forms.py`. Normalises Arabic ي/ك to Persian ی/ک. **Confirmed by owner: keep the rule as is (no Latin letters for person names).** |
+| **DM-032** | Money is always rendered with the `money` filter / `format_money` (Persian digits, thousands separator); no raw `{{ price }}` | CONFIRMED / IMPLEMENTED | README "قراردادهای ظاهری"; `UnifiedNumbersTests` |
+| **DM-033** | Design system: one shared CSS (`static/css/freshmarket.css`), green primary `#15803D`, yellow accent only for discount/free delivery, Vazirmatn font and Bootstrap Icons served locally (no CDN); no emoji in UI except logo | CONFIRMED / IMPLEMENTED | `static/`, `DesignSystemTests`, `NoEmojiTests`. Font Awesome still loaded from CDN on not-yet-redesigned pages |
+
+## A4. Stores, vendors, membership (v1.0 decisions + what was built)
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| DM-013 | User → Vendor is OneToOne | IMPLEMENTED / tests exist | `Vendor.user OneToOneField` |
+| DM-014 | Vendor → many Stores; `Store.owner` removed | IMPLEMENTED / tests exist | migration `0008_remove_store_owner_vendor_store_vendor`; `Store.vendor` is `PROTECT` |
+| DM-015/016/017 | `StoreMembership` with roles OWNER / MANAGER / STAFF; owner is also a membership | IMPLEMENTED / tests exist | `stores/models.py` |
+| DM-018 | One membership per (store, user) | IMPLEMENTED | constraint `unique_store_membership` |
+| DM-019 | At most one active OWNER per store | IMPLEMENTED | constraint `unique_store_owner` (conditional) |
+| **DM-020 (v1.0: "implementation open")** | "Exactly one owner" | **now IMPLEMENTED** | `transfer_store_ownership` verifies exactly one active owner who equals `vendor.user`; `deactivate/update_role` refuse to touch the owner |
+| DM-021/022/023 | Store creation through `create_store(...)`, atomic, with OWNER membership; no business logic in `save()` | IMPLEMENTED / tests exist | `stores/services.py` (now also validates map point in Iran, ≤4 categories, primary ∈ selected, 7 weekly-hours rows) |
+| **DM-024 (v1.0: "in progress")** | Authorization = user + membership + role | **now IMPLEMENTED** | `stores/permissions.py` (`get_user_store_or_404`, `get_store_membership_or_404`). **An OWNER membership is valid only if `store.vendor.user_id == user.pk`.** One call site is wrong: see RISK-01 |
+| **DM-034** | Role matrix: **OWNER** = everything incl. member management and ownership transfer; **MANAGER** = edit store, add/edit products, change order status, cancel orders; **STAFF** = view orders and move them forward only (cannot cancel, cannot edit products/store) | CONFIRMED / IMPLEMENTED | `stores/views.py`, `orders/views.py::_has_cancel_permission`, `MANAGER_ROLES`. **Confirmed by owner: STAFF stays as is.** |
+| **DM-035** | Member management by OWNER only: add MANAGER/STAFF by registered mobile, change role, deactivate (history kept), reactivate with previous role; owner cannot be added as a member of own store | CONFIRMED / IMPLEMENTED | `stores/services.py`, `stores/views.py::store_member_*` |
+| **DM-036** | Ownership transfer: to an active registered user; old owner's membership is deactivated (not demoted); new owner gets/creates a `Vendor`; all under row locks | CONFIRMED / IMPLEMENTED | `transfer_store_ownership`. **Confirmed by owner: the old owner's access is cut completely.** |
+| **DM-037** | **Store approval by admin**: `Store.is_active` defaults to `False` ("approved by admin"); only approved stores are public, buyable and searchable. Owners/managers can still manage an unapproved store | CONFIRMED / IMPLEMENTED | `store_list`, `store_detail`, `get_user_store_or_404` docstring. `Vendor.is_active` exists but is **not used anywhere** (see RISK-09) |
+| **DM-038** | **Two separate category concepts**: `StoreCategory` (صنف: what kind of store, max 4 + one primary, admin-managed) and `Category` (product category with a selling **unit**: عدد، کیلوگرم، لیتر… which applies to price/stock/quantity) | CONFIRMED / IMPLEMENTED | `MAX_STORE_CATEGORIES = 4`; `Category.unit` |
+| **DM-039** | **Weekly opening hours**: 7 rows per store, each day CLOSED / OPEN_24H / REGULAR with up to 2 shifts; shifts may cross midnight; shifts may not overlap or touch. Legacy `opening_time/closing_time` fields kept for compatibility until migration completes | CONFIRMED / IMPLEMENTED | `StoreWeeklyHours`, `Store.is_within_hours`, `StoreHoursTests`, `TwoShiftTests`. Saturday = day 0 |
+| **DM-040** | **Manual open/closed switch** (`is_open`) overrides hours: if off, the store takes no new orders even inside hours. Outside hours but switch on = customer may choose "ship at first opening" or remove the store from the order | CONFIRMED / IMPLEMENTED | `cart/cart.py::get_product_problem`, `orders/views.py::_build_groups`, `VendorOrder.deliver_at_opening` |
+| **DM-041** | **Store edit approval workflow**: changes to name, address, phone, location, categories, delivery terms and logo go through `StoreEditRequest` and need admin approval (one PENDING request per store, DB-enforced; reject requires a reason). **Operational changes (`is_open`, weekly hours) apply immediately.** Pending logos live in private storage and are previewed only through an admin view | CONFIRMED / IMPLEMENTED / tests exist | `stores/services.py::submit_store_edit_request`, `stores/review_services.py`, `stores/storage.py`, `stores/admin.py`. **Confirmed by owner: intentional; weekly hours and the open/closed switch apply immediately.** |
+| **DM-042** | Products belong directly to a **Store** (not to the Vendor); stock lives on the product row | CONFIRMED / IMPLEMENTED | `Product.store FK`. **This de-facto answers OPEN-001 and OPEN-002** — confirmed by owner; OPEN-001 and OPEN-002 closed |
+| **DM-043** | Product validation: price 1 – 1,000,000,000 toman, stock ≤ 100,000, name/description via rules table, optional image. No product deletion (only deactivate) | CONFIRMED / IMPLEMENTED | `stores/forms.py::ProductForm`, no delete view found |
+
+## A5. Location & discovery
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| DM-006 | **PostGIS** is the geographic database | CONFIRMED as the target; **currently interim Haversine in Python (DM-045)** | No `django.contrib.gis`, no geometry fields (see DRIFT-01) |
+| **DM-044** | "Active delivery location" for a customer = saved address, a point picked on the map, or live GPS (session only, never saved); falls back to the user's default address with coordinates | CONFIRMED / IMPLEMENTED | `stores/location.py`, `stores/location_views.py` |
+| **DM-045** | **Distance = straight-line Haversine in Python**; store list sorted: open first → inside delivery range → nearest → no-location last; radius filter 1/2/3/5/10 km; map API `/stores/api/nearby/` capped at 300 stores; Iran bounding box 24–40°N, 43–64°E | CONFIRMED / IMPLEMENTED | `common/geo.py`, `stores/location.py`. **Confirmed by owner: Haversine is interim; PostGIS later (DM-006 stays in force).** |
+| **DM-046** | Map tiles from OpenStreetMap by default, replaceable via `MAP_TILE_URL` / `MAP_TILE_ATTRIBUTION`; `Referrer-Policy: strict-origin-when-cross-origin` so tiles are not blocked | CONFIRMED / IMPLEMENTED | `settings.py`; README warns OSM public tiles are not suitable for commercial traffic |
+| **DM-047** | Search = case-insensitive `contains` on product name + description for active products of approved stores; store filter by store category | CONFIRMED / IMPLEMENTED | `stores/views.py::store_list`. No ranking, no pagination (see B4) |
+
+## A6. Cart
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-048 (answers OPEN-003)** | **Multi-store cart.** A customer has one cart holding items from many stores. **The customer pays once, the whole amount together, even when buying from several stores** (owner-confirmed); the platform then settles with each vendor separately (DM-050). Session-based; for logged-in users it is mirrored to the DB and merged with the guest cart at login; only product id and quantity are stored and **price is always read live** | CONFIRMED / cart IMPLEMENTED; per-vendor settlement NOT STARTED (NF-03) | `cart/cart.py`, `cart/models.py`, `accounts/views.py` |
+| **DM-049** | Per-add cap 999; an item with a problem (inactive product, inactive/closed store, not enough stock) is flagged and **blocks checkout** | CONFIRMED / IMPLEMENTED | `get_product_problem`, `cart_add` |
+
+## A7. Orders
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-050 (answers OPEN-004)** | **The parent order is paid in one payment; each store ships its own goods separately with its own delivery fee; the platform settles with each vendor separately** (owner decision). Structure: one master `Order` (customer, recipient, address, map point) → one `VendorOrder` per store → `OrderItem`s; each store sees only its own `VendorOrder`; tracking code = `<orderId>/<NNN>` | CONFIRMED / structure and per-store delivery fee IMPLEMENTED / tests exist; **separate vendor accounting (settlement/commission) NOT STARTED** | `orders/models.py`; vendor settlement: NF-03 and OPEN-006 |
+| **DM-051** | **Price snapshot**: `OrderItem.price` and `VendorOrder.delivery_fee` are frozen at order creation | CONFIRMED / IMPLEMENTED | `orders/views.py::order_create` |
+| **DM-052** | **Stock is deducted at payment time. If even one item is sold out, the payment is not performed and stock is deducted from none of the items** (owner-confirmed). Implementation: all-or-nothing, atomic, fixed lock order Order → VendorOrder → Store → Product; idempotent if called twice. Accepted trade-off: the customer may only learn at the payment step that an item sold out. Implementation detail: on failure the whole order is cancelled (the customer must create a new order) | CONFIRMED / IMPLEMENTED / tests exist | `orders/services.py::finalize_payment` |
+| **DM-053** | Per-store minimum order amount; per-store delivery decisions at checkout (out of range → must confirm removal; closed → wait or remove; far > 5 km → warning only) | CONFIRMED / IMPLEMENTED | `orders/views.py`, `stores/delivery.py` |
+| **DM-054** | A new order automatically cancels the same customer's older **unpaid** orders | CONFIRMED / IMPLEMENTED | `order_create` (2nd transaction) |
+| **DM-055** | **Status workflow is forward-only**: pending → processing → shipped → completed; **cancel is allowed from any non-final state and is final**; cancel returns stock if the order was paid; every change is logged with who/when | CONFIRMED / IMPLEMENTED / tests exist | `VendorOrder.ALLOWED_TRANSITIONS`, `change_status`, `VendorOrderStatusLog` |
+| **DM-056** | **Cancel requires a reason** (preset list + optional text, or "other" with text); the reason is shown to the customer. Only OWNER/MANAGER may cancel | CONFIRMED / IMPLEMENTED | `CANCEL_REASONS`, `_cancel_reason_from_post` |
+| **DM-057** | Vendors see only **paid** orders; customers see their own orders only (guessing another order id leaks nothing); admin order screens are read-only | CONFIRMED / IMPLEMENTED | `orders/views.py`, `orders/admin.py` |
+| **DM-064** | Abandoned unpaid orders **do not expire** (until the same customer places a new order and DM-054 cancels them); accepted for now and to be revisited when a real gateway is connected | CONFIRMED / IMPLEMENTED | `orders/views.py::order_create`; related to NF-08 |
+
+## A8. Delivery pricing (answers part of OPEN-007)
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-058** | Each store chooses **free** or **paid** delivery. Paid = `base + per_km × straight-line distance`, **rounded up to 500 toman**; optional free-delivery threshold; optional delivery radius (0.5–50 km); fee caps 1,000,000 toman | CONFIRMED / IMPLEMENTED / tests exist | `stores/delivery.py`, `StoreRegisterForm` |
+| **DM-059** | New stores default to *paid*; "free" must be an explicit choice | CONFIRMED / IMPLEMENTED | `StoreRegisterForm.__init__` |
+
+## A9. Payment (partial)
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-060** | **Payment is a simulator only** (`PAYMENT_SIMULATION`, default on only when `DEBUG`); real gateway must call `finalize_payment(order)` after server-side verification | CONFIRMED / PARTIAL | `orders/views.py::simulate_payment`, README "نکات تولید". v1.0 said payment must not start before the Order model is stable: the simulator pre-dates that decision |
+
+## A10. Security & configuration (implemented)
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-061** | Secrets from environment: `DJANGO_SECRET_KEY` required (app refuses to start without it), `DJANGO_DEBUG` defaults to **off**, `DJANGO_ALLOWED_HOSTS` from env; when not DEBUG: secure cookies, HTTPS redirect, HSTS 1 year | CONFIRMED / IMPLEMENTED | `settings.py`, `.env.example` |
+| **DM-062** | Open-redirect protection on every `next`/Referer redirect; all state-changing endpoints are POST + CSRF | CONFIRMED / IMPLEMENTED | `accounts/views.py::_safe_next`, `cart/views.py::_back`, `require_POST` |
+| **DM-063** | Pending store logos are never publicly reachable (private storage, no URL) | CONFIRMED / IMPLEMENTED | `stores/storage.py` |
+
+## A11. Geographic subsystem (PostGIS) — integrated from the Geo workstream
+
+*Integrated into this repository on branch `integration/geo-postgis` (source: `reza-7367/pinmarket-geo`, commit `825bf59f`). The "IMPLEMENTED" status and evidence below were established by the Geo repository's own CI (PostgreSQL 18 + PostGIS 3.6) **before** integration. On the merged tree, GitHub Actions on PostGIS passed: the geo tests (64), the catalog/measurement tests (367), the full suite (779, 0 failures), the disposable privilege proof, and the pgsodium Ed25519 proof both alone and with PostGIS in the same cluster and database. Exact commits, limits and the remaining decisions are in `GEO_INTEGRATION_NOTES_v1.md`. Full original wording, open items (GEO-OPEN-01…05) and risks (GEO-RISK-01…03) remain in `GEO_DECISION_RECORD_v1.md`.*
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-078** | `Store.location` and `UserAddress.location` are stored **GeneratedField** columns of type `geography(Point,4326)`, derived from `longitude`/`latitude` (`ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`; NULL if either input is NULL). `latitude`/`longitude` (Decimal 9,6) stay the **only source of truth** and are unchanged. Implements DM-006. | IMPLEMENTED | `common/spatial.py`, `stores.0015`, `accounts.0004`; `stores/test_location_field.py`, `accounts/test_address_location.py` |
+| **DM-079** | A **GiST** index exists on `Store.location` (`stores_store_location_gist`). **No** index on `UserAddress.location` (no spatial queries on addresses; add by a separate migration if that changes). | IMPLEMENTED | planner uses the index (EXPLAIN test); address test asserts no index |
+| **DM-080** | DB engine is `django.contrib.gis.db.backends.postgis`; `INSTALLED_APPS` adds `django.contrib.gis` and `django.contrib.postgres` (the latter is required by `GistIndex` in Django 6.1: check `postgres.E005`). | IMPLEMENTED | `FreshMarket/settings.py`; Spike run in CI |
+| **DM-081** | The `postgis` extension is a **deployment prerequisite**, not created by a migration (it needs a superuser; conflicts with `POSTGRES_RUNTIME_PRIVILEGE_BOUNDARY_DESIGN_v1.md`). Hosts also need GDAL/GEOS/PROJ libraries. Test databases get the extension from Django's GIS test runner. | IMPLEMENTED (docs: `README_GEO.md`) | CI installs the libraries |
+| **DM-082** | **Delivery fee and displayed distance stay Python Haversine** (`EARTH_RADIUS_KM = 6371.0088`); DM-045's fee rule is unchanged. PostGIS is used only to *select* stores. PostGIS `sphere` mode matches Haversine (within 5 m in tests); the default `spheroid` mode differs ~0.3 % and could shift 500-Toman-rounded fees, so it must not feed fees. | IMPLEMENTED | `common/test_postgis.py` |
+| **DM-083** | Map API `nearby_json` is **two-stage**: PostGIS selects the nearest N (N = 300) with a padded `dwithin` prefilter when a radius is given (`r × 1.01 + 0.05 km`, because spheroid can measure up to ~0.3 % longer than Haversine); then `rank_stores` applies the existing sort (open first → in range → nearest → no-location last) and the **exact Haversine radius filter**. Behaviour is identical for ≤ 300 matching stores. **Amends DM-045 only for > 300 matches:** the 300 *nearest* are chosen first, instead of the first 300 after the open-first sort. | **CONFIRMED** (2026-11-22: the owner delegated this decision to the architect, who accepted it) / IMPLEMENTED | `stores/spatial.py`; parity tests in `stores/test_spatial_selectors.py` |
+| **DM-084** | The Iran bounding box has **one source**: `common.geo.IRAN_BOUNDS` (helpers `in_iran`, `lat_in_iran`, `lng_in_iran`). Forms/services use the helpers; templates read the value injected by the `maps` context processor. | IMPLEMENTED | `common/test_geo.py`, `common/test_geo_templates.py` |
+| **DM-085** | CI: GitHub Actions on `postgis/postgis:18-3.6` (PostgreSQL 18 is required by `catalog.0026`). Job **geo** (tests tagged `geo`) is required; job **full suite** is informational (`continue-on-error`) because 16 older tests in `stores.test_admin_review` and `orders.tests` already fail on the base commit (unrelated to geo; they appear to predate the `weekly_hours` change). Geo tests must carry `@tag('geo')`. **Full-suite part superseded by DM-093 (now required).** | IMPLEMENTED | `.github/workflows/tests.yml` |
+| **DM-086** | `common/routing.py` defines the routing **contract only**: `RoutingProvider` protocol (`route(origin, destination) -> RouteResult`), `RouteResult`, `RoutingError` / `RoutingUnavailable`, and `StraightLineProvider` (= the Haversine used for fees). It is **not wired** into delivery or any view, adds no setting and no dependency. A road engine (OSRM / Valhalla / GraphHopper) would implement the protocol; using road distance for fees is a separate owner decision (DM-045 unchanged). | IMPLEMENTED (contract + tests only) | `common/test_routing.py` |
+| **DM-087** | Map API input validation: `lat`/`lng` must be finite and within WGS84 range (|lat| ≤ 90, |lng| ≤ 180), and `south/west/north/east` must be complete, in range and ordered (`south ≤ north`, `west ≤ east`); otherwise HTTP 400. Points outside Iran but valid are still accepted (previous behaviour). **The bbox range rule is superseded by DM-089.** | IMPLEMENTED (partly superseded) | `stores/test_nearby_validation.py` |
+| **DM-088** | `nearest_stores` without a radius orders by the **KNN operator** (`location <-> point`) so PostgreSQL walks the GiST index (`Limit → Index Scan … Order By`, no Sort). With a radius it keeps `dwithin` (index filter) + `ST_Distance` ordering. Found by the scale test: the first version did Seq Scan + Sort over all rows (57 ms at 30 k stores, linear growth). Measured after the change on 30 k synthetic stores in CI: 11 ms, 300/300 overlap with brute-force Haversine. Without a radius no tie-breaker on `id` is used (a second sort key would disable KNN); the final order is set by `rank_stores`. | IMPLEMENTED | `stores/test_spatial_performance.py` (plan assertions: index used, no Sort) |
+| **DM-089** | Independent-review fixes. (a) **bbox is clamped, not rejected,** when it exceeds WGS84 range (Leaflet sends longitudes beyond ±180 on world copies; rejecting broke the map on some zoom levels); inverted (`south > north`, `west > east`), incomplete or non-numeric bbox is still 400. Supersedes the bbox-range part of DM-087. (b) `rank_stores` prefetches `weekly_hours` only on the path that sorts by `is_open_now` (with a location); with no location nothing is prefetched, so that path costs no more than on the base branch; `nearby_json` prefetches hours only for the ≤ 300 rows it returns. (c) KNN ordering gets an `id` tie-break (stable order for stores at identical coordinates); the plan test asserts the GiST index and the absence of a full `Sort`. (d) Wall-clock assertions removed from the scale tests (flaky on shared runners); plan assertions kept. | IMPLEMENTED | `stores/test_nearby_validation.py`, `stores/test_location_queries.py`, `stores/test_spatial_performance.py` |
+| **DM-090** | The generated `location` column (stores.0015, accounts.0004) is `NULL` when latitude/longitude are incomplete or outside WGS84 (lat −90..90, lng −180..180, NaN included) instead of a PostGIS-wrapped wrong point. Decimal source columns are never changed and no row is deleted; `0,0` is a valid point in the database and is rejected on input only by the Iran bounds. Model `clean()` on `Store`/`UserAddress` rejects invalid pairs (admin path). Read-only pre-flight command `report_invalid_coordinates`. Migrations edited in place (nothing deployed; reverse-then-forward on a dev DB that applied the old version). **Confirmed by the owner (2026-11-23).** | IMPLEMENTED | `common/spatial.py`, `stores/test_location_coordinate_guard.py` |
+| **DM-091** | PostGIS target series is **3.6.x** in all CI (Django jobs, privilege proof, pgsodium+PostGIS proof); every job prints PostgreSQL/PostGIS versions and fails outside 3.6.x. Verified: 3.6.4 + pgsodium 3.1.11 in one cluster and database passes the full Ed25519 proof. **Confirmed by the owner (2026-11-23); this part is closed.** The exact production pin remains an infrastructure decision. | IMPLEMENTED | `.github/workflows/*`, `devtools/postgres_privilege_proof/run.sh` |
+| **DM-092** | Coordinate CHECK constraints on `stores_store` and `accounts_useraddress` (migrations `stores.0016`, `accounts.0005`, raw SQL, reversible): latitude and longitude are both NULL or both set; latitude ∈ [-90, 90]; longitude ∈ [-180, 180]; NaN rejected. Added **NOT VALID** and **not validated**: enforced for new INSERT/UPDATE rows, legacy rows are neither scanned nor changed. Consequence: any UPDATE on a legacy invalid row (even a rename) fails until its coordinates are fixed. `VALIDATE CONSTRAINT` is a later step, after audit (`report_invalid_coordinates`) and cleanup. The constraints are not part of the Django model state (Django has no NOT VALID), so `makemigrations --check` is unaffected. Owner-approved 2026-11-23. | IMPLEMENTED (VALIDATE: NOT DONE, by decision) | `stores/migrations/0016_*`, `accounts/migrations/0005_*`, `stores/test_location_coordinate_guard.py` |
+| **DM-093** | CI policy: the **full suite is a required job** (`geo-tests` → `full suite (required, DM-093)`, no `continue-on-error`). Supersedes the "informational" part of DM-085. Product behaviour unchanged. Note: marking the job as a *required status check* for merging is a GitHub branch-protection setting, which is outside the repository and not changed here. | IMPLEMENTED (workflow) | `.github/workflows/geo-tests.yml` |
+| **DM-094** | `devtools/ed25519_envelope_proof/postgres_product_create_proof.sql` change after the owner's restore `8ce8add` is approved as a **pure alias/qualification fix** (`cand.` qualifiers and `AS cand` in `lock_product_create_authority`). The version in `8ce8add` could not run to completion on PostgreSQL 18 because of an ambiguous column reference in PL/pgSQL; the corrected version (verified at `25ecbcd`) keeps the same assertions, grants and privilege semantics. Evidence: normalised diff is empty; keyword counts equal; the proof passes in the pgsodium job in both modes. | APPROVED | `devtools/ed25519_envelope_proof/postgres_product_create_proof.sql` |
+
+Integration notes (no earlier decision is changed or deleted):
+
+- **DM-006 / DM-045 / DRIFT-01:** DM-006 (PostGIS as the geographic database) is now implemented for store *selection* by DM-078…DM-083. DM-045 remains in force for the delivery fee and displayed distance (DM-082) and is amended only for the >300-match case by DM-083 (already CONFIRMED in the Geo record). DRIFT-01's "PostGIS timing is still undecided" is superseded by this section.
+- **DM-081:** its reference to `POSTGRES_RUNTIME_PRIVILEGE_BOUNDARY_DESIGN_v1.md` is historical; that document is now superseded by `POSTGRES_PRIVILEGED_WRITE_BOUNDARY_DECISION_v2.md` (see the reconciliation notice at the end of the v1 document). The substance of DM-081 — the `postgis` extension is created by the migrator/DBA, never by a migration or by the Runtime/owner roles — is kept, and the CI/proof harness follows it. The disposable privilege proof passed with PostGIS objects in `public`, so the Runtime and verifier principals work unchanged for the boundary assertions it covers.
+- **DM-085:** the "16 pre-existing failing tests" it mentions were all caused by tests still using the single-hours shape replaced by DM-039 (7 weekly rows); they were updated on this branch with no product change, and the full suite is green. DM-085's informational status of that job is unchanged until the owner decides (see the integration notes).
+- **DM-081 / migrations:** `stores.0015` and `accounts.0004` rewrite their tables under ACCESS EXCLUSIVE (measured), and legacy out-of-range coordinates are silently wrapped by PostGIS, not rejected; a pre-flight check is proposed in the integration notes and the choice between pre-flight and a NULL-guarded expression is open.
+- Geo-only IDs `GEO-OPEN-xx` / `GEO-RISK-xx` are a separate namespace and do not consume `RISK-nn` IDs.
+
+---
+
+# PART B — WHAT IS NOT DONE
+
+## B1. Open questions from v1.0 — current state
+
+| v1.0 ID | Topic | Real state now | Action |
+|---|---|---|---|
+| OPEN-001 | Product ownership | **Closed** — DM-042 (product → Store) confirmed | — |
+| OPEN-002 | Inventory model | **Closed** — stock lives on the product and is deducted all-or-nothing at payment (DM-042, DM-052) | — |
+| OPEN-003 | Multi-store cart | **Closed** — DM-048 | — |
+| OPEN-004 | Order splitting | **Closed** — DM-050 (single payment; separate shipping and delivery fee per store; separate accounting with vendors) | Implement vendor settlement: NF-03 |
+| OPEN-005 | Payment architecture | **Still OPEN** — only simulator exists (DM-060) | Decide: one payment for all stores vs per store; refunds; failure handling |
+| OPEN-006 | Commission / revenue model | **Still OPEN** — nothing in code | Decide |
+| OPEN-007 | Shipping model | **Partly resolved**: price rules done (DM-058); delivery *responsibility* (who delivers), timing/slots, courier model still open | Decide remainder |
+| OPEN-008 | Location domain model | **Partly resolved** (DM-044/045); PostGIS, city/region entities not done | Decide PostGIS timing |
+| OPEN-009 | Search & ranking | **Partly**: store ranking by open/range/distance exists; product search is plain `contains` | Decide |
+| OPEN-010 | App boundaries | Unchanged: tests for several apps live in `orders/tests.py`; `common` holds text rules, geo, jalali | Consider splitting tests per app |
+| OPEN-011 | Vendor verification | **Still OPEN**; `Vendor.is_active` exists but is unused (RISK-09) | Decide |
+| OPEN-012 | Store lifecycle | **Still OPEN**; today only `is_active` (approved) + `is_open` (accepting orders) | Decide states (suspended/closed/…) |
+| OPEN-013 | Reviews/ratings | DEFERRED, no code | — |
+| OPEN-014 | API / DRF | DEFERRED, no code | — |
+| OPEN-015 | Production deployment | DEFERRED, see B6 | — |
+
+## B2. Functional gaps (no code found)
+
+| # | Gap | Notes |
+|---|---|---|
+| NF-01 | **Real payment gateway** and payment status lifecycle | In production `simulate_payment` returns 404, so checkout dead-ends after the order is created |
+| NF-02 | **Refunds / reversal** when money is taken but stock is gone, and when a paid order is cancelled | `change_status` returns stock but there is no money flow |
+| NF-03 | **Separate settlement with each vendor, commission, vendor payouts** (now a confirmed requirement: DM-048 and DM-050) | No model/code exists for vendor share, commission or settlement; OPEN-006 is still open |
+| NF-04 | **Customer-initiated cancellation** | Only vendors can cancel |
+| NF-05 | **Notifications** (SMS/email) to customer and vendor on order events | `EMAIL_BACKEND` is console; no SMS integration |
+| NF-06 | **Mobile-number verification (OTP)** | Anyone can register any number |
+| NF-07 | **Password reset / account recovery for users** | Only the admin CLI command exists |
+| NF-08 | **Expiry/cleanup of abandoned unpaid orders** | They stay `pending` until the same user places another order |
+| NF-09 | **Product / store deletion or archive flow**, product multiple images, product reviews | Admin-only deletion today (and it cascades, see RISK-03) |
+| NF-10 | **City / province / region entities** and city-based discovery (Technical Baseline §6) | Province/city are free text on addresses |
+| NF-11 | **PostGIS** | DM-006 / DRIFT-01 |
+| NF-12 | **Admin/moderation tooling** beyond Django admin: vendor approval, product moderation, suspension, audit trail | Phase 10 |
+| NF-13 | **Reports / analytics for sellers** | Phase 9 |
+| NF-14 | **Reviews and ratings** | Phase 11 |
+| NF-15 | **API (DRF) and mobile clients** | Phase 13 |
+
+## B3. Known defects & risks found in review (work items)
+
+Severity: H = fix before launch, M = soon, L = cleanup. All items are `RISK` until fixed and tested.
+
+| ID | Sev | Finding | Where | Suggested fix |
+|---|---|---|---|---|
+| RISK-01 | H | **Permission bug**: `order_detail` chains two `.filter()` calls over the multi-valued `store__memberships`; Django joins the table twice, so the role condition may be satisfied by *another user's* membership. A fake OWNER (active OWNER membership but not the vendor's real user) can pass if the store has any manager/staff. The existing test passes only because its store has a single member. *Derived from Django's documented semantics; not executed.* | `orders/views.py` ~379–393 | Use `get_store_membership_or_404` like the other views; add a regression test with an extra manager in the store |
+| RISK-02 | H | `PAYMENT_SIMULATION` can be enabled with `DEBUG=0` through env (README says DEBUG-only) → free orders in production | `settings.py:35` | Raise `ImproperlyConfigured` if `not DEBUG and PAYMENT_SIMULATION` |
+| RISK-03 | H | **Order history destroyed by cascades**: `OrderItem.product`, `VendorOrder.store`, `Order.user` are `CASCADE`; no snapshot of product/store name | `orders/models.py` | `PROTECT` or `SET_NULL`; add `product_name` / `store_name` snapshot fields |
+| RISK-04 | H | Unverified mobile identity + no login throttling | `accounts/` | OTP verification; `django-axes` or equivalent |
+| RISK-05 | H | Production config gaps: `SECURE_SSL_REDIRECT` without `SECURE_PROXY_SSL_HEADER` (redirect loop behind Nginx); media only served when `DEBUG`; no upload size/dimension limit; no `LOGGING`; no `CONN_MAX_AGE` | `settings.py`, `urls.py` | See B6 |
+| RISK-06 | M | **N+1 queries**: `weekly_hours` never prefetched and `_weekly_schedule()` re-queries on every call (store list, map API, cart per item); `tracking_code` runs a `count()` per row; `finalize_payment` touches `item.product` without `select_related` | `stores/models.py:188`, `orders/models.py:125`, `orders/services.py:57` | `prefetch_related('weekly_hours')`, cache schedule on instance, store a `sequence` number on `VendorOrder` |
+| RISK-07 | M | Cart DB mirror: `Cart.user` is a `ForeignKey` (not OneToOne), `.first() or create` can race, every change deletes and recreates all items; merging at login can mix carts if another user was already logged in | `cart/models.py`, `cart/cart.py`, `accounts/views.py` | `OneToOneField`, `get_or_create`, unique `(cart, product)`, redirect already-authenticated users away from login |
+| RISK-08 | M | Money-captured-but-stock-gone must be reversed once a real gateway exists | `orders/services.py` | Design with NF-02 |
+| RISK-09 | L | `Vendor.is_active` is dead (default False, never read) | `stores/models.py` | Enforce (OPEN-011) or remove |
+| RISK-10 | L | `create_store` can raise `ValidationError` that `store_register` does not catch → 500 on a rare race | `stores/views.py` | Catch and attach to the form; also handle slug `IntegrityError` |
+| RISK-11 | L | Lists have no pagination; store ranking loads all active stores into memory | `store_list`, `nearby_json` | Paginate; move to PostGIS (NF-11) |
+| RISK-12 | L | Admin lists lack `list_select_related` (products, orders) | `stores/admin.py`, `orders/admin.py` | Add |
+| RISK-13 | L | Code hygiene: duplicate imports in `stores/admin.py` and `accounts/urls.py`; helper `django_timezone_now` at bottom of `review_services.py`; English messages in admin review while the rest is Persian; mixed 2/4-space indentation in `stores/views.py`, `forms.py`, `models.py`; `.env.example` repeats DB variables and lacks `PAYMENT_SIMULATION` / `MAP_TILE_URL` | various | Run a formatter; clean imports |
+| RISK-14 | L | Test layout: ~290 tests for many apps sit in `orders/tests.py`; `cart/tests.py` empty; no concurrency tests for `finalize_payment` / `change_status` despite the locking design | tests | Split per app; add concurrency tests |
+
+## B4. Search, ranking, discovery (not done)
+
+Product search relevance, ranking by distance/availability/popularity, category-aware search, pagination, filtering by delivery capability.
+
+## B5. Phase status (replaces v1.0 section 11 "paused after Phase 0")
+
+| Phase | v1.0 said | Reality |
+|---|---|---|
+| 0 Baseline | Completed | Completed |
+| 1 Seller/Store foundation | NEXT | **Largely done** (membership, roles, transfer, edit approval). Remaining: RISK-01, Vendor verification, store lifecycle |
+| 2 Product & inventory | Blocked | **Mostly done** (DM-042/043); no delete/archive, single image |
+| 3 Location / PostGIS | Not started | **Partial** (Python Haversine, map, active location); no PostGIS |
+| 4 Customer discovery | Not started | **Partial** (list, map, search, radius) |
+| 5 Cart | Blocked | **Done** (needs RISK-07) |
+| 6 Orders | Not started | **Done** except cancellation by customer, expiry, notifications |
+| 7 Shipping | Not started | **Pricing done**; delivery responsibility/slots open |
+| 8 Payment & commission | Not started | **Simulator only** |
+| 9 Seller dashboard | Not started | **Partial** (products, orders, members, store edit); no reports |
+| 10 Admin & moderation | Not started | **Partial** (store edit-request review, read-only orders); no vendor/product moderation |
+| 11 Reviews | Not started | Not started |
+| 12 Production | Not started | Not started (see B6) |
+| 13 API / mobile | Later | Not started |
+
+## B6. Production readiness checklist (Phase 12 — nothing done yet)
+
+- [ ] Gunicorn + Nginx configuration, systemd unit
+- [ ] HTTPS certificate; `SECURE_PROXY_SSL_HEADER` if TLS terminates at Nginx
+- [ ] `collectstatic` and static serving (Nginx or whitenoise)
+- [ ] Media serving through Nginx (`/media/` is only mapped when `DEBUG`)
+- [ ] Upload limits (file size, image dimensions, `client_max_body_size`)
+- [ ] Production PostgreSQL, backups, restore drill, `CONN_MAX_AGE`
+- [ ] `LOGGING`, error reporting, monitoring
+- [ ] Real payment gateway and a guard against the simulator (RISK-02)
+- [ ] Real map tile provider with a key/contract (README warning)
+- [ ] Environment/secret management; add `PAYMENT_SIMULATION`, `MAP_TILE_URL`, `MAP_TILE_ATTRIBUTION` to `.env.example`
+- [ ] Login throttling, OTP (RISK-04)
+- [ ] Run `python manage.py check --deploy`
+
+---
+
+# PART C — DRIFT BETWEEN DOCUMENTS AND CODE
+
+| ID | Documents say | Code says | Resolution |
+|---|---|---|---|
+| DRIFT-01 | PostGIS is the geographic engine (DM-006, Technical Baseline) | Haversine in Python | **Resolved:** the owner confirmed Haversine is interim and PostGIS comes later; DM-006 stays in force and DM-045 is the interim solution. PostGIS timing is still undecided |
+| DRIFT-02 | "3 tests pass" (DM-025) | ≈ 335 test functions | **Resolved:** DM-025 updated; all tests passed per owner report. Run output still not attached |
+| DRIFT-03 | OPEN-001…004 are open and CRITICAL | Code already answers them | **Resolved:** all four closed (DM-042, 048, 050, 052) |
+| DRIFT-04 | Payment must wait for a stable Order model | Simulator + `finalize_payment` exist | Record DM-060 as a deliberate stop-gap |
+| DRIFT-05 | "Project is paused; Phase 1 is next" | Phases 1–3, 5–7, 9–10 largely or partly built | Replace section 11 with B5 |
+| DRIFT-06 | README documents `set_username` | Command does not exist (only `make_superuser`) | Fix README |
+| DRIFT-07 | Project name is PinMarket | Package `FreshMarket/`, README title and settings docstring still say FreshMarket; migration changeset is a historical Stage-1 note | Decide whether to rename the package; update README |
+| DRIFT-08 | README: simulator works only when `DEBUG` is on | `PAYMENT_SIMULATION` is an independent env flag | Fix code (RISK-02) |
+| DRIFT-09 | `STAGE1_MIGRATION_CHANGESET.md` lists a blocker (`accounts/validators.py` missing E.164 helpers) and says tests/migrations were not run | Helpers now exist in `validators.py` | Mark the changeset as historical; do not use it as current status |
+| DRIFT-10 | v1.0 decisions never mention: edit-approval workflow, weekly hours, store categories, mobile login, role matrix, order status workflow, delivery pricing, session cart | All implemented | Added here as DM-026 … DM-063 |
+
+---
+
+# PART D — RECOMMENDED NEXT STEPS (in order)
+
+1. ~~Run the test suite~~ — **done** (all passed per owner report). Remaining: attach the run output.
+2. Fix **RISK-01** (permission bug) with a regression test, then **RISK-02**, **RISK-03** (cascades + snapshots, with migration).
+3. ~~Owner confirms or corrects every `INFERRED` decision~~ — **done** (all confirmed).
+4. Decide **OPEN-005 / 006** (payment architecture, commission and **how to settle separately with each vendor**, now a confirmed requirement) *before* integrating a gateway; then build NF-01/02/03/05.
+5. Add identity hardening (**NF-06**, **RISK-04**).
+6. Performance pass (**RISK-06**, **RISK-07**) and pagination.
+7. Production checklist (B6).
+8. Decide **PostGIS** (DRIFT-01) before store volume grows.
+9. Vendor verification and store lifecycle (OPEN-011/012).
+
+---
+
+# PART E — DECISION CHANGE POLICY (unchanged from v1.0 §15)
+
+1. Do not silently modify an old decision.
+2. Mark the old decision `SUPERSEDED`.
+3. Create a new decision ID.
+4. Record the reason, affected models/code, migration and test implications.
+
+*Next free decision ID: DM-095. Next free risk ID: RISK-15.*
+
+*Note: DM-066…DM-077 are used in `ARCHITECTURE_RECONCILIATION_v3.2.md`, and DM-078…DM-094 in section A11. The earlier "DM-065" counter was stale.*

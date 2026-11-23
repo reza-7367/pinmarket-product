@@ -1,0 +1,123 @@
+{% comment %}
+نوار «موقعیت تحویل» + مودال انتخاب موقعیت.
+ورودی‌ها: current ('list' یا 'map')، show_radius، active_location، picker_addresses، radius، radius_options
+{% endcomment %}
+<div class="bg-white shadow-sm rounded-4 p-3 mb-4" dir="rtl">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+            <span class="fw-bold"><i class="bi bi-geo-alt-fill"></i> موقعیت تحویل:</span>
+            {% if active_location %}
+                <span class="text-success fw-bold">{{ active_location.label }}</span>
+                <span class="small text-muted">— فروشگاه‌ها بر اساس نزدیکی به این نقطه مرتب شده‌اند</span>
+            {% else %}
+                <span class="text-muted">انتخاب نشده</span>
+                <span class="small text-muted">— برای دیدن نزدیک‌ترین فروشگاه‌ها، موقعیت تحویل را انتخاب کنید</span>
+            {% endif %}
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'stores:store_list' %}{% if selected_category or radius %}?{% endif %}{% if selected_category %}category={{ selected_category|urlencode }}{% endif %}{% if selected_category and radius %}&amp;{% endif %}{% if radius %}r={{ radius }}{% endif %}" class="fm-tab{% if current == 'list' %} is-active{% endif %}"><i class="bi bi-list-ul"></i> لیست</a>
+            <a href="{% url 'stores:store_map' %}{% if selected_category or radius %}?{% endif %}{% if selected_category %}category={{ selected_category|urlencode }}{% endif %}{% if selected_category and radius %}&amp;{% endif %}{% if radius %}r={{ radius }}{% endif %}" class="fm-tab{% if current == 'map' %} is-active{% endif %}"><i class="bi bi-map"></i> نقشه</a>
+            <button type="button" class="fm-tab{% if active_location %} is-active{% endif %}" data-bs-toggle="modal" data-bs-target="#locationModal">
+                <i class="bi bi-geo-alt-fill"></i> {% if active_location %}تغییر موقعیت{% else %}انتخاب موقعیت{% endif %}
+            </button>
+            {% if active_location.source == 'map' or active_location.source == 'gps' %}
+            <form method="post" action="{% url 'stores:clear_location' %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-danger btn-sm fw-semibold px-3 rounded-pill shadow-sm">حذف موقعیت انتخابی</button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if show_radius %}
+    <form method="get" class="d-flex flex-wrap align-items-center gap-2 mt-3">
+        <label for="category-select" class="small text-muted mb-0">صنف فروشگاه:</label>
+        <select id="category-select" name="category" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+            <option value="">همه‌ی صنف‌ها</option>
+            {% for category in categories %}
+                <option value="{{ category.slug }}" {% if selected_category == category.slug %}selected{% endif %}>{{ category.name }}</option>
+            {% endfor %}
+        </select>
+
+        {% if active_location %}
+        <label for="radius-select" class="small text-muted mb-0">شعاع نمایش:</label>
+        <select id="radius-select" name="r" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+            <option value="">همه‌ی فاصله‌ها</option>
+            {% for opt in radius_options %}
+                <option value="{{ opt }}" {% if radius == opt %}selected{% endif %}>{{ opt }} کیلومتر</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+    </form>
+    {% endif %}
+</div>
+
+<!-- مودال انتخاب موقعیت تحویل -->
+<div class="modal fade" id="locationModal" tabindex="-1" aria-labelledby="locationModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content rounded-4 border-0 shadow">
+            <div class="modal-header border-0 pb-0 justify-content-center">
+                <h5 class="modal-title fw-bold w-100 text-center" id="locationModalLabel"><i class="bi bi-geo-alt-fill"></i> انتخاب موقعیت تحویل</h5>
+            </div>
+            <div class="modal-body" dir="rtl">
+                <h6 class="fw-bold">آدرس‌های ذخیره‌شده‌ی من</h6>
+                {% if user.is_authenticated %}
+                    {% for a in picker_addresses %}
+                        {% if a.latitude and a.longitude %}
+                        <form method="post" action="{% url 'stores:set_location' %}" class="mb-2">
+                            {% csrf_token %}
+                            <input type="hidden" name="address_id" value="{{ a.pk }}">
+                            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                            <button type="submit" class="btn btn-outline-success w-100 text-start rounded-3">
+                                <strong>{{ a.title }}</strong> — {{ a.full_name }}<br>
+                                <span class="small text-muted">{{ a.province }}، {{ a.city }}، {{ a.address }}</span>
+                            </button>
+                        </form>
+                        {% else %}
+                        <div class="border rounded-3 p-2 mb-2 bg-light text-muted small">
+                            <strong>{{ a.title }}</strong> — {{ a.city }}، {{ a.address }}<br>
+                            این آدرس موقعیت روی نقشه ندارد؛ در <a href="{% url 'accounts:profile' %}">حساب کاربری من</a> برایش موقعیت ثبت کنید.
+                        </div>
+                        {% endif %}
+                    {% empty %}
+                        <p class="small text-muted">هنوز آدرسی ثبت نکرده‌اید. در «حساب کاربری من» می‌توانید آدرس و موقعیت آن را ذخیره کنید.</p>
+                    {% endfor %}
+                {% else %}
+                    <p class="small text-muted">برای استفاده از آدرس‌های ذخیره‌شده، ابتدا <a href="{% url 'accounts:login' %}?next={{ request.get_full_path|urlencode }}">وارد شوید</a>.</p>
+                {% endif %}
+
+                <hr>
+                <h6 class="fw-bold">انتخاب نقطه‌ی دیگر روی نقشه
+                    <span class="small text-muted fw-normal">(مثلاً برای سفارش به نشانی شخص دیگر)</span>
+                </h6>
+                {% include 'common/_geo_field.html' with open=True confirm_label="استفاده از این موقعیت" %}
+
+                <form id="location-point-form" method="post" action="{% url 'stores:set_location' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="lat">
+                    <input type="hidden" name="lng">
+                    <input type="hidden" name="source" value="map">
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                </form>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-warning fw-bold rounded-pill px-4 shadow-sm" data-bs-dismiss="modal" style="color: #212529 !important;">انصراف</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% include 'common/_geo_js.html' %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var modal = document.getElementById('locationModal');
+    var form = document.getElementById('location-point-form');
+    modal.addEventListener('fmgeo:confirm', function (e) {
+        form.elements['lat'].value = e.detail.lat.toFixed(6);
+        form.elements['lng'].value = e.detail.lng.toFixed(6);
+        form.elements['source'].value = e.detail.source;
+        form.submit();
+    });
+});
+</script>

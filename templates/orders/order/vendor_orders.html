@@ -1,0 +1,95 @@
+{% extends 'base.html' %}
+{% load jalali %}
+
+{% block content %}
+<div class="container-fluid py-4 px-4" dir="rtl">
+    <!-- هدر صفحه -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+        <div>
+            <h2 class="fw-bold text-dark mb-1">مدیریت سفارش‌ها</h2>
+            <p class="text-muted mb-0">فروشگاه: <span class="fw-semibold text-primary">{{ store.name }}</span></p>
+        </div>
+        <a href="{% url 'stores:vendor_dashboard' %}" class="fm-back"><i class="bi bi-arrow-right"></i> بازگشت به پنل مدیریت فروشگاه</a>
+    </div>
+
+    <!-- جستجو بر اساس شماره سفارش -->
+    <form method="get" class="d-flex gap-2 align-items-center bg-white shadow-sm rounded-pill p-2 mb-4" style="max-width: 560px;">
+        <i class="fas fa-search text-muted ms-2 me-2"></i>
+        <input type="text" name="q" value="{{ query }}" inputmode="numeric" dir="ltr" maxlength="20"
+               class="form-control border-0 bg-transparent shadow-none"
+               placeholder="جستجوی شماره سفارش (مثلاً 12 یا 12/001)">
+        <button type="submit" class="btn btn-primary btn-sm fw-semibold px-3 rounded-pill shadow-sm">جستجو</button>
+        {% if query %}
+            <a href="{% url 'orders:vendor_order_list' store.slug %}" class="btn btn-warning text-dark btn-sm fw-semibold px-3 rounded-pill shadow-sm">پاک کردن</a>
+        {% endif %}
+    </form>
+    {% if invalid_query %}
+        <div class="alert alert-warning py-2">شماره سفارش باید عدد باشد (مثلاً 12 یا کد رهگیری 12/001).</div>
+    {% elif query %}
+        <div class="small text-muted mb-3">نتیجه‌ی جستجوی «{{ query }}»: {{ total_count }} مرسوله</div>
+    {% endif %}
+
+    {% for section in sections %}
+    <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4" id="section-{{ section.key }}">
+        <div class="card-header bg-{{ section.color }}-subtle d-flex align-items-center gap-2 py-3 px-4 border-0">
+            <i class="fas {{ section.icon }} text-{{ section.color }}-emphasis"></i>
+            <h5 class="fw-bold mb-0 text-{{ section.color }}-emphasis">{{ section.title }}</h5>
+            <span class="badge rounded-pill bg-{{ section.color }} ms-1">{{ section.orders|length }}</span>
+        </div>
+        {% if section.orders %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="bg-light text-secondary">
+                    <tr class="text-center">
+                        <th class="py-3 px-3 text-nowrap">شماره سفارش</th>
+                        <th class="py-3 text-nowrap">سفارش‌دهنده</th>
+                        <th class="py-3 text-nowrap">موبایل</th>
+                        <th class="py-3 text-nowrap">تاریخ ثبت</th>
+                        <th class="py-3 text-nowrap">مبلغ مرسوله</th>
+                        <th class="py-3 text-nowrap">وضعیت مرسوله</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in section.orders %}
+                    <tr>
+                        <td class="px-3 text-center text-nowrap">
+                            <a href="{% url 'orders:vendor_order_detail' order.id %}" class="text-decoration-none text-danger d-inline-flex justify-content-center align-items-center gap-1">
+                                <span class="font-monospace fw-bold">{{ order.tracking_code }}</span>
+                                <i class="fas fa-external-link-alt fa-xs"></i>
+                            </a>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <div class="fw-semibold text-primary">
+                                {% if order.order.user.first_name or order.order.user.last_name %}{{ order.order.user.first_name }} {{ order.order.user.last_name }}{% else %}{{ order.order.user.username }}{% endif %}
+                            </div>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <div class="fw-semibold text-primary font-monospace" style="direction: ltr; display: inline-block;">{{ order.order.user.username }}</div>
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <div class="small text-muted font-monospace fw-bold" style="direction: ltr; display: inline-block;">{{ order.created|jdatetime }}</div>
+                            {% if order.deliver_at_opening %}<div class="badge bg-info text-dark mt-1"><i class="bi bi-clock"></i> ارسال در اولین ساعت کاری</div>{% endif %}
+                        </td>
+                        <td class="text-center text-nowrap fw-bold text-success">{{ order.get_total_cost|money }} تومان</td>
+                        <td class="text-center text-nowrap">
+                            <!-- فقط نمایش (غیرقابل‌کلیک)؛ ورود به جزئیات و تغییر وضعیت از طریق کلیک روی کد رهگیری -->
+                            <span class="badge px-3 py-2 fs-6 bg-{{ section.color }}-subtle text-{{ section.color }}-emphasis border border-{{ section.color }}-subtle" style="cursor: default;">{{ order.get_status_display }}</span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="card-body text-center text-muted py-4">
+            {% if query %}سفارشی با این شماره در این وضعیت نیست.{% else %}سفارشی در این وضعیت نیست.{% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+
+    {% if not total_count and not query %}
+        <div class="text-center text-muted">هنوز سفارشی برای این فروشگاه ثبت نشده است.</div>
+    {% endif %}
+</div>
+{% endblock %}

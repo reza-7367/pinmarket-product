@@ -1,0 +1,141 @@
+name: Catalog and Measurement PostgreSQL Tests
+
+on:
+  push:
+    branches:
+      - architecture/reconciliation-v3.2
+      - integration/geo-postgis
+    paths:
+      - ".github/workflows/catalog-postgres-tests.yml"
+      - "catalog/**"
+      - "measurement/**"
+      - "accounts/**"
+      - "stores/**"
+      - "common/**"
+      - "FreshMarket/**"
+      - "requirements.txt"
+      - "manage.py"
+  workflow_dispatch:
+    inputs:
+      test_scope:
+        description: "Run targeted tests or the full regression suite"
+        required: true
+        type: choice
+        options: [targeted, full]
+        default: targeted
+      test_modules:
+        description: "Space-separated Django test labels"
+        required: false
+        type: string
+        default: "catalog.test_category_inventory"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-postgres-tests-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  django-postgres-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        # PostgreSQL 18 + PostGIS 3.6: the Django engine is django.contrib.gis (DM-080).
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: pinmarket_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pinmarket_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      DB_NAME: pinmarket_ci
+      DB_USER: postgres
+      DB_PASSWORD: ci-only-password
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      PAYMENT_SIMULATION: "1"
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install GDAL/GEOS/PROJ (required by django.contrib.gis)
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Enable PostGIS in the CI database
+        run: |
+          set -euo pipefail
+          PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+          PV="$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -tAc "SELECT postgis_lib_version()")"
+          SV="$(PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -tAc "SHOW server_version")"
+          echo "PostgreSQL $SV / PostGIS $PV (target series 3.6.x, DM-091)"
+          case "$PV" in 3.6.*) ;; *) echo "::error::PostGIS $PV is not in the 3.6.x target series"; exit 1;; esac
+      - name: Record environment
+        run: |
+          python --version
+          python -m django --version
+          PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -U "$DB_USER" -d "$DB_NAME" -c "SELECT version();"
+      - name: Django system checks
+        run: python manage.py check
+      - name: Check migration files without changing the database
+        run: python manage.py makemigrations --check --dry-run
+      - name: Run targeted tests
+        if: >-
+          (github.event_name == 'push' && contains(github.event.head_commit.message, '[targeted:'))
+          || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'targeted')
+        shell: bash
+        env:
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          DISPATCH_MODULES: ${{ inputs.test_modules }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            MODULES="$DISPATCH_MODULES"
+          else
+            MODULES="$(printf '%s' "$COMMIT_MESSAGE" | sed -n 's/.*\[targeted:\([^]]*\)\].*/\1/p')"
+          fi
+          if [[ -z "$MODULES" ]]; then
+            echo "Targeted test marker was present but no modules were supplied." >&2
+            exit 2
+          fi
+          read -r -a TEST_LABELS <<< "$MODULES"
+          python manage.py test "${TEST_LABELS[@]}" --verbosity 2 2>&1 | tee targeted-test-output.log
+      - name: Run full Catalog and Measurement regression
+        if: >-
+          (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-regression]'))
+          || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
+          || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[targeted:'))
+        shell: bash
+        run: |
+          set -o pipefail
+          python manage.py test catalog measurement --verbosity 2 2>&1 | tee full-test-output.log
+      - name: Upload test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalog-measurement-test-logs
+          path: |
+            targeted-test-output.log
+            full-test-output.log
+          if-no-files-found: ignore
+          retention-days: 7

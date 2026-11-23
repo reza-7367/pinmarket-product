@@ -1,0 +1,47 @@
+# PinMarket — Geo Decision Record v1
+
+Scope: the geographic subsystem (workstream branch `feature/location-postgis`, based on `architecture/reconciliation-v3.2`).
+This file is **separate from `DECISION_LOG_EN_final.md` on purpose** (shared file, parallel workstreams).
+**At merge time:** append these rows to the decision log and set "Next free decision ID" to **DM-090**.
+Change policy (log Part E) applies: no silent changes; a changed decision is marked SUPERSEDED and gets a new ID.
+
+Status words: **IMPLEMENTED** = code exists on the branch and its tests passed in GitHub Actions (PostgreSQL 18 + PostGIS 3.6). Nothing here is merged.
+
+| ID | Decision | Status | Evidence |
+|---|---|---|---|
+| **DM-078** | `Store.location` and `UserAddress.location` are stored **GeneratedField** columns of type `geography(Point,4326)`, derived from `longitude`/`latitude` (`ST_SetSRID(ST_MakePoint(lng, lat), 4326)::geography`; NULL if either input is NULL). `latitude`/`longitude` (Decimal 9,6) stay the **only source of truth** and are unchanged. Implements DM-006. | IMPLEMENTED | `common/spatial.py`, `stores.0015`, `accounts.0004`; `stores/test_location_field.py`, `accounts/test_address_location.py` |
+| **DM-079** | A **GiST** index exists on `Store.location` (`stores_store_location_gist`). **No** index on `UserAddress.location` (no spatial queries on addresses; add by a separate migration if that changes). | IMPLEMENTED | planner uses the index (EXPLAIN test); address test asserts no index |
+| **DM-080** | DB engine is `django.contrib.gis.db.backends.postgis`; `INSTALLED_APPS` adds `django.contrib.gis` and `django.contrib.postgres` (the latter is required by `GistIndex` in Django 6.1: check `postgres.E005`). | IMPLEMENTED | `FreshMarket/settings.py`; Spike run in CI |
+| **DM-081** | The `postgis` extension is a **deployment prerequisite**, not created by a migration (it needs a superuser; conflicts with `POSTGRES_RUNTIME_PRIVILEGE_BOUNDARY_DESIGN_v1.md`). Hosts also need GDAL/GEOS/PROJ libraries. Test databases get the extension from Django's GIS test runner. | IMPLEMENTED (docs: `README_GEO.md`) | CI installs the libraries |
+| **DM-082** | **Delivery fee and displayed distance stay Python Haversine** (`EARTH_RADIUS_KM = 6371.0088`); DM-045's fee rule is unchanged. PostGIS is used only to *select* stores. PostGIS `sphere` mode matches Haversine (within 5 m in tests); the default `spheroid` mode differs ~0.3 % and could shift 500-Toman-rounded fees, so it must not feed fees. | IMPLEMENTED | `common/test_postgis.py` |
+| **DM-083** | Map API `nearby_json` is **two-stage**: PostGIS selects the nearest N (N = 300) with a padded `dwithin` prefilter when a radius is given (`r × 1.01 + 0.05 km`, because spheroid can measure up to ~0.3 % longer than Haversine); then `rank_stores` applies the existing sort (open first → in range → nearest → no-location last) and the **exact Haversine radius filter**. Behaviour is identical for ≤ 300 matching stores. **Amends DM-045 only for > 300 matches:** the 300 *nearest* are chosen first, instead of the first 300 after the open-first sort. | **CONFIRMED** (2026-11-22: the owner delegated this decision to the architect, who accepted it) / IMPLEMENTED | `stores/spatial.py`; parity tests in `stores/test_spatial_selectors.py` |
+| **DM-084** | The Iran bounding box has **one source**: `common.geo.IRAN_BOUNDS` (helpers `in_iran`, `lat_in_iran`, `lng_in_iran`). Forms/services use the helpers; templates read the value injected by the `maps` context processor. | IMPLEMENTED | `common/test_geo.py`, `common/test_geo_templates.py` |
+| **DM-086** | `common/routing.py` defines the routing **contract only**: `RoutingProvider` protocol (`route(origin, destination) -> RouteResult`), `RouteResult`, `RoutingError` / `RoutingUnavailable`, and `StraightLineProvider` (= the Haversine used for fees). It is **not wired** into delivery or any view, adds no setting and no dependency. A road engine (OSRM / Valhalla / GraphHopper) would implement the protocol; using road distance for fees is a separate owner decision (DM-045 unchanged). | IMPLEMENTED (contract + tests only) | `common/test_routing.py` |
+| **DM-087** | Map API input validation: `lat`/`lng` must be finite and within WGS84 range (|lat| ≤ 90, |lng| ≤ 180), and `south/west/north/east` must be complete, in range and ordered (`south ≤ north`, `west ≤ east`); otherwise HTTP 400. Points outside Iran but valid are still accepted (previous behaviour). **The bbox range rule is superseded by DM-089.** | IMPLEMENTED (partly superseded) | `stores/test_nearby_validation.py` |
+| **DM-088** | `nearest_stores` without a radius orders by the **KNN operator** (`location <-> point`) so PostgreSQL walks the GiST index (`Limit → Index Scan … Order By`, no Sort). With a radius it keeps `dwithin` (index filter) + `ST_Distance` ordering. Found by the scale test: the first version did Seq Scan + Sort over all rows (57 ms at 30 k stores, linear growth). Measured after the change on 30 k synthetic stores in CI: 11 ms, 300/300 overlap with brute-force Haversine. Without a radius no tie-breaker on `id` is used (a second sort key would disable KNN); the final order is set by `rank_stores`. | IMPLEMENTED | `stores/test_spatial_performance.py` (plan assertions: index used, no Sort) |
+| **DM-089** | Independent-review fixes. (a) **bbox is clamped, not rejected,** when it exceeds WGS84 range (Leaflet sends longitudes beyond ±180 on world copies; rejecting broke the map on some zoom levels); inverted (`south > north`, `west > east`), incomplete or non-numeric bbox is still 400. Supersedes the bbox-range part of DM-087. (b) `rank_stores` prefetches `weekly_hours` only on the path that sorts by `is_open_now` (with a location); with no location nothing is prefetched, so that path costs no more than on the base branch; `nearby_json` prefetches hours only for the ≤ 300 rows it returns. (c) KNN ordering gets an `id` tie-break (stable order for stores at identical coordinates); the plan test asserts the GiST index and the absence of a full `Sort`. (d) Wall-clock assertions removed from the scale tests (flaky on shared runners); plan assertions kept. | IMPLEMENTED | `stores/test_nearby_validation.py`, `stores/test_location_queries.py`, `stores/test_spatial_performance.py` |
+| **DM-085** | CI: GitHub Actions on `postgis/postgis:18-3.6` (PostgreSQL 18 is required by `catalog.0026`). Job **geo** (tests tagged `geo`) is required; job **full suite** is informational (`continue-on-error`) because 16 older tests in `stores.test_admin_review` and `orders.tests` already fail on the base commit (unrelated to geo; they appear to predate the `weekly_hours` change). Geo tests must carry `@tag('geo')`. **Update: the full-suite job is required since DM-093 (integration notes).** | IMPLEMENTED | `.github/workflows/tests.yml` |
+
+## Not decided / not implemented (proposals only)
+
+| ID | Item | State |
+|---|---|---|
+| GEO-OPEN-01 | Store list page (`stores/views.py`) still ranks all active stores in Python (no selector, no pagination) | Not implemented; decide separately (RISK-11) |
+| GEO-OPEN-02 | Cities / regions entities, boundary dataset (licences: GADM non-commercial, OSM ODbL, official sources unknown) | **Deliberately not implemented** (no consumer yet, licence unresolved, would add migrations for nothing); design sketch in `README_GEO.md` |
+| GEO-OPEN-03 | A real road-routing engine and any use of road distance for fees (separate owner decision; DM-045 stays) | Not started (contract only: DM-086) |
+| GEO-OPEN-04 | Rate limiting on the map API. **Recommended at the Nginx layer (`limit_req`, sample in `README_GEO.md`, untested).** **Deliberately not built per-view:** production runs behind Nginx and proxy config is not done (RISK-05), so a `REMOTE_ADDR`-keyed limiter would put all users in one bucket. Needs a project-level rate-limit design (trusted proxy headers, shared cache such as Redis) | Open (input validation done: DM-087) |
+| GEO-OPEN-05 | Performance beyond 30 k stores (e.g. 300 k+), and the store list page | Partly done: 30 k synthetic stores tested (DM-088); larger sizes not measured |
+
+## Risks introduced
+
+| ID | Risk | Mitigation |
+|---|---|---|
+| GEO-RISK-01 | Adding a STORED generated column rewrites `stores_store` / `accounts_useraddress` and takes ACCESS EXCLUSIVE; the GiST build is not CONCURRENTLY | Fine for small tables; run in a maintenance window otherwise |
+| GEO-RISK-02 | Migration number collisions at merge (`stores.0015`, `accounts.0004`) if the product branch adds migrations in the same apps | Renumber one side or add a merge migration |
+| GEO-RISK-03 | Every environment now needs GDAL/GEOS/PROJ and `CREATE EXTENSION postgis` | `README_GEO.md` |
+
+## Known limitations (found in review, not fixed on purpose)
+
+- A category filter keeps the pre-existing `.distinct()` join, so for category requests the planner cannot use the KNN index scan and sorts the filtered set (correct results; cost grows with the number of stores in that category). `StoreCategory.slug` is unique, so the `distinct()` could be replaced by an `Exists` filter later.
+- The raw KNN SQL references the model's base table (`"<db_table>"."location"`); it must not be reused on aliased queries or sub-selects.
+- The workflow's `push` trigger is limited to `feature/location-postgis`; after the merge, adjust it for the target repository's branches (manual runs are enabled via `workflow_dispatch`).

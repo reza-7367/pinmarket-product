@@ -1,0 +1,33 @@
+{% comment %}
+کامپوننت انتخاب موقعیت روی نقشه.
+- داخل یک فرم با فیلدهای latitude/longitude: مقدار را در همان فیلدها می‌نویسد (دکمه‌ی باز/بسته‌شدن دارد).
+- با open=True پنل همیشه باز است (مثلاً داخل مودال) و فقط رویداد fmgeo:confirm را می‌فرستد.
+{% endcomment %}
+<div class="fm-geo-field" {% if open %}data-open="1"{% endif %}>
+    {% if not open %}
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button type="button" class="btn btn-primary btn-sm fw-semibold px-3 rounded-pill shadow-sm fm-geo-toggle">
+            <i class="fas fa-map-marker-alt ms-1"></i> {{ toggle_label|default:"ثبت موقعیت روی نقشه (اختیاری)" }}
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3 fm-geo-clear" style="display: none;">حذف موقعیت</button>
+        <span class="small text-muted fm-geo-status"></span>
+    </div>
+    {% endif %}
+    <div class="fm-geo-panel mt-2" {% if not open %}style="display: none;"{% endif %}>
+        <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+            <button type="button" class="btn btn-primary btn-sm fw-semibold px-3 rounded-pill shadow-sm fm-geo-auto">
+                <i class="fas fa-crosshairs ms-1"></i> تشخیص خودکار موقعیت من
+            </button>
+            <span class="small text-muted">یا روی نقشه کلیک کنید و نشانگر را بکشید.</span>
+        </div>
+        <div class="fm-geo-map" style="height: 260px; border-radius: 12px; direction: ltr;"></div>
+        <div class="small mt-2"><strong>مختصات:</strong> <span class="fm-geo-coords font-monospace" style="direction: ltr; display: inline-block;">—</span></div>
+        <div class="small text-danger mt-1 fm-geo-msg"></div>
+        <div class="d-flex gap-2 mt-2">
+            {% if not open %}
+            <button type="button" class="btn btn-warning btn-sm fw-semibold rounded-pill px-3 shadow-sm fm-geo-cancel" style="color: #212529 !important;">انصراف</button>
+            {% endif %}
+            <button type="button" class="btn btn-sm rounded-pill px-3 fw-bold fm-geo-confirm" style="background-color: #6ee774; border-color: #52dc64; color: #212529 !important;">{{ confirm_label|default:"تأیید موقعیت" }}</button>
+        </div>
+    </div>
+</div>

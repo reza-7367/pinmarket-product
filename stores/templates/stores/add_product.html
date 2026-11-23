@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container my-4" dir="rtl">
+    <div class="row justify-content-center">
+        <div class="col-md-8">
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <!-- هدر صفحه با رنگ سبز جدید #6ee774 و متن مشکی -->
+                <div class="card-header py-3 text-center" style="background-color: #6ee774; border-bottom: 1px solid #52dc64;">
+                    <h5 class="mb-0 fw-bold" style="color: #212529 !important;">افزودن محصول جدید به فروشگاه {{ store.name }}</h5>
+                </div>
+                <div class="card-body p-4">
+                    <form method="post" enctype="multipart/form-data">
+                        {% csrf_token %}
+                        <input type="hidden" name="store" value="{{ store.slug }}">
+                        
+                        {% for field in form %}
+                            <div class="mb-3">
+                                <label class="form-label fw-bold text-secondary small">{{ field.label }}</label>
+                                {{ field }}
+                                {% if field.errors %}
+                                    <div class="text-danger small mt-1">
+                                        {{ field.errors.0 }}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+
+                        <div class="d-flex justify-content-between align-items-center mt-4 pt-2">
+                            <!-- دکمه انصراف با رنگ زرد استاندارد -->
+                            <a href="{% url 'stores:vendor_dashboard' %}?store={{ store.slug }}" class="btn btn-warning text-dark fw-bold px-4 rounded-pill shadow-sm">
+                                <i class="fas fa-arrow-right ms-1"></i> انصراف
+                            </a>
+                            <!-- دکمه ثبت محصول با رنگ سبز جدید #6ee774 و متن مشکی -->
+                            <button type="submit" class="btn fw-bold px-4 rounded-pill shadow-sm" style="background-color: #6ee774; border-color: #52dc64; color: #212529 !important;">ثبت و ذخیره محصول</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

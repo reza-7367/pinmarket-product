@@ -1,0 +1,57 @@
+{% load jalali %}{% comment %}
+کارت محصول. ورودی: product، show_store (اختیاری: نمایش نام و وضعیت فروشگاه، مثل نتایج جستجو)
+{% endcomment %}
+<article class="fm-product product-card{% if product.stock <= 0 %} fm-product--soldout{% endif %}">
+    <a href="{% url 'stores:product_detail' product.id %}" class="fm-product__media" aria-label="{{ product.name }}">
+        {% if product.image %}
+            <img src="{{ product.image.url }}" alt="{{ product.name }}" loading="lazy">
+        {% else %}
+            <i class="bi bi-image fm-product__placeholder"></i>
+        {% endif %}
+        {% if product.stock <= 0 %}<span class="fm-ribbon">اتمام موجودی</span>{% endif %}
+        <div class="ajax-overlay-msg" style="display: none;"><i class="bi bi-check-circle-fill"></i> به سبد خرید اضافه شد</div>
+    </a>
+
+    <div class="fm-product__body">
+        {% if show_store %}
+            <a href="{% url 'stores:store_detail' product.store.slug %}" class="fm-product__store"><i class="bi bi-shop"></i> {{ product.store.name }}</a>
+        {% endif %}
+
+        <a href="{% url 'stores:product_detail' product.id %}" class="fm-product__name">{{ product.name }}</a>
+
+        <div class="fm-product__price">
+            <span>{{ product.price|money }}</span><span class="cur">تومان</span><span class="unit">/ {{ product.unit }}</span>
+        </div>
+
+        {% if show_store %}
+        <div class="fm-product__chips">
+            {% if not product.store.is_open %}
+                <span class="fm-chip fm-chip--danger"><i class="bi bi-slash-circle"></i> فروشگاه فعلاً سفارش نمی‌پذیرد</span>
+            {% elif not product.store.is_within_hours %}
+                <span class="fm-chip"><i class="bi bi-clock"></i> فروشگاه الان بسته است ({{ product.store.hours_text }})</span>
+            {% endif %}
+            {% if product.store.delivery_mode == 'free' %}
+                <span class="fm-chip fm-chip--accent"><i class="bi bi-truck"></i> ارسال رایگان</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="fm-product__actions">
+            {% if product.stock > 0 and product.store.is_open %}
+                <form action="{% url 'cart:cart_add' product.id %}" method="post" class="add-to-cart-form fm-add">
+                    {% csrf_token %}
+                    <div class="fm-qty">
+                        <button type="button" class="fm-qty__btn" onclick="incrementQty(this)" aria-label="افزایش تعداد"><i class="bi bi-plus-lg"></i></button>
+                        <input type="number" name="quantity" value="1" min="1" class="qty-input" readonly aria-label="تعداد">
+                        <button type="button" class="fm-qty__btn" onclick="decrementQty(this)" aria-label="کاهش تعداد"><i class="bi bi-dash-lg"></i></button>
+                    </div>
+                    <button type="submit" class="fm-add__btn"><i class="bi bi-cart-plus"></i> افزودن</button>
+                </form>
+            {% elif product.stock > 0 %}
+                <div class="fm-btn-off"><i class="bi bi-slash-circle"></i> فروشگاه سفارش نمی‌پذیرد</div>
+            {% else %}
+                <div class="fm-btn-off fm-btn-off--danger"><i class="bi bi-bag-x"></i> اتمام موجودی</div>
+            {% endif %}
+        </div>
+    </div>
+</article>
