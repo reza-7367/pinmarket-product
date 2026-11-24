@@ -5,6 +5,7 @@ on:
     branches:
       - architecture/reconciliation-v3.2
       - integration/geo-postgis
+      - main
     paths:
       - ".github/workflows/pgsodium-ed25519-proof.yml"
       - "devtools/postgres_privilege_proof/**"
@@ -38,6 +39,10 @@ on:
       - "devtools/ed25519_envelope_proof/postgres_replay_assertions.sql"
       - "devtools/ed25519_envelope_proof/test_postgres_replay_concurrency.py"
       - "devtools/ed25519_envelope_proof/test_postgres_key_revocation_concurrency.py"
+  # No path filter on pull_request, so a required check can never stay pending.
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:

@@ -5,6 +5,7 @@ on:
     branches:
       - architecture/reconciliation-v3.2
       - integration/geo-postgis
+      - main
     paths:
       - "devtools/postgres_privilege_proof/**"
       - "catalog/migrations/**"
@@ -13,6 +14,10 @@ on:
       - "FreshMarket/settings.py"
       - "requirements.txt"
       - ".github/workflows/postgres-privilege-proof.yml"
+  # No path filter on pull_request, so a required check can never stay pending.
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:

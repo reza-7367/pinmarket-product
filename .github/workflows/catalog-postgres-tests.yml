@@ -5,6 +5,7 @@ on:
     branches:
       - architecture/reconciliation-v3.2
       - integration/geo-postgis
+      - main
     paths:
       - ".github/workflows/catalog-postgres-tests.yml"
       - "catalog/**"
@@ -15,6 +16,11 @@ on:
       - "FreshMarket/**"
       - "requirements.txt"
       - "manage.py"
+  # No path filter on pull_request: a required check that is skipped by a path
+  # filter stays "pending" forever and blocks the PR.
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       test_scope:
@@ -125,6 +131,7 @@ jobs:
           (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-regression]'))
           || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
           || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[targeted:'))
+          || github.event_name == 'pull_request'
         shell: bash
         run: |
           set -o pipefail

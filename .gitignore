@@ -15,6 +15,9 @@ staticfiles/
 # Database and backup files
 *.dump
 *.sql
+# Versioned SQL proofs/fixtures must never be silently ignored. Anything under
+# devtools/ is source, not a database dump.
+!devtools/**/*.sql
 *.sqlite3
 *.bak
 *.bak-*
