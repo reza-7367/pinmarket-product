@@ -143,7 +143,7 @@ jobs:
         run: python ops/catalog_security_installer/tests/ci_migrate.py
       - name: Phase 3 - Installer CLI on a copy of the migrated database (install, verify, re-install, verify)
         run: |
-          set -uo pipefail
+          set +e
           annotate() {  # surface a failure's output as a check annotation (readable without log access)
             local out="$1" title="$2"
             out="${out//'%'/'%25'}"; out="${out//$'\r'/'%0D'}"; out="${out//$'\n'/'%0A'}"
@@ -169,7 +169,7 @@ jobs:
           PINMARKET_INSTALLER_FIXTURE: real
           PINMARKET_INSTALLER_TEMPLATE_DB: pm_real_src
         run: |
-          set -uo pipefail
+          set +e
           python -m unittest -v ops.catalog_security_installer.tests.test_installer > installer-real.log 2>&1
           rc=$?
           tail -n 60 installer-real.log
