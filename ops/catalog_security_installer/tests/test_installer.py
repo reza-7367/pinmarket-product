@@ -5,10 +5,12 @@ Run (destructive; needs a disposable PostgreSQL >= 16 superuser connection via l
 Without that variable only the static tests run; DB tests are SKIPPED (never silently passed).
 """
 import json
+import os
 import re
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from ops.catalog_security_installer import build_manifest, installer
@@ -396,8 +398,11 @@ class FailClosedInstallTests(DbCase):
         self.expect(installer.EXIT_PRECONDITION, "CREATE on schema public", self.install)
 
     def test_non_superuser_cannot_install(self):
-        self.expect(installer.EXIT_PRECONDITION, "must run as a superuser", installer.install, "objects",
-                    dsn=f"dbname={self.db} user=pinmarket_migrator", psql=h.PSQL)
+        h.sh("ALTER ROLE pinmarket_migrator PASSWORD 'pm-test-only'")
+        self.addCleanup(h.sh, "ALTER ROLE pinmarket_migrator PASSWORD NULL")
+        with mock.patch.dict(os.environ, {"PGPASSWORD": "pm-test-only"}):
+            self.expect(installer.EXIT_PRECONDITION, "must run as a superuser", installer.install, "objects",
+                        dsn=f"dbname={self.db} user=pinmarket_migrator", psql=h.PSQL)
 
     def test_tampered_sql_file_is_refused_before_any_connection(self):
         with tempfile.TemporaryDirectory() as tmp:
