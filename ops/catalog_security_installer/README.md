@@ -21,6 +21,16 @@ Product-create path keeps working.
 Not in v1 (later Installer versions): pgsodium, signed-command functions, ledgers, key tables,
 `USAGE` on `catalog_security` for Runtime, verifier/key-admin function grants, the D4 revoke of Runtime INSERT.
 
+## Closure checks added in remediation
+* **Roles phase** (`010_roles.sql`) inspects *every* membership involving any `pinmarket_*` role (either direction, including predefined
+  roles such as `pg_read_all_data`) and rejects anything outside the manifest closed set, with exact options, before it returns success.
+  It never revokes or repairs; the transaction rolls back.
+* **Role configuration**: `pg_db_role_setting` (the `pg_roles.rolconfig` source, global and per-database) of every managed role must equal the
+  manifest `config` (empty in v1). Checked in roles phase, objects preflight and verify.
+* **Event triggers**: any `pg_event_trigger` not in the manifest `event_triggers` allowlist (empty in v1; disabled ones too) fails the
+  objects preflight and verify.
+* Operational procedure: `docs/runbooks/F1_PROVISIONING_RUNBOOK.md` (not a production-readiness claim).
+
 ## Commands
 Run from the repository root as a **superuser** (the bootstrap admin), with libpq variables
 (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`) or `--dsn "dbname=... host=..."`:

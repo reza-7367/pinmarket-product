@@ -8,10 +8,11 @@
       "name": "catalog_productcategoryassignment"
     }
   ],
+  "event_triggers": [],
   "files": {
-    "sql/010_roles.sql": "d6ecbf043e325f5ca8c9ee991dd35872d2f61894a934cad60b900772daaec5fe",
-    "sql/020_objects.sql": "c846041cfcf47d02b34c493250fdc29a03fd0d7c5c6dfc23c36bf1977106d0df",
-    "sql/900_verify.sql": "fe6f570cfee3014c5ceb40f225d355b622f1871251b944cf75a6777376172a3b"
+    "sql/010_roles.sql": "978ea3e7ef222362cfa5196bb4044885a3a710eeac30041a7248a6e6f84c44c0",
+    "sql/020_objects.sql": "b8d17c9f98733e01ad4c51ccf2b869040001a76b616dc893b5335b3a0d484f15",
+    "sql/900_verify.sql": "87cabc22b76815d68651e9624b767ccf69082eced9ae67e8852985b4abf11013"
   },
   "functions": [
     {
@@ -328,30 +329,37 @@
   ],
   "roles": [
     {
+      "config": [],
       "login": false,
       "name": "pinmarket_owner"
     },
     {
+      "config": [],
       "login": true,
       "name": "pinmarket_migrator"
     },
     {
+      "config": [],
       "login": true,
       "name": "pinmarket_runtime"
     },
     {
+      "config": [],
       "login": false,
       "name": "pinmarket_verifier"
     },
     {
+      "config": [],
       "login": false,
       "name": "pinmarket_initial_history_writer"
     },
     {
+      "config": [],
       "login": false,
       "name": "pinmarket_key_admin"
     },
     {
+      "config": [],
       "login": true,
       "name": "pinmarket_key_operator",
       "optional": true

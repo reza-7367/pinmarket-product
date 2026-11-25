@@ -52,6 +52,29 @@ BEGIN
         END IF;
     END LOOP;
 
+    ---------------------------------------------------- role configuration
+    FOR j IN SELECT jsonb_array_elements(m -> 'roles') LOOP
+        FOR r IN SELECT s.setdatabase, s.setconfig FROM pg_db_role_setting s JOIN pg_roles ro ON ro.oid = s.setrole
+                  WHERE ro.rolname = j ->> 'name' LOOP
+            SELECT coalesce(array_agg(c ORDER BY c COLLATE "C"), ARRAY[]::text[]) INTO got_a FROM unnest(r.setconfig) c;
+            SELECT coalesce(array_agg(c ORDER BY c COLLATE "C"), ARRAY[]::text[]) INTO exp_a FROM jsonb_array_elements_text(j -> 'config') c;
+            IF r.setdatabase <> 0 OR got_a IS DISTINCT FROM exp_a THEN
+                v := v || format('role %s: role-level configuration (database oid %s) expected %s got %s', j ->> 'name', r.setdatabase, exp_a, got_a);
+            END IF;
+        END LOOP;
+        IF jsonb_array_length(j -> 'config') > 0 AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = j ->> 'name')
+           AND NOT EXISTS (SELECT 1 FROM pg_db_role_setting s JOIN pg_roles ro ON ro.oid = s.setrole
+                            WHERE ro.rolname = j ->> 'name' AND s.setdatabase = 0) THEN
+            v := v || format('role %s: expected role-level configuration is missing', j ->> 'name');
+        END IF;
+    END LOOP;
+
+    ------------------------------------------------------------ event triggers
+    FOR r IN SELECT evtname::text AS name, evtevent::text AS event, evtenabled::text AS enabled FROM pg_event_trigger
+              WHERE evtname NOT IN (SELECT jsonb_array_elements_text(m -> 'event_triggers')) LOOP
+        v := v || format('event trigger %s (event %s, enabled %s): not approved by the manifest', r.name, r.event, r.enabled);
+    END LOOP;
+
     ---------------------------------------------------------- memberships
     FOR r IN
         SELECT gr.rolname AS role, mr.rolname AS member, am.admin_option AS a, am.inherit_option AS i, am.set_option AS s

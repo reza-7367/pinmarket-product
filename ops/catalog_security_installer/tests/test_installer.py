@@ -21,6 +21,9 @@ PKG = Path(installer.__file__).resolve().parent
 REPO = PKG.parents[1]
 FN = "public.catalog_product_category_initial_assignment_fn()"
 needs_db = unittest.skipUnless(h.enabled(), "PINMARKET_INSTALLER_TEST_DESTRUCTIVE=1 not set: DB tests skipped")
+real_only = unittest.skipUnless(
+    __import__("os").environ.get("PINMARKET_INSTALLER_FIXTURE", "synthetic") == "real",
+    "requires the Django-migrated real schema fixture (CI job: real-migrated-database)")
 synthetic_only = unittest.skipUnless(
     __import__("os").environ.get("PINMARKET_INSTALLER_FIXTURE", "synthetic") == "synthetic",
     "functional Product insert test uses the synthetic schema")
@@ -183,6 +186,78 @@ class FreshInstallTests(DbCase):
         self.assertNotEqual(direct.returncode, 0)             # direct history INSERT stays denied
         call = h.sh(f"SET ROLE pinmarket_runtime; SELECT {FN}", self.db, check=False)
         self.assertNotEqual(call.returncode, 0)               # no EXECUTE for Runtime / PUBLIC
+
+
+@needs_db
+@real_only
+class RealSchemaLegacyProductTests(DbCase):
+    """Legacy ORM Product creation against the REAL Django-migrated tables (real FKs, NOT NULLs, triggers),
+    connecting as the real pinmarket_runtime login. The synthetic fixture is deliberately NOT used here.
+
+    Privilege assumption of the fixture (design P8 / current production boundary): Runtime has ordinary DML on the
+    application tables but NO write access to the Product-category history table; the history row is written only by
+    the 0038 trigger function. Before the Installer that trigger runs as the INVOKER (Runtime) and fails; after it,
+    it runs as pinmarket_initial_history_writer."""
+
+    PROBE = str(Path(__file__).resolve().parent / "real_product_probe.py")
+
+    def probe(self, mode, user="postgres", password=None, **extra):
+        import subprocess
+        import sys
+        env = dict(os.environ)
+        env.update({"DB_NAME": self.db, "DB_USER": user, "DB_PASSWORD": password if password is not None else os.environ.get("PGPASSWORD", ""),
+                    "DB_HOST": os.environ.get("PGHOST", "localhost"), "DB_PORT": os.environ.get("PGPORT", "5432"),
+                    "CATALOG_SIGNED_PRODUCT_CREATE_ENABLED": "0"})
+        env.update({k: str(v) for k, v in extra.items()})
+        proc = subprocess.run([sys.executable, self.PROBE, mode], capture_output=True, text=True, env=env, cwd=str(REPO))
+        self.assertEqual(proc.returncode, 0, f"probe {mode} crashed: {proc.stderr[-1500:]}")
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+
+    def test_legacy_product_creation_before_and_after_installation(self):
+        h.sh("ALTER ROLE pinmarket_runtime PASSWORD 'pm-runtime-test-only'")
+        self.addCleanup(h.sh, "ALTER ROLE pinmarket_runtime PASSWORD NULL")
+        seeded = self.probe("seed")
+        self.assertTrue(seeded["ok"], seeded)
+        user_id, category_id = seeded["user_id"], seeded["category_id"]
+        # Runtime: ordinary DML on application tables, read-only on the history table.
+        self.sql("""GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO pinmarket_runtime;
+                    REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.catalog_productcategoryassignment FROM pinmarket_runtime;
+                    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO pinmarket_runtime""")
+        rt = dict(user="pinmarket_runtime", password="pm-runtime-test-only", PROBE_USER_ID=user_id, PROBE_CATEGORY_ID=category_id)
+
+        before = self.probe("create", **rt)
+        self.assertEqual(before["session_user"], "pinmarket_runtime")
+        self.assertFalse(before["ok"], before)
+        self.assertEqual(before["sqlstate"], "42501", before)
+        self.assertIn("catalog_productcategoryassignment", before["message"])
+        self.assertEqual(self.q("SELECT count(*) FROM catalog_product"), "0")               # rolled back atomically
+        self.assertEqual(self.q("SELECT count(*) FROM catalog_productcategoryassignment"), "0")
+
+        self.install()
+        self.verify()
+        self.assertEqual(self.q("SELECT count(*) FROM catalog_security.installer_state"), "1")
+
+        after = self.probe("create", **rt)
+        self.assertEqual(after["session_user"], "pinmarket_runtime")
+        self.assertTrue(after["ok"], after)
+        product_id = after["product_id"]
+        self.assertEqual(self.q("SELECT count(*) FROM catalog_product"), "1")
+        self.assertEqual(self.q("SELECT count(*) FROM catalog_productcategoryassignment"), "1")      # exactly once
+        self.assertEqual(
+            self.q(f"SELECT assignment_type||'|'||(assigned_by_id = {user_id})::text||'|'||(category_id = {category_id})::text "
+                   f"FROM catalog_productcategoryassignment WHERE product_id = {product_id}"), "INITIAL|true|true")
+        second = self.probe("create", **rt)
+        self.assertTrue(second["ok"], second)
+        self.assertEqual(self.q("SELECT count(*) FROM catalog_productcategoryassignment"), "2")      # one per Product
+
+        direct = self.probe("direct-history-insert", PROBE_PRODUCT_ID=product_id, **rt)
+        self.assertFalse(direct["ok"], direct)
+        self.assertEqual(direct["sqlstate"], "42501", direct)
+        call = self.probe("call-protected-function", **rt)
+        self.assertFalse(call["ok"], call)
+        self.assertEqual(call["sqlstate"], "42501", call)
+        self.assertEqual(self.q("SELECT count(*) FROM catalog_productcategoryassignment"), "2")
+        self.verify()      # nothing drifted while exercising the path
 
 
 @needs_db
@@ -365,6 +440,31 @@ class DriftDetectionTests(DbCase):
     def test_overloaded_managed_function(self):
         self.assertDrift("CREATE FUNCTION public.catalog_product_category_initial_assignment_fn(integer) RETURNS int LANGUAGE sql AS 'SELECT 1'", "expected exactly 1 definition")
 
+    def test_role_level_setting_drift(self):
+        self.assertDrift("ALTER ROLE pinmarket_runtime SET statement_timeout = '5s'", "role-level configuration")
+
+    def test_role_level_setting_drift_on_every_managed_role(self):
+        for role in ("pinmarket_owner", "pinmarket_migrator", "pinmarket_verifier", "pinmarket_initial_history_writer", "pinmarket_key_admin"):
+            with self.subTest(role=role):
+                self.sql(f"ALTER ROLE {role} SET search_path = public")
+                err = self.expect(installer.EXIT_DRIFT, "VERIFY FAILED", self.verify)
+                self.assertIn(f"role {role}: role-level configuration", str(err))
+                self.sql(f"ALTER ROLE {role} RESET search_path")
+                self.verify()
+
+    def test_per_database_role_setting_drift(self):
+        self.assertDrift(f"ALTER ROLE pinmarket_runtime IN DATABASE {self.db} SET work_mem = '1MB'", "role-level configuration (database oid")
+
+    def test_unapproved_event_trigger_drift(self):
+        self.assertDrift("""CREATE FUNCTION public.pm_evt_fn() RETURNS event_trigger LANGUAGE plpgsql AS $e$ BEGIN NULL; END; $e$;
+                            CREATE EVENT TRIGGER pm_rogue_evt ON ddl_command_start EXECUTE FUNCTION public.pm_evt_fn()""",
+                         "event trigger pm_rogue_evt")
+
+    def test_disabled_unapproved_event_trigger_is_still_drift(self):
+        self.assertDrift("""CREATE FUNCTION public.pm_evt_fn() RETURNS event_trigger LANGUAGE plpgsql AS $e$ BEGIN NULL; END; $e$;
+                            CREATE EVENT TRIGGER pm_rogue_evt ON ddl_command_start EXECUTE FUNCTION public.pm_evt_fn();
+                            ALTER EVENT TRIGGER pm_rogue_evt DISABLE""", "event trigger pm_rogue_evt")
+
     def test_state_row_checksum_mismatch(self):
         self.assertDrift("""ALTER TABLE catalog_security.installer_state DISABLE TRIGGER installer_state_no_update_delete;
                             UPDATE catalog_security.installer_state SET manifest_sha256 = repeat('0', 64)""", "installer_state: latest row", install_code=installer.EXIT_PRECONDITION)
@@ -379,6 +479,21 @@ class FailClosedInstallTests(DbCase):
         self.assertEqual(self.q("SELECT count(*) FROM pg_namespace WHERE nspname='catalog_security'"), "0")
         self.assertEqual(_snap_nostate(self.db), before)
         self.assertEqual(self.q(f"SELECT prosecdef FROM pg_proc WHERE oid='{FN}'::regprocedure"), "f")
+
+    def test_unexpected_role_setting_blocks_install_before_ddl(self):
+        self.sql("ALTER ROLE pinmarket_runtime SET statement_timeout = '5s'")
+        before = _snap_nostate(self.db)
+        self.expect(installer.EXIT_PRECONDITION, "unexpected role-level configuration", self.install)
+        self.assertEqual(self.q("SELECT count(*) FROM pg_namespace WHERE nspname='catalog_security'"), "0")
+        self.assertEqual(_snap_nostate(self.db), before)
+        self.assertEqual(self.q("SELECT count(*) FROM pg_db_role_setting WHERE setrole='pinmarket_runtime'::regrole"), "1")  # not reset
+
+    def test_unapproved_event_trigger_blocks_install_before_ddl(self):
+        self.sql("""CREATE FUNCTION public.pm_evt_fn() RETURNS event_trigger LANGUAGE plpgsql AS $e$ BEGIN NULL; END; $e$;
+                    CREATE EVENT TRIGGER pm_rogue_evt ON ddl_command_start EXECUTE FUNCTION public.pm_evt_fn()""")
+        self.expect(installer.EXIT_PRECONDITION, "unapproved event trigger pm_rogue_evt", self.install)
+        self.assertEqual(self.q("SELECT count(*) FROM pg_namespace WHERE nspname='catalog_security'"), "0")
+        self.assertEqual(self.q("SELECT count(*) FROM pg_event_trigger WHERE evtname='pm_rogue_evt'"), "1")      # not removed
 
     def test_wrong_table_owner_is_a_precondition_failure(self):
         self.sql("ALTER TABLE catalog_product OWNER TO pinmarket_migrator")
@@ -428,6 +543,106 @@ def _snap_nostate(db):
     sql = h.SNAPSHOT_NOSTATE.replace("  UNION ALL SELECT 'class '||c.oid::regclass", "  UNION ALL SELECT 'class '||c.oid::regclass")
     return h.q(sql, db)
 
+
+
+ROLE_SNAPSHOT = r"""SELECT coalesce(md5(string_agg(x, E'\n' ORDER BY x)), 'empty') FROM (
+    SELECT 'role '||rolname||rolsuper::int||rolcreatedb::int||rolcreaterole::int||rolcanlogin::int||rolreplication::int||rolbypassrls::int AS x
+      FROM pg_roles WHERE rolname LIKE 'pinmarket\_%'
+    UNION ALL SELECT 'member '||roleid::regrole||'>'||member::regrole||admin_option::int||inherit_option::int||set_option::int
+      FROM pg_auth_members WHERE roleid::regrole::text LIKE 'pinmarket%' OR member::regrole::text LIKE 'pinmarket%'
+    UNION ALL SELECT 'setting '||setrole::regrole||setdatabase||setconfig::text FROM pg_db_role_setting WHERE setrole::regrole::text LIKE 'pinmarket%'
+) s"""
+
+
+@synthetic_only
+class RolesOnlyMembershipClosureTests(unittest.TestCase):
+    """`install --phase roles` runs BEFORE the Django migrations (which run as pinmarket_migrator), so it must
+    reject every unexpected membership itself, leave the cluster unchanged and never repair anything."""
+
+    @classmethod
+    def setUpClass(cls):
+        if not h.enabled():
+            raise unittest.SkipTest("destructive DB tests disabled")
+
+    def setUp(self):
+        h.drop_everything()
+
+    def run_roles(self, expect_code=None, needle=None):
+        before = h.q(ROLE_SNAPSHOT)
+        if expect_code is None:
+            installer.install("roles", psql=h.PSQL)
+            return before
+        with self.assertRaises(installer.InstallerError) as cm:
+            installer.install("roles", psql=h.PSQL)
+        self.assertEqual(cm.exception.code, expect_code, str(cm.exception))
+        self.assertIn(needle, str(cm.exception))
+        self.assertEqual(h.q(ROLE_SNAPSHOT), before, "a rejected roles phase must leave the cluster unchanged")
+        return before
+
+    def test_predefined_privileged_role_for_migrator_is_rejected(self):
+        h.sh("CREATE ROLE pinmarket_migrator LOGIN; GRANT pg_read_all_data TO pinmarket_migrator")
+        self.run_roles(installer.EXIT_PRECONDITION, "pg_read_all_data -> pinmarket_migrator")
+        self.assertEqual(h.q("SELECT count(*) FROM pg_auth_members WHERE member='pinmarket_migrator'::regrole"), "1")  # not revoked
+
+    def test_unexpected_membership_for_runtime_is_rejected(self):
+        h.sh("CREATE ROLE pinmarket_runtime LOGIN; GRANT pg_monitor TO pinmarket_runtime")
+        self.run_roles(installer.EXIT_PRECONDITION, "pg_monitor -> pinmarket_runtime")
+
+    def test_runtime_in_owner_role_is_rejected(self):
+        h.sh("CREATE ROLE pinmarket_owner NOLOGIN; CREATE ROLE pinmarket_runtime LOGIN; GRANT pinmarket_owner TO pinmarket_runtime")
+        self.run_roles(installer.EXIT_PRECONDITION, "pinmarket_owner -> pinmarket_runtime")
+
+    def test_membership_with_another_pinmarket_role_is_rejected_both_directions(self):
+        h.sh("CREATE ROLE pinmarket_rogue; CREATE ROLE pinmarket_runtime LOGIN; GRANT pinmarket_rogue TO pinmarket_runtime")
+        self.run_roles(installer.EXIT_PRECONDITION, "pinmarket_rogue -> pinmarket_runtime")
+        h.drop_everything()
+        h.sh("CREATE ROLE pinmarket_key_admin NOLOGIN; GRANT pinmarket_key_admin TO pg_signal_backend")   # pinmarket role as the granted role
+        self.run_roles(installer.EXIT_PRECONDITION, "pinmarket_key_admin -> pg_signal_backend")
+        h.drop_everything()
+        h.sh("CREATE ROLE pinmarket_verifier NOLOGIN; GRANT pg_monitor TO pinmarket_verifier")             # pinmarket role as the member
+        self.run_roles(installer.EXIT_PRECONDITION, "pg_monitor -> pinmarket_verifier")
+
+    def test_wrong_m1_options_are_rejected(self):
+        for options in ("WITH INHERIT TRUE", "WITH ADMIN TRUE", "WITH SET FALSE"):
+            with self.subTest(options=options):
+                h.drop_everything()
+                h.sh(f"CREATE ROLE pinmarket_owner NOLOGIN; CREATE ROLE pinmarket_migrator LOGIN; GRANT pinmarket_owner TO pinmarket_migrator {options}")
+                self.run_roles(installer.EXIT_PRECONDITION, "drifted options")
+
+    def test_reverse_m1_direction_is_rejected(self):
+        h.sh("CREATE ROLE pinmarket_owner NOLOGIN; CREATE ROLE pinmarket_migrator LOGIN; GRANT pinmarket_migrator TO pinmarket_owner")
+        self.run_roles(installer.EXIT_FAILURE, "is a member of role")    # PostgreSQL itself refuses the circular M1
+
+    def test_optional_m2_is_accepted_only_with_exact_options(self):
+        h.sh("CREATE ROLE pinmarket_key_admin NOLOGIN; CREATE ROLE pinmarket_key_operator LOGIN; "
+             "GRANT pinmarket_key_admin TO pinmarket_key_operator WITH ADMIN FALSE, INHERIT TRUE, SET TRUE")
+        self.run_roles(installer.EXIT_PRECONDITION, "pinmarket_key_admin -> pinmarket_key_operator")
+        h.drop_everything()
+        h.sh("CREATE ROLE pinmarket_key_admin NOLOGIN; CREATE ROLE pinmarket_key_operator LOGIN; "
+             "GRANT pinmarket_key_admin TO pinmarket_key_operator WITH ADMIN FALSE, INHERIT FALSE, SET TRUE")
+        self.run_roles()                                     # exact M2 is permitted
+        self.assertEqual(h.q("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'pinmarket\\_%'"), "7")
+
+    def test_exact_closed_set_succeeds(self):
+        self.run_roles()
+        self.assertEqual(h.q("SELECT count(*) FROM pg_auth_members WHERE roleid::regrole::text LIKE 'pinmarket%' OR member::regrole::text LIKE 'pinmarket%'"), "1")
+
+    def test_membership_gap_not_reintroduced_between_phases(self):
+        """The documented order runs migrate as pinmarket_migrator between the phases: a rogue membership added
+        after a clean roles phase must be caught by the next roles run / objects preflight, never silently kept."""
+        self.run_roles()
+        h.sh("GRANT pg_read_all_data TO pinmarket_migrator")
+        self.run_roles(installer.EXIT_PRECONDITION, "pg_read_all_data -> pinmarket_migrator")
+
+    def test_role_level_configuration_is_rejected_and_not_reset(self):
+        for stmt in ("ALTER ROLE pinmarket_runtime SET statement_timeout = '5s'",
+                     "ALTER ROLE pinmarket_runtime SET search_path = pg_catalog",
+                     "ALTER ROLE pinmarket_runtime IN DATABASE postgres SET work_mem = '1MB'"):
+            with self.subTest(stmt=stmt):
+                h.drop_everything()
+                h.sh("CREATE ROLE pinmarket_runtime LOGIN; " + stmt)
+                self.run_roles(installer.EXIT_PRECONDITION, "unexpected role-level configuration")
+                self.assertEqual(h.q("SELECT count(*) FROM pg_db_role_setting WHERE setrole='pinmarket_runtime'::regrole"), "1")
 
 @synthetic_only
 class RolesPhaseTests(unittest.TestCase):

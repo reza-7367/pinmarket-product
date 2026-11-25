@@ -26,6 +26,7 @@ DECLARE
     v_body_sha text;
     v_seq text;
     r jsonb;
+    xr record;
     v_name text;
 BEGIN
     -- ---- preflight ------------------------------------------------------
@@ -53,6 +54,20 @@ BEGIN
     END IF;
 
     -- ---- heavy preconditions (only when an apply is going to happen) ----
+    -- role-level configuration and event triggers must match the manifest BEFORE any DDL (never repaired)
+    FOR r IN SELECT jsonb_array_elements(m -> 'roles') LOOP
+        FOR xr IN SELECT s.setdatabase, s.setconfig FROM pg_db_role_setting s JOIN pg_roles ro ON ro.oid = s.setrole
+                  WHERE ro.rolname = r ->> 'name' LOOP
+            IF xr.setdatabase <> 0 OR (SELECT coalesce(array_agg(c ORDER BY c COLLATE "C"), ARRAY[]::text[]) FROM unnest(xr.setconfig) c)
+               IS DISTINCT FROM (SELECT coalesce(array_agg(c ORDER BY c COLLATE "C"), ARRAY[]::text[]) FROM jsonb_array_elements_text(r -> 'config') c) THEN
+                RAISE EXCEPTION 'PRECONDITION FAILED: role % has unexpected role-level configuration %; not repaired', r ->> 'name', xr.setconfig;
+            END IF;
+        END LOOP;
+    END LOOP;
+    FOR xr IN SELECT evtname, evtevent, evtenabled FROM pg_event_trigger
+              WHERE evtname NOT IN (SELECT jsonb_array_elements_text(m -> 'event_triggers')) LOOP
+        RAISE EXCEPTION 'PRECONDITION FAILED: unapproved event trigger % (event %, enabled %) exists in this database; not removed', xr.evtname, xr.evtevent, xr.evtenabled;
+    END LOOP;
     FOR r IN SELECT jsonb_array_elements(m -> 'roles') LOOP
         IF NOT coalesce((r ->> 'optional')::boolean, false)
            AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r ->> 'name') THEN

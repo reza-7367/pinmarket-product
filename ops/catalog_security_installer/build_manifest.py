@@ -86,10 +86,12 @@ def build():
         "names": {"owner": OWNER, "migrator": MIGRATOR, "runtime": RUNTIME, "verifier": VERIFIER,
                   "writer": WRITER, "key_admin": KEY_ADMIN},
         "roles": [
-            {"name": OWNER, "login": False}, {"name": MIGRATOR, "login": True}, {"name": RUNTIME, "login": True},
-            {"name": VERIFIER, "login": False}, {"name": WRITER, "login": False}, {"name": KEY_ADMIN, "login": False},
-            {"name": OPERATOR, "login": True, "optional": True},
+            {"name": OWNER, "login": False, "config": []}, {"name": MIGRATOR, "login": True, "config": []},
+            {"name": RUNTIME, "login": True, "config": []}, {"name": VERIFIER, "login": False, "config": []},
+            {"name": WRITER, "login": False, "config": []}, {"name": KEY_ADMIN, "login": False, "config": []},
+            {"name": OPERATOR, "login": True, "optional": True, "config": []},
         ],
+        "event_triggers": [],
         "memberships": [
             {"role": OWNER, "member": MIGRATOR, "admin": False, "inherit": False, "set": True, "required": True},
             {"role": KEY_ADMIN, "member": OPERATOR, "admin": False, "inherit": False, "set": True, "required": False},
