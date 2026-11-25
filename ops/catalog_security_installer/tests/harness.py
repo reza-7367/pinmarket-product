@@ -132,7 +132,7 @@ def reset_roles():
 def prepare_template():
     """(Re)create the roles + the template DB (synthetic), or reset roles around the migrated DB (real)."""
     if os.environ.get("PINMARKET_INSTALLER_FIXTURE", "synthetic") == "real":
-        for db in q("SELECT datname FROM pg_database WHERE datname LIKE 'pm_f1_%' AND datname <> '%s'" % TEMPLATE).splitlines():
+        for db in q("SELECT datname FROM pg_database WHERE datname LIKE 'pm_f1_%' AND datname <> '" + TEMPLATE + "'").splitlines():
             sh(f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)')
         if q(f"SELECT count(*) FROM pg_database WHERE datname = '{TEMPLATE}'") == "0":
             sh(f'ALTER DATABASE "{os.environ["PINMARKET_INSTALLER_TEMPLATE_DB"]}" RENAME TO "{TEMPLATE}"')
