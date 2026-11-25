@@ -1,0 +1,67 @@
+# catalog_security Installer (F1 provisioning, version 1)
+
+Versioned, idempotent, fail-closed SQL Installer that lives **outside Django migrations**
+(F1 design §5, decision D-F1-5). Standard library + `psql` only.
+
+**This stage does NOT enable Product Create.** It adds no Feature Flag, removes no Runtime
+privilege, changes no migration and adds no signed-command function. The legacy ORM
+Product-create path keeps working.
+
+## What version 1 installs
+| Area | Result |
+|---|---|
+| Roles | `pinmarket_owner`, `_migrator`, `_runtime`, `_verifier`, `_initial_history_writer`, `_key_admin` with exact attributes (NOSUPERUSER, NOCREATEDB, NOCREATEROLE, NOREPLICATION, NOBYPASSRLS; LOGIN only migrator/runtime). `pinmarket_key_operator` is optional and created by ops only. Passwords are never set here. |
+| Memberships | Closed set: M1 `pinmarket_owner <- pinmarket_migrator (ADMIN FALSE, INHERIT FALSE, SET TRUE)`; M2 (operator) optional. Anything else involving a `pinmarket_*` role is drift. |
+| Schema `catalog_security` | owner `pinmarket_verifier`; ACL exactly `{verifier=U/verifier}` (no CREATE for anyone, no USAGE for anyone else yet); contains only `installer_state` (+ identity sequence, pkey) and `installer_state_guard_fn()`. |
+| `installer_state` | append-only (UPDATE/DELETE/TRUNCATE rejected by triggers) ledger of `(version, manifest sha256, installed_at, installed_by)`. |
+| History trigger function | `public.catalog_product_category_initial_assignment_fn()` becomes `SECURITY DEFINER`, `SET search_path = pg_catalog, public, pg_temp`, owner `pinmarket_initial_history_writer`, `REVOKE ALL ... FROM PUBLIC`. **Body is never rewritten** (hash must equal the migration's). |
+| Writer privileges (exact) | `USAGE` on `public`; `SELECT` on `catalog_product`; `INSERT` on `catalog_productcategoryassignment`; `USAGE` on its id sequence. Nothing else. |
+| Runtime | receives **no** privilege from the Installer; verify asserts it has no access to `catalog_security`, no EXECUTE on the managed function, no CREATE on `public`, owns nothing, has no memberships. |
+
+Not in v1 (later Installer versions): pgsodium, signed-command functions, ledgers, key tables,
+`USAGE` on `catalog_security` for Runtime, verifier/key-admin function grants, the D4 revoke of Runtime INSERT.
+
+## Commands
+Run from the repository root as a **superuser** (the bootstrap admin), with libpq variables
+(`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`) or `--dsn "dbname=... host=..."`:
+
+```bash
+# order from design 5.2: roles -> Django migrate (migrator -> owner) -> objects
+python -m ops.catalog_security_installer install --phase roles
+#   ... create the database OWNER pinmarket_owner, CREATE EXTENSION postgis, run `manage.py migrate` as migrator ...
+python -m ops.catalog_security_installer install --phase objects     # (or --phase all when migrations are already applied)
+python -m ops.catalog_security_installer verify                      # read-only, never repairs
+```
+
+Exit codes: `0` ok · `1` VERIFY FAILED (drift; every violation listed) · `2` precondition/package error
+(including checksum or version problems) · `3` psql/other failure.
+
+## Contract
+* `install` objects phase = ONE transaction: preflight -> apply (create-if-absent + exact grants + trigger-function
+  attributes) -> record `installer_state` -> full verification. Any failure rolls everything back.
+* Same version + same manifest checksum => no change, verification only. Same version + different checksum, or an older
+  package than installed => refused. Newer version => forward apply + one new state row.
+* Pre-existing drifted objects are **never repaired**: they make verification fail (and the install roll back).
+* `verify` runs `SET TRANSACTION READ ONLY`; its SQL contains no DML/DDL (asserted by a test). There is no repair command.
+* Package integrity: `manifest.json` holds the SHA-256 of every file in `sql/`; a mismatch or an extra/missing file
+  refuses to run. The manifest checksum (canonical JSON) is what `installer_state` records.
+* The manifest is the single source of truth: installer version, file hashes, role attributes, memberships, expected owner,
+  `SECURITY DEFINER/INVOKER`, `proconfig`/`search_path`, ACL, body SHA-256 and exact trigger set (name, function, `tgtype`,
+  enabled state, columns) for the managed tables, plus the exact privilege census for writer/verifier/key_admin and
+  ownership/denied-privilege rules for runtime/migrator.
+* Regenerate after changing `sql/` or the migrations' function bodies: `python -m ops.catalog_security_installer.build_manifest`
+  (a test fails if `manifest.json` is stale; body hashes are cross-checked against the migration source text).
+
+## Tests
+`python -m unittest ops.catalog_security_installer.tests.test_installer -v` (static tests only without a database).
+DB tests are **destructive** (drop `pinmarket_*` roles and `pm_f1_*` databases) and need a disposable cluster:
+`PINMARKET_INSTALLER_TEST_DESTRUCTIVE=1`, a superuser via libpq variables, and either
+`PINMARKET_INSTALLER_FIXTURE=synthetic` (default: minimal tables + the real migration function bodies) or
+`real` with `PINMARKET_INSTALLER_TEMPLATE_DB=<Django-migrated database>`.
+CI: `.github/workflows/f1-provisioning-installer.yml` (PostgreSQL 18 + PostGIS 3.6 service container, same image as the
+other project workflows).
+
+## Requirements / limits
+PostgreSQL >= 16 (membership options); superuser to run; `public.django_migrations` must contain
+`catalog.0044_legacy_attribute_value_trigger_table_safe_guards`; domain tables in `public` owned by `pinmarket_owner`; no role other than
+the database owner (and superusers) may have CREATE on `public`.

@@ -1,0 +1,168 @@
+name: F1 Provisioning Installer (PostgreSQL 18)
+
+# Validates the catalog_security Installer (ops/catalog_security_installer).
+# It does NOT enable Product Create, change the Django migrations, or touch any real database:
+# every database here is a disposable service container.
+
+on:
+  push:
+    branches:
+      - feature/f1-provisioning-installer
+    paths:
+      - ".github/workflows/f1-provisioning-installer.yml"
+      - "ops/**"
+      - "catalog/migrations/**"
+      - "requirements.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: f1-provisioning-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  synthetic-schema:
+    name: Installer tests on a synthetic schema (real migration function bodies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci-only-password
+      PGDATABASE: postgres
+      PINMARKET_INSTALLER_TEST_DESTRUCTIVE: "1"
+      PINMARKET_INSTALLER_FIXTURE: synthetic
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Record environment
+        run: |
+          python --version
+          psql -c "SELECT version();"
+          psql -tAc "SHOW server_version_num"
+      - name: Static tests (no database)
+        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer.StaticTests
+      - name: Installer tests (fresh, re-install, verify, drift, fail-closed)
+        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer 2>&1 | tee installer-synthetic.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-synthetic-log
+          path: installer-synthetic.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  real-migrated-database:
+    name: Installer against the REAL Django-migrated schema
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: ci-only-password
+      PGDATABASE: postgres
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      PAYMENT_SIMULATION: "1"
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install GDAL/GEOS/PROJ (required by django.contrib.gis)
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Record environment
+        run: |
+          python --version
+          python -m django --version
+          psql -c "SELECT version();"
+      - name: Phase 1 - roles (Installer), database, PostGIS
+        run: |
+          set -euo pipefail
+          python -m ops.catalog_security_installer install --phase roles
+          psql -v ON_ERROR_STOP=1 -c "ALTER ROLE pinmarket_migrator PASSWORD 'ci-only-migrator'"
+          psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pm_real_src OWNER pinmarket_owner"
+          psql -v ON_ERROR_STOP=1 -d pm_real_src -c "CREATE EXTENSION IF NOT EXISTS postgis"
+      - name: Phase 2 - real Django migrations as migrator -> owner
+        env:
+          DB_NAME: pm_real_src
+          DB_USER: pinmarket_migrator
+          DB_PASSWORD: ci-only-migrator
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+        run: python ops/catalog_security_installer/tests/ci_migrate.py
+      - name: Phase 3 - Installer CLI on a copy of the migrated database (install, verify, re-install, verify)
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pm_real_cli TEMPLATE pm_real_src"
+          DSN="dbname=pm_real_cli"
+          echo "--- install"; python -m ops.catalog_security_installer --dsn "$DSN" install --phase objects
+          echo "--- verify"; python -m ops.catalog_security_installer --dsn "$DSN" verify
+          echo "--- re-install"; python -m ops.catalog_security_installer --dsn "$DSN" install --phase objects
+          echo "--- verify"; python -m ops.catalog_security_installer --dsn "$DSN" verify
+          psql -d pm_real_cli -c "SELECT id, installer_version, manifest_sha256 FROM catalog_security.installer_state"
+          psql -d pm_real_cli -c "SELECT p.oid::regprocedure, p.prosecdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig, p.proacl FROM pg_proc p WHERE p.proname = 'catalog_product_category_initial_assignment_fn'"
+      - name: Phase 4 - Installer tests against the REAL migrated template (drift, fail-closed)
+        env:
+          PINMARKET_INSTALLER_TEST_DESTRUCTIVE: "1"
+          PINMARKET_INSTALLER_FIXTURE: real
+          PINMARKET_INSTALLER_TEMPLATE_DB: pm_real_src
+        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer 2>&1 | tee installer-real.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-real-log
+          path: installer-real.log
+          if-no-files-found: ignore
+          retention-days: 7
