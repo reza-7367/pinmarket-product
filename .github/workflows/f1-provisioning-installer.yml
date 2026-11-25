@@ -179,7 +179,7 @@ jobs:
           PINMARKET_INSTALLER_TEMPLATE_DB: pm_real_src
         run: |
           set +e
-          python -m unittest -v ops.catalog_security_installer.tests.test_installer > installer-real.log 2>&1
+          python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_real_schema_contract > installer-real.log 2>&1
           rc=$?
           tail -n 60 installer-real.log
           if [ "$rc" -ne 0 ]; then
