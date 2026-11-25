@@ -277,10 +277,10 @@ class KeyConcurrencyTests(RegistryCase):
         a = subprocess.Popen([h.PSQL, "-X", "-q", "-At", "-d", self.db, "-f", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, text=True)
         a.stdin.write("\\set VERBOSITY verbose\nSET SESSION AUTHORIZATION %s;\nSET ROLE pinmarket_key_admin;\n%s\n" % (OPERATOR, first))
-        a.stdin.close()
+        a.stdin.flush()
         time.sleep(delay)
         b = self.admin(second)
-        out_a = a.communicate()
+        out_a = a.communicate()   # communicate() closes stdin itself
         return a.returncode, out_a, b
 
     def test_concurrent_duplicate_registration_creates_exactly_one_key(self):
