@@ -127,6 +127,13 @@ def reset_roles():
                  "WHERE roleid::regrole::text LIKE 'pinmarket%' OR member::regrole::text LIKE 'pinmarket%'").splitlines():
         sh(row)
     sh("GRANT pinmarket_owner TO pinmarket_migrator WITH ADMIN FALSE, INHERIT FALSE, SET TRUE")
+    # test-harness only: clear role-level settings left behind by drift tests (roles are cluster-global)
+    for role in ROLES[:6]:
+        sh(f'ALTER ROLE "{role}" RESET ALL')
+    for row in q("SELECT format('ALTER ROLE %I IN DATABASE %I RESET ALL', r.rolname, d.datname) FROM pg_db_role_setting s "
+                 "JOIN pg_roles r ON r.oid = s.setrole JOIN pg_database d ON d.oid = s.setdatabase "
+                 "WHERE r.rolname LIKE 'pinmarket\\_%'").splitlines():
+        sh(row)
 
 
 def prepare_template():
