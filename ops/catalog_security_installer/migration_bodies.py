@@ -3,6 +3,7 @@
 Used only by tests/tooling to cross-check the manifest's function-body hashes
 against the migrations without importing Django. The last textual definition
 (migration files sorted by name) wins, mirroring CREATE OR REPLACE semantics.
+SQL inside REVERSE_*/BACKWARD_* constants (executed only when un-applying) is ignored.
 """
 import hashlib
 import re
@@ -16,10 +17,18 @@ _DEF = re.compile(
 )
 
 
+# SQL held in REVERSE_*/BACKWARD_* string constants only runs when a migration is un-applied.
+_REVERSE_BLOCK = re.compile(r'^(?:[A-Z_]*(?:REVERSE|BACKWARD|ROLLBACK)[A-Z_]*)\s*=\s*r?"""(.*?)"""', re.S | re.M)
+
+
+def forward_text(path):
+    return _REVERSE_BLOCK.sub("", path.read_text(encoding="utf-8"))
+
+
 def last_definition(function_name):
     found = None
     for path in sorted(MIGRATIONS.glob("[0-9][0-9][0-9][0-9]_*.py")):
-        text = path.read_text(encoding="utf-8")
+        text = forward_text(path)
         for m in _DEF.finditer(text):
             if m.group("name") == function_name:
                 found = (path.name, m.group("head"), m.group("body"))

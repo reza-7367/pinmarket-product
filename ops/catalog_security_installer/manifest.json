@@ -11,7 +11,7 @@
   "files": {
     "sql/010_roles.sql": "d6ecbf043e325f5ca8c9ee991dd35872d2f61894a934cad60b900772daaec5fe",
     "sql/020_objects.sql": "c846041cfcf47d02b34c493250fdc29a03fd0d7c5c6dfc23c36bf1977106d0df",
-    "sql/900_verify.sql": "78a58e3b30e6d5f43ac4c30b79455d75312aed0156204b663a21bd65416b2026"
+    "sql/900_verify.sql": "fe6f570cfee3014c5ceb40f225d355b622f1871251b944cf75a6777376172a3b"
   },
   "functions": [
     {
@@ -65,7 +65,7 @@
     {
       "acl": [],
       "args": "",
-      "body_sha256": "7e82ae88041f5625bc3887cd4bd656bd0f921c005914d2be05c04d8608cb5929",
+      "body_sha256": "58145e0b8e58a106473751573f3fda655ab22b2d877d60d2186f42d76bea539f",
       "config": [],
       "language": "plpgsql",
       "name": "catalog_product_category_assignment_insert_guard_fn",

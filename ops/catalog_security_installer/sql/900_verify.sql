@@ -85,24 +85,24 @@ BEGIN
         IF r.owner IS DISTINCT FROM nm_verifier THEN
             v := v || format('schema catalog_security: owner expected %s got %s', nm_verifier, r.owner);
         END IF;
-        exp := coalesce((SELECT string_agg(x, ',' ORDER BY x) FROM jsonb_array_elements_text(m #> '{schema,acl}') x), 'NULL');
-        SELECT string_agg(a::text, ',' ORDER BY a::text) INTO got
+        exp := coalesce((SELECT string_agg(x, ',' ORDER BY x COLLATE "C") FROM jsonb_array_elements_text(m #> '{schema,acl}') x), 'NULL');
+        SELECT string_agg(a::text, ',' ORDER BY a::text COLLATE "C") INTO got
           FROM unnest((SELECT nspacl FROM pg_namespace WHERE nspname = 'catalog_security')) a;
         IF coalesce(got, 'NULL') IS DISTINCT FROM exp THEN
             v := v || format('schema catalog_security: ACL expected {%s} got {%s}', exp, coalesce(got, 'NULL'));
         END IF;
     END IF;
     -- exact set of relations (tables, sequences, indexes) in catalog_security
-    SELECT coalesce(array_agg(c.relname ORDER BY c.relname), ARRAY[]::text[]) INTO got_a
+    SELECT coalesce(array_agg(c.relname ORDER BY c.relname COLLATE "C"), ARRAY[]::text[]) INTO got_a
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'catalog_security';
-    SELECT coalesce(array_agg(x ORDER BY x), ARRAY[]::text[]) INTO exp_a
+    SELECT coalesce(array_agg(x ORDER BY x COLLATE "C"), ARRAY[]::text[]) INTO exp_a
       FROM jsonb_array_elements_text(m #> '{schema,relations}') x;
     IF got_a IS DISTINCT FROM exp_a THEN
         v := v || format('schema catalog_security: relations expected %s got %s', exp_a, got_a);
     END IF;
     FOR j IN SELECT jsonb_array_elements(m #> '{schema,table_acls}') LOOP
         SELECT pg_get_userbyid(c.relowner) AS owner,
-               (SELECT coalesce(string_agg(a::text, ',' ORDER BY a::text), 'NULL') FROM unnest(c.relacl) a) AS acl
+               (SELECT coalesce(string_agg(a::text, ',' ORDER BY a::text COLLATE "C"), 'NULL') FROM unnest(c.relacl) a) AS acl
           INTO r FROM pg_class c WHERE c.oid = to_regclass(j ->> 'name');
         IF NOT FOUND OR r.owner IS NULL THEN
             v := v || format('table %s: missing', j ->> 'name');
@@ -110,15 +110,15 @@ BEGIN
             IF r.owner <> nm_verifier THEN
                 v := v || format('table %s: owner expected %s got %s', j ->> 'name', nm_verifier, r.owner);
             END IF;
-            IF coalesce(r.acl, 'NULL') <> coalesce((SELECT string_agg(x, ',' ORDER BY x) FROM jsonb_array_elements_text(j -> 'acl') x), 'NULL') THEN
+            IF coalesce(r.acl, 'NULL') <> coalesce((SELECT string_agg(x, ',' ORDER BY x COLLATE "C") FROM jsonb_array_elements_text(j -> 'acl') x), 'NULL') THEN
                 v := v || format('table %s: ACL drift (got %s)', j ->> 'name', coalesce(r.acl, 'NULL'));
             END IF;
         END IF;
     END LOOP;
     -- exact set of functions in catalog_security
-    SELECT coalesce(array_agg(p.proname ORDER BY p.proname), ARRAY[]::text[]) INTO got_a
+    SELECT coalesce(array_agg(p.proname ORDER BY p.proname COLLATE "C"), ARRAY[]::text[]) INTO got_a
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'catalog_security';
-    SELECT coalesce(array_agg(f ->> 'name' ORDER BY f ->> 'name'), ARRAY[]::text[]) INTO exp_a
+    SELECT coalesce(array_agg(f ->> 'name' ORDER BY f ->> 'name' COLLATE "C"), ARRAY[]::text[]) INTO exp_a
       FROM jsonb_array_elements(m -> 'functions') f WHERE f ->> 'schema' = 'catalog_security';
     IF got_a IS DISTINCT FROM exp_a THEN
         v := v || format('schema catalog_security: functions expected %s got %s', exp_a, got_a);
@@ -154,7 +154,7 @@ BEGIN
         END IF;
         SELECT p.oid AS oid, pg_get_userbyid(p.proowner) AS owner, p.prosecdef AS secdef,
                coalesce(to_jsonb(p.proconfig), '[]'::jsonb) AS config,
-               (SELECT coalesce(array_agg(a::text ORDER BY a::text), ARRAY[]::text[]) FROM unnest(p.proacl) a) AS acl,
+               (SELECT coalesce(array_agg(a::text ORDER BY a::text COLLATE "C"), ARRAY[]::text[]) FROM unnest(p.proacl) a) AS acl,
                l.lanname AS lang, pg_get_function_identity_arguments(p.oid) AS args,
                pg_get_function_result(p.oid) AS result,
                encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex') AS body
@@ -170,7 +170,7 @@ BEGIN
         IF r.config IS DISTINCT FROM (j -> 'config') THEN
             v := v || format('function %s: proconfig (search_path) expected %s got %s', v_sig, j -> 'config', r.config);
         END IF;
-        SELECT coalesce(array_agg(x ORDER BY x), ARRAY[]::text[]) INTO exp_a FROM jsonb_array_elements_text(j -> 'acl') x;
+        SELECT coalesce(array_agg(x ORDER BY x COLLATE "C"), ARRAY[]::text[]) INTO exp_a FROM jsonb_array_elements_text(j -> 'acl') x;
         IF r.acl IS DISTINCT FROM exp_a THEN
             v := v || format('function %s: ACL expected %s got %s', v_sig, exp_a, r.acl);
         END IF;
@@ -223,16 +223,16 @@ BEGIN
         SELECT oid INTO rid FROM pg_roles WHERE rolname = j ->> 'role';
         CONTINUE WHEN rid IS NULL;
         -- objects owned in this database (shared-dependency records)
-        SELECT coalesce(array_agg(d ORDER BY d), ARRAY[]::text[]) INTO got_a FROM (
+        SELECT coalesce(array_agg(d ORDER BY d COLLATE "C"), ARRAY[]::text[]) INTO got_a FROM (
             SELECT pg_describe_object(classid, objid, objsubid) AS d
               FROM pg_shdepend
              WHERE dbid = v_db_oid AND refclassid = 'pg_authid'::regclass AND refobjid = rid AND deptype = 'o') s;
-        SELECT coalesce(array_agg(x ORDER BY x), ARRAY[]::text[]) INTO exp_a FROM jsonb_array_elements_text(j -> 'owned') x;
+        SELECT coalesce(array_agg(x ORDER BY x COLLATE "C"), ARRAY[]::text[]) INTO exp_a FROM jsonb_array_elements_text(j -> 'owned') x;
         IF got_a IS DISTINCT FROM exp_a THEN
             v := v || format('role %s: owned objects expected %s got %s', j ->> 'role', exp_a, got_a);
         END IF;
         -- explicit (non-owner) privileges granted to the role, across all object kinds
-        SELECT coalesce(array_agg(x ORDER BY x), ARRAY[]::text[]) INTO got_a FROM (
+        SELECT coalesce(array_agg(x ORDER BY x COLLATE "C"), ARRAY[]::text[]) INTO got_a FROM (
             SELECT format('%s %s.%s:%s', CASE c.relkind WHEN 'S' THEN 'sequence' ELSE 'table' END, n.nspname, c.relname, a.privilege_type) AS x
               FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, aclexplode(c.relacl) a
              WHERE a.grantee = rid AND a.grantee <> c.relowner AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
@@ -255,7 +255,7 @@ BEGIN
              WHERE a.grantee = rid AND a.grantee <> d.datdba AND d.datname = current_database()
         ) s;
         IF j ? 'privileges' THEN
-            SELECT coalesce(array_agg(x ORDER BY x), ARRAY[]::text[]) INTO exp_a FROM jsonb_array_elements_text(j -> 'privileges') x;
+            SELECT coalesce(array_agg(x ORDER BY x COLLATE "C"), ARRAY[]::text[]) INTO exp_a FROM jsonb_array_elements_text(j -> 'privileges') x;
             IF got_a IS DISTINCT FROM exp_a THEN
                 v := v || format('role %s: privileges expected %s got %s', j ->> 'role', exp_a, got_a);
             END IF;

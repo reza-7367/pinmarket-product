@@ -86,7 +86,8 @@ CREATE TABLE catalog_productcategoryassignment (
     assigned_by_id bigint REFERENCES accounts_user(id),
     product_id bigint NOT NULL REFERENCES catalog_product(id),
     category_id bigint NOT NULL REFERENCES catalog_category(id),
-    previous_category_id bigint REFERENCES catalog_category(id)
+    previous_category_id bigint REFERENCES catalog_category(id),
+    transfer_id bigint
 );
 """
 
