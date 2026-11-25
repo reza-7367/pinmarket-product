@@ -1,4 +1,4 @@
--- PinMarket catalog_security Installer v1 -- full drift verification.
+-- PinMarket catalog_security Installer v2 -- full drift verification.
 -- READ-ONLY by construction: this file contains only SELECT/set_config and a
 -- DO block that never writes.  `verify` additionally runs it inside
 -- `SET TRANSACTION READ ONLY`.  There is NO repair path: any deviation raises
@@ -6,9 +6,12 @@
 SELECT set_config('pm.manifest', :'manifest', false) AS pm_ignored \gset
 SELECT set_config('pm.manifest_sha', :'manifest_sha', false) AS pm_ignored \gset
 
+-- `install` may point this file at the PINNED PREVIOUS manifest (pm.verify_manifest) to verify the installed
+-- state before an upgrade, or skip it (pm.verify_skip = '1'); a standalone `verify` uses the package manifest.
 DO $verify$
 DECLARE
-    m jsonb := current_setting('pm.manifest')::jsonb;
+    m jsonb := coalesce(nullif(current_setting('pm.verify_manifest', true), ''), current_setting('pm.manifest'))::jsonb;
+    v_expected_sha text := coalesce(nullif(current_setting('pm.verify_manifest_sha', true), ''), current_setting('pm.manifest_sha'));
     v text[] := ARRAY[]::text[];
     r record;
     j jsonb;
@@ -27,6 +30,9 @@ DECLARE
     v_state_sha text;
     nm_verifier text := m #>> '{names,verifier}';
 BEGIN
+    IF coalesce(current_setting('pm.verify_skip', true), '0') = '1' THEN
+        RETURN;
+    END IF;
     -- deterministic, schema-qualified pg_describe_object() output
     PERFORM set_config('search_path', 'pg_catalog', true);
     ---------------------------------------------------------------- roles
@@ -205,6 +211,40 @@ BEGIN
         END IF;
     END LOOP;
 
+    ---------------------------------------------- table structure (columns, constraints, indexes)
+    FOR j IN SELECT jsonb_array_elements(coalesce(m -> 'table_defs', '[]'::jsonb)) LOOP
+        rid := to_regclass(j ->> 'name');
+        IF rid IS NULL THEN
+            v := v || format('table %s: missing (structure check)', j ->> 'name');
+            CONTINUE;
+        END IF;
+        k := (SELECT coalesce(jsonb_agg(jsonb_build_object(
+                    'name', a.attname::text, 'type', format_type(a.atttypid, a.atttypmod), 'notnull', a.attnotnull,
+                    'default', pg_get_expr(d.adbin, d.adrelid), 'identity', a.attidentity::text, 'generated', a.attgenerated::text)
+                    ORDER BY a.attname::text COLLATE "C"), '[]'::jsonb)
+                FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+               WHERE a.attrelid = rid AND a.attnum > 0 AND NOT a.attisdropped);
+        IF k IS DISTINCT FROM (j -> 'columns') THEN
+            v := v || format('table %s: column definitions drift expected %s got %s', j ->> 'name', j -> 'columns', k);
+        END IF;
+        k := (SELECT coalesce(jsonb_agg(jsonb_build_object('name', c.conname::text, 'type', c.contype::text, 'def', pg_get_constraintdef(c.oid))
+                    ORDER BY c.conname::text COLLATE "C"), '[]'::jsonb)
+                FROM pg_constraint c WHERE c.conrelid = rid AND c.contype IN ('p', 'u', 'c', 'f'));
+        IF k IS DISTINCT FROM (j -> 'constraints') THEN
+            v := v || format('table %s: constraint definitions drift expected %s got %s', j ->> 'name', j -> 'constraints', k);
+        END IF;
+        k := (SELECT coalesce(jsonb_agg(jsonb_build_object('name', ic.relname::text, 'def', pg_get_indexdef(i.indexrelid))
+                    ORDER BY ic.relname::text COLLATE "C"), '[]'::jsonb)
+                FROM pg_index i JOIN pg_class ic ON ic.oid = i.indexrelid
+               WHERE i.indrelid = rid AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid));
+        IF k IS DISTINCT FROM (j -> 'indexes') THEN
+            v := v || format('table %s: index definitions drift expected %s got %s', j ->> 'name', j -> 'indexes', k);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_class c WHERE c.oid = rid AND (c.relrowsecurity OR c.relforcerowsecurity OR c.relkind <> 'r' OR c.relispartition)) THEN
+            v := v || format('table %s: unexpected row-level security / kind / partitioning', j ->> 'name');
+        END IF;
+    END LOOP;
+
     ------------------------------------------------------------- triggers
     FOR t IN SELECT jsonb_array_elements(m -> 'triggers') LOOP
         IF to_regclass(t ->> 'table') IS NULL THEN
@@ -220,7 +260,8 @@ BEGIN
                        'columns', coalesce((SELECT jsonb_agg(a.attname ORDER BY k.ord)
                                               FROM unnest(tg.tgattr::int2[]) WITH ORDINALITY k(attnum, ord)
                                               JOIN pg_attribute a ON a.attrelid = tg.tgrelid AND a.attnum = k.attnum), '[]'::jsonb),
-                       'args', tg.tgnargs::int) AS def
+                       'args', tg.tgnargs::int,
+                       'deferrable', tg.tgdeferrable, 'initdeferred', tg.tginitdeferred) AS def
               FROM pg_trigger tg
               JOIN pg_proc pp ON pp.oid = tg.tgfoid
               JOIN pg_namespace pn ON pn.oid = pp.pronamespace
@@ -229,8 +270,9 @@ BEGIN
             k := (SELECT e FROM jsonb_array_elements(t -> 'expected') e WHERE e ->> 'name' = r.name);
             IF k IS NULL THEN
                 v := v || format('trigger %s on %s: unexpected trigger', r.name, t ->> 'table');
-            ELSIF (k - 'name') IS DISTINCT FROM r.def THEN
-                v := v || format('trigger %s on %s: definition drift expected %s got %s', r.name, t ->> 'table', (k - 'name'), r.def);
+            ELSIF (k - 'name') IS DISTINCT FROM (r.def - CASE WHEN k ? 'deferrable' THEN ARRAY[]::text[] ELSE ARRAY['deferrable', 'initdeferred'] END) THEN
+                v := v || format('trigger %s on %s: definition drift expected %s got %s', r.name, t ->> 'table', (k - 'name'),
+                                 (r.def - CASE WHEN k ? 'deferrable' THEN ARRAY[]::text[] ELSE ARRAY['deferrable', 'initdeferred'] END));
             END IF;
         END LOOP;
         FOR k IN SELECT jsonb_array_elements(t -> 'expected') LOOP
@@ -315,9 +357,9 @@ BEGIN
           FROM catalog_security.installer_state ORDER BY id DESC LIMIT 1;
         IF v_state_version IS NULL THEN
             v := v || 'installer_state: no rows (never installed)'::text;
-        ELSIF v_state_version <> (m ->> 'installer_version')::int OR v_state_sha <> current_setting('pm.manifest_sha') THEN
+        ELSIF v_state_version <> (m ->> 'installer_version')::int OR v_state_sha <> v_expected_sha THEN
             v := v || format('installer_state: latest row is version %s / %s, package is version %s / %s',
-                             v_state_version, v_state_sha, m ->> 'installer_version', current_setting('pm.manifest_sha'));
+                             v_state_version, v_state_sha, m ->> 'installer_version', v_expected_sha);
         END IF;
     END IF;
 

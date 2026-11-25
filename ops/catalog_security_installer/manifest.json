@@ -1,5 +1,5 @@
 {
-  "description": "F1 catalog_security Installer v1: roles, closed memberships, installer_state, history trigger-function conversion. Does NOT enable Product Create.",
+  "description": "F1 catalog_security Installer v2: v1 (roles, closed memberships, installer_state, history trigger-function conversion) plus the signing-key registry (public_keys, append-only key_audit_log, register_public_key, transition_key_status). No cryptographic verification, no ledgers, no Runtime EXECUTE. Does NOT enable Product Create.",
   "domain_tables": [
     {
       "name": "catalog_product"
@@ -11,8 +11,8 @@
   "event_triggers": [],
   "files": {
     "sql/010_roles.sql": "978ea3e7ef222362cfa5196bb4044885a3a710eeac30041a7248a6e6f84c44c0",
-    "sql/020_objects.sql": "b8d17c9f98733e01ad4c51ccf2b869040001a76b616dc893b5335b3a0d484f15",
-    "sql/900_verify.sql": "87cabc22b76815d68651e9624b767ccf69082eced9ae67e8852985b4abf11013"
+    "sql/020_objects.sql": "b4122cc3fb8f0fb0d26f3ad5994c3592d8d79b52ebebbbd0e555e9a8fa7e1dbb",
+    "sql/900_verify.sql": "c97750bdca83d307009635ba67fd0949a319f479030a05b87e70ebe67bd2baf0"
   },
   "functions": [
     {
@@ -118,9 +118,91 @@
       "returns": "trigger",
       "schema": "catalog_security",
       "security_definer": false
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "",
+      "body_sha256": "1f6c75a732522364fc9aa3ba99c887fd8c5bb448c5691d928eebd9efe44ac25c",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "append_only_guard_fn",
+      "owner": "pinmarket_verifier",
+      "returns": "trigger",
+      "schema": "catalog_security",
+      "security_definer": false
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "",
+      "body_sha256": "f573547d17dd7d1fb1fa16c60e829de5154a0fc0444362102595fe65c89b1ebd",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "public_keys_guard_fn",
+      "owner": "pinmarket_verifier",
+      "returns": "trigger",
+      "schema": "catalog_security",
+      "security_definer": false
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "",
+      "body_sha256": "219281547353d3f1da208f23c40d891629895182811dc7421d460379f5a73ff0",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "public_keys_audit_pairing_fn",
+      "owner": "pinmarket_verifier",
+      "returns": "trigger",
+      "schema": "catalog_security",
+      "security_definer": true
+    },
+    {
+      "acl": [
+        "pinmarket_key_admin=X/pinmarket_verifier",
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_key_id text, p_public_key bytea, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_reason text",
+      "body_sha256": "1cb457164590e9f969530dff157a974114319dad3e30b340c60f8852404c8079",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "register_public_key",
+      "owner": "pinmarket_verifier",
+      "returns": "bigint",
+      "schema": "catalog_security",
+      "security_definer": true
+    },
+    {
+      "acl": [
+        "pinmarket_key_admin=X/pinmarket_verifier",
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_key_id text, p_new_status text, p_reason text",
+      "body_sha256": "744c3da7284cb09374b4b50890d700178154e4f9c6010c3b4c595565fe92d8c9",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "transition_key_status",
+      "owner": "pinmarket_verifier",
+      "returns": "bigint",
+      "schema": "catalog_security",
+      "security_definer": true
     }
   ],
-  "installer_version": 1,
+  "installer_version": 2,
   "managed_trigger_function": {
     "args": "",
     "body_sha256": "0910282b243c72abf82cbdfd73d3997dfc9b01187008daa37d7a5457789c131c",
@@ -153,6 +235,7 @@
     "verifier": "pinmarket_verifier",
     "writer": "pinmarket_initial_history_writer"
   },
+  "previous_manifest_sha256": "e984672c11edc58ea118c1c414c692f66b0c0efac3fda519e17e2cac12942d06",
   "required_migrations": [
     {
       "app": "catalog",
@@ -186,6 +269,26 @@
           "kind": "schema",
           "object": "public",
           "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.public_keys",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.key_audit_log",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.transition_key_status(text,text,text)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
@@ -218,6 +321,26 @@
           "kind": "schema",
           "object": "public",
           "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.public_keys",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.key_audit_log",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.transition_key_status(text,text,text)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
@@ -243,9 +366,17 @@
       ],
       "owned": [
         "function catalog_security.installer_state_guard_fn()",
+        "function catalog_security.append_only_guard_fn()",
+        "function catalog_security.public_keys_guard_fn()",
+        "function catalog_security.public_keys_audit_pairing_fn()",
+        "function catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
+        "function catalog_security.transition_key_status(text,text,text)",
         "schema catalog_security",
         "sequence catalog_security.installer_state_id_seq",
-        "table catalog_security.installer_state"
+        "sequence catalog_security.key_audit_log_audit_id_seq",
+        "table catalog_security.installer_state",
+        "table catalog_security.public_keys",
+        "table catalog_security.key_audit_log"
       ],
       "privileges": [],
       "role": "pinmarket_verifier"
@@ -274,6 +405,26 @@
         },
         {
           "kind": "table",
+          "object": "catalog_security.public_keys",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.key_audit_log",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.transition_key_status(text,text,text)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "table",
           "object": "public.catalog_product",
           "privilege": "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
         },
@@ -299,11 +450,6 @@
         {
           "kind": "schema",
           "object": "catalog_security",
-          "privilege": "USAGE"
-        },
-        {
-          "kind": "schema",
-          "object": "catalog_security",
           "privilege": "CREATE"
         },
         {
@@ -320,10 +466,24 @@
           "kind": "schema",
           "object": "public",
           "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.public_keys",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.key_audit_log",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
         }
       ],
       "owned": [],
-      "privileges": [],
+      "privileges": [
+        "function catalog_security.register_public_key(p_key_id text, p_public_key bytea, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_reason text):EXECUTE",
+        "function catalog_security.transition_key_status(p_key_id text, p_new_status text, p_reason text):EXECUTE",
+        "schema catalog_security:USAGE"
+      ],
       "role": "pinmarket_key_admin"
     }
   ],
@@ -367,20 +527,368 @@
   ],
   "schema": {
     "acl": [
+      "pinmarket_key_admin=U/pinmarket_verifier",
       "pinmarket_verifier=U/pinmarket_verifier"
     ],
     "relations": [
       "installer_state",
       "installer_state_id_seq",
-      "installer_state_pkey"
+      "installer_state_pkey",
+      "key_audit_log",
+      "key_audit_log_audit_id_seq",
+      "key_audit_log_key_id_idx",
+      "key_audit_log_pkey",
+      "public_keys",
+      "public_keys_pkey",
+      "public_keys_public_key_key"
     ],
     "table_acls": [
       {
         "acl": [],
         "name": "catalog_security.installer_state"
+      },
+      {
+        "acl": [],
+        "name": "catalog_security.public_keys"
+      },
+      {
+        "acl": [],
+        "name": "catalog_security.key_audit_log"
       }
     ]
   },
+  "table_defs": [
+    {
+      "columns": [
+        {
+          "default": null,
+          "generated": "",
+          "identity": "a",
+          "name": "id",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": "now()",
+          "generated": "",
+          "identity": "",
+          "name": "installed_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": "SESSION_USER",
+          "generated": "",
+          "identity": "",
+          "name": "installed_by",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "installer_version",
+          "notnull": true,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "manifest_sha256",
+          "notnull": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [
+        {
+          "def": "CHECK ((installer_version > 0))",
+          "name": "installer_state_installer_version_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((manifest_sha256 ~ '^[0-9a-f]{64}$'::text))",
+          "name": "installer_state_manifest_sha256_check",
+          "type": "c"
+        },
+        {
+          "def": "PRIMARY KEY (id)",
+          "name": "installer_state_pkey",
+          "type": "p"
+        }
+      ],
+      "indexes": [],
+      "name": "catalog_security.installer_state"
+    },
+    {
+      "columns": [
+        {
+          "default": null,
+          "generated": "",
+          "identity": "a",
+          "name": "audit_id",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "backend_pid",
+          "notnull": true,
+          "type": "integer"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "client_addr",
+          "notnull": false,
+          "type": "inet"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "key_id",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "new_status",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "occurred_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "old_status",
+          "notnull": false,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "operation",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "operator_session_user",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "public_key_sha256",
+          "notnull": true,
+          "type": "bytea"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "reason",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "txid",
+          "notnull": true,
+          "type": "bigint"
+        }
+      ],
+      "constraints": [
+        {
+          "def": "FOREIGN KEY (key_id) REFERENCES catalog_security.public_keys(key_id) ON DELETE RESTRICT",
+          "name": "key_audit_log_key_id_fkey",
+          "type": "f"
+        },
+        {
+          "def": "PRIMARY KEY (audit_id)",
+          "name": "key_audit_log_pkey",
+          "type": "p"
+        },
+        {
+          "def": "CHECK ((((char_length(reason) >= 1) AND (char_length(reason) <= 500)) AND (btrim(reason) <> ''::text)))",
+          "name": "key_audit_log_reason_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((octet_length(public_key_sha256) = 32))",
+          "name": "key_audit_log_sha256_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((((operation = 'REGISTER'::text) AND (old_status IS NULL) AND (new_status = 'PENDING'::text)) OR ((operation = 'TRANSITION'::text) AND (((old_status = 'PENDING'::text) AND (new_status = ANY (ARRAY['ACTIVE'::text, 'REVOKED'::text]))) OR ((old_status = 'ACTIVE'::text) AND (new_status = ANY (ARRAY['RETIRING'::text, 'REVOKED'::text]))) OR ((old_status = 'RETIRING'::text) AND (new_status = 'REVOKED'::text))))))",
+          "name": "key_audit_log_transition_shape",
+          "type": "c"
+        }
+      ],
+      "indexes": [
+        {
+          "def": "CREATE INDEX key_audit_log_key_id_idx ON catalog_security.key_audit_log USING btree (key_id, audit_id)",
+          "name": "key_audit_log_key_id_idx"
+        }
+      ],
+      "name": "catalog_security.key_audit_log"
+    },
+    {
+      "columns": [
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "activated_at",
+          "notnull": false,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": "'Ed25519'::text",
+          "generated": "",
+          "identity": "",
+          "name": "algorithm",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "key_id",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "not_after",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "not_before",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "public_key",
+          "notnull": true,
+          "type": "bytea"
+        },
+        {
+          "default": "clock_timestamp()",
+          "generated": "",
+          "identity": "",
+          "name": "registered_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "retired_at",
+          "notnull": false,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "revoked_at",
+          "notnull": false,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": "'PENDING'::text",
+          "generated": "",
+          "identity": "",
+          "name": "status",
+          "notnull": true,
+          "type": "text"
+        }
+      ],
+      "constraints": [
+        {
+          "def": "CHECK ((algorithm = 'Ed25519'::text))",
+          "name": "public_keys_algorithm_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((key_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'::text))",
+          "name": "public_keys_key_id_format",
+          "type": "c"
+        },
+        {
+          "def": "PRIMARY KEY (key_id)",
+          "name": "public_keys_pkey",
+          "type": "p"
+        },
+        {
+          "def": "UNIQUE (public_key)",
+          "name": "public_keys_public_key_key",
+          "type": "u"
+        },
+        {
+          "def": "CHECK (((octet_length(public_key) = 32) AND (public_key <> '\\x0000000000000000000000000000000000000000000000000000000000000000'::bytea)))",
+          "name": "public_keys_public_key_shape",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((((status = 'PENDING'::text) AND (activated_at IS NULL) AND (retired_at IS NULL) AND (revoked_at IS NULL)) OR ((status = 'ACTIVE'::text) AND (activated_at IS NOT NULL) AND (retired_at IS NULL) AND (revoked_at IS NULL)) OR ((status = 'RETIRING'::text) AND (activated_at IS NOT NULL) AND (retired_at IS NOT NULL) AND (revoked_at IS NULL)) OR ((status = 'REVOKED'::text) AND (revoked_at IS NOT NULL) AND ((retired_at IS NULL) OR (activated_at IS NOT NULL)))))",
+          "name": "public_keys_state_timestamps",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((status = ANY (ARRAY['PENDING'::text, 'ACTIVE'::text, 'RETIRING'::text, 'REVOKED'::text])))",
+          "name": "public_keys_status_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((((activated_at IS NULL) OR (activated_at >= registered_at)) AND ((retired_at IS NULL) OR (retired_at >= activated_at)) AND ((revoked_at IS NULL) OR (revoked_at >= registered_at))))",
+          "name": "public_keys_timestamp_order",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((not_after > not_before))",
+          "name": "public_keys_validity_check",
+          "type": "c"
+        }
+      ],
+      "indexes": [],
+      "name": "catalog_security.public_keys"
+    }
+  ],
   "triggers": [
     {
       "expected": [
@@ -474,6 +982,66 @@
         }
       ],
       "table": "catalog_security.installer_state"
+    },
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.public_keys_guard_fn",
+          "initdeferred": false,
+          "name": "public_keys_guard",
+          "type": 27
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "public_keys_no_truncate",
+          "type": 34
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": true,
+          "enabled": "O",
+          "function": "catalog_security.public_keys_audit_pairing_fn",
+          "initdeferred": true,
+          "name": "public_keys_audit_pairing",
+          "type": 21
+        }
+      ],
+      "table": "catalog_security.public_keys"
+    },
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "key_audit_log_no_update_delete",
+          "type": 27
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "key_audit_log_no_truncate",
+          "type": 34
+        }
+      ],
+      "table": "catalog_security.key_audit_log"
     }
   ]
 }

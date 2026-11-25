@@ -38,7 +38,7 @@ class StaticTests(unittest.TestCase):
     def test_package_checksums_and_manifest_sha(self):
         manifest, sha, _ = installer.load_package()
         self.assertEqual(len(sha), 64)
-        self.assertEqual(manifest["installer_version"], 1)
+        self.assertEqual(manifest["installer_version"], 2)
 
     def test_manifest_function_hashes_match_migration_source(self):
         manifest = json.loads((PKG / "manifest.json").read_text())
@@ -125,9 +125,9 @@ class FreshInstallTests(DbCase):
         self.verify()
         row = self.q(f"SELECT prosecdef, pg_get_userbyid(proowner), proconfig::text, proacl::text FROM pg_proc WHERE oid = '{FN}'::regprocedure")
         self.assertEqual(row, 't|pinmarket_initial_history_writer|{"search_path=pg_catalog, public, pg_temp"}|{pinmarket_initial_history_writer=X/pinmarket_initial_history_writer}')
-        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|1")
+        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|2")
         self.assertEqual(self.q("SELECT pg_get_userbyid(nspowner), nspacl::text FROM pg_namespace WHERE nspname='catalog_security'"),
-                         "pinmarket_verifier|{pinmarket_verifier=U/pinmarket_verifier}")
+                         "pinmarket_verifier|{pinmarket_verifier=U/pinmarket_verifier,pinmarket_key_admin=U/pinmarket_verifier}")
         writer = self.q("""SELECT string_agg(has_table_privilege('pinmarket_initial_history_writer', t, p)::text, ',')
             FROM (VALUES ('public.catalog_product','SELECT'),('public.catalog_product','INSERT'),
                   ('public.catalog_productcategoryassignment','INSERT'),('public.catalog_productcategoryassignment','UPDATE')) v(t,p)""")
@@ -158,7 +158,7 @@ class FreshInstallTests(DbCase):
         self.sql("GRANT INSERT ON catalog_product TO pinmarket_runtime")
         self.install()
         self.assertEqual(self.q("SELECT has_table_privilege('pinmarket_runtime','public.catalog_product','INSERT')"), "t")
-        self.assertEqual(self.q("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=pronamespace WHERE n.nspname='catalog_security'"), "1")
+        self.assertEqual(self.q("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=pronamespace WHERE n.nspname='catalog_security'"), "6")
 
     def test_installer_state_is_append_only(self):
         self.install()
@@ -276,6 +276,7 @@ class ReinstallTests(DbCase):
         before = _snap(self.db)
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(PKG / "sql", Path(tmp) / "sql")
+            shutil.copy(PKG / "manifest_v1.json", Path(tmp) / "manifest_v1.json")
             m = json.loads((PKG / "manifest.json").read_text())
             m["description"] = "tampered"
             (Path(tmp) / "manifest.json").write_text(json.dumps(m))
@@ -286,23 +287,11 @@ class ReinstallTests(DbCase):
         self.install()
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(PKG / "sql", Path(tmp) / "sql")
+            shutil.copy(PKG / "manifest_v1.json", Path(tmp) / "manifest_v1.json")
             m = json.loads((PKG / "manifest.json").read_text())
             m["installer_version"] = 0
             (Path(tmp) / "manifest.json").write_text(json.dumps(m))
             self.expect(installer.EXIT_PRECONDITION, "newer than this package", self.install, manifest_path=Path(tmp) / "manifest.json")
-
-    def test_forward_version_adds_exactly_one_state_row(self):
-        self.install()
-        before = h.q(h.SNAPSHOT_NOSTATE, self.db)
-        with tempfile.TemporaryDirectory() as tmp:
-            shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            m = json.loads((PKG / "manifest.json").read_text())
-            m["installer_version"] = 2
-            (Path(tmp) / "manifest.json").write_text(json.dumps(m))
-            self.install(manifest_path=Path(tmp) / "manifest.json")
-            installer.verify(dsn=self.dsn, psql=h.PSQL, manifest_path=Path(tmp) / "manifest.json")
-        self.assertEqual(self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"), "1,2")
-        self.assertEqual(h.q(h.SNAPSHOT_NOSTATE, self.db), before)
 
     def test_verify_before_install_fails_closed(self):
         self.expect(installer.EXIT_DRIFT, "VERIFY FAILED", self.verify)

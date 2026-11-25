@@ -75,3 +75,7 @@ other project workflows).
 PostgreSQL >= 16 (membership options); superuser to run; `public.django_migrations` must contain
 `catalog.0044_legacy_attribute_value_trigger_table_safe_guards`; domain tables in `public` owned by `pinmarket_owner`; no role other than
 the database owner (and superusers) may have CREATE on `public`.
+
+## Installer v2 (Stage 3): signing-key registry
+v2 adds `catalog_security.public_keys`, `key_audit_log`, `register_public_key`, `transition_key_status` (EXECUTE only for `pinmarket_key_admin`). Contract: `docs/design/F1_STAGE3_KEY_REGISTRY_CONTRACT.md`.
+Upgrade v1→v2 is automatic on `install`: the installed state must equal the pinned `manifest_v1.json` and is verified first; any drift aborts before DDL. `manifest_v1.json` must never be edited.

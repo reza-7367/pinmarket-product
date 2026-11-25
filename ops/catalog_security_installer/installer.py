@@ -52,10 +52,33 @@ def load_package(manifest_path=MANIFEST):
     return manifest, canonical_sha256(manifest), base
 
 
+def load_previous(manifest, base):
+    """The pinned previous-version manifest used to verify an installed state BEFORE an upgrade.
+
+    Versions > 1 must ship `manifest_v<N-1>.json` next to the manifest, and the manifest must pin its canonical
+    SHA-256 (`previous_manifest_sha256`); a missing or altered file is a package failure (fail closed)."""
+    version = int(manifest.get("installer_version", 1))
+    if version <= 1:
+        return {}, "none"
+    path = base / f"manifest_v{version - 1}.json"
+    try:
+        previous = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise InstallerError(f"cannot read the previous-version manifest {path}: {exc}")
+    sha = canonical_sha256(previous)
+    if sha != manifest.get("previous_manifest_sha256"):
+        raise InstallerError(f"previous-version manifest {path.name} does not match the checksum pinned by the manifest "
+                             f"({sha} vs {manifest.get('previous_manifest_sha256')}); refusing to run")
+    return previous, sha
+
+
 def _run_psql(base, manifest, sha, files, read_only, dsn, psql):
+    previous, prev_sha = load_previous(manifest, base)
     cmd = [psql, "-X", "-q", "-v", "ON_ERROR_STOP=1", "--single-transaction",
            "-v", "manifest=" + json.dumps(manifest, sort_keys=True, separators=(",", ":")),
-           "-v", "manifest_sha=" + sha]
+           "-v", "manifest_sha=" + sha,
+           "-v", "manifest_prev=" + json.dumps(previous, sort_keys=True, separators=(",", ":")),
+           "-v", "manifest_prev_sha=" + prev_sha]
     if dsn:
         cmd += ["--dbname", dsn]
     if read_only:

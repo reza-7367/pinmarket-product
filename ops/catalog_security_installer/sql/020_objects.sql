@@ -1,16 +1,23 @@
--- PinMarket catalog_security Installer v1 -- phase "objects".
+-- PinMarket catalog_security Installer v2 -- phase "objects".
 -- Executed as a SUPERUSER in ONE transaction (psql --single-transaction):
---   1) preflight (read-only checks)       -> "PRECONDITION FAILED" on any miss
---   2) apply (create-if-absent + exact grants + trigger-function attributes)
+--   1) preflight (read-only checks)       -> "PRECONDITION FAILED" on any miss; decides the mode:
+--        apply   : nothing installed yet   -> v1 objects, then v2 objects
+--        upgrade : exactly the pinned v1   -> the installed v1 state is FIRST verified against the
+--                  v1 manifest (VERIFY FAILED before any DDL if it drifted), then only v2 objects are added
+--        skip    : same version + checksum -> verification only
+--   2) apply (create-if-absent + exact grants; v1 objects are never touched again on upgrade)
 --   3) record the installer_state row
 --   4) full verification (900_verify.sql)  -> "VERIFY FAILED" rolls EVERYTHING back
--- Re-running with the same version AND manifest checksum skips (2)-(3) and only
--- verifies.  Nothing here ever repairs pre-existing drifted objects.
+-- Nothing here ever repairs pre-existing drifted objects.
 SELECT set_config('pm.manifest', :'manifest', false) AS pm_ignored \gset
 SELECT set_config('pm.manifest_sha', :'manifest_sha', false) AS pm_ignored \gset
+SELECT set_config('pm.manifest_prev_sha', :'manifest_prev_sha', false) AS pm_ignored \gset
 SELECT set_config('pm.mode', 'apply', false) AS pm_ignored \gset
+SELECT set_config('pm.verify_manifest', '', false) AS pm_ignored \gset
+SELECT set_config('pm.verify_manifest_sha', '', false) AS pm_ignored \gset
+SELECT set_config('pm.verify_skip', '1', false) AS pm_ignored \gset
 
-DO $apply$
+DO $pre$
 DECLARE
     m jsonb := current_setting('pm.manifest')::jsonb;
     v_owner text := m #>> '{names,owner}';
@@ -49,6 +56,14 @@ BEGIN
             ELSIF v_state_version = v_manifest_version THEN
                 PERFORM set_config('pm.mode', 'skip', false);
                 RETURN;   -- already installed: verify only
+            ELSIF v_state_version = v_manifest_version - 1 THEN
+                IF v_state_sha IS DISTINCT FROM current_setting('pm.manifest_prev_sha') THEN
+                    RAISE EXCEPTION 'PRECONDITION FAILED: installed version % has manifest checksum % but this package upgrades only the pinned version % manifest (%)',
+                        v_state_version, v_state_sha, v_state_version, current_setting('pm.manifest_prev_sha');
+                END IF;
+                PERFORM set_config('pm.mode', 'upgrade', false);
+            ELSE
+                RAISE EXCEPTION 'PRECONDITION FAILED: no upgrade path from installed version % to %', v_state_version, v_manifest_version;
             END IF;
         END IF;
     END IF;
@@ -123,7 +138,33 @@ BEGIN
         RAISE EXCEPTION 'PRECONDITION FAILED: % is owned by % (expected % or %)', v_fn_sig, v_owner_now, v_owner, v_writer;
     END IF;
 
-    -- ---- apply (create-if-absent; never alters pre-existing drifted objects) ----
+END
+$pre$;
+
+-- pre-upgrade verification of the INSTALLED v1 state against the pinned v1 manifest (no DDL has run yet)
+SELECT set_config('pm.verify_manifest', CASE WHEN current_setting('pm.mode') = 'upgrade' THEN :'manifest_prev' ELSE '' END, false) AS pm_ignored \gset
+SELECT set_config('pm.verify_manifest_sha', CASE WHEN current_setting('pm.mode') = 'upgrade' THEN :'manifest_prev_sha' ELSE '' END, false) AS pm_ignored \gset
+SELECT set_config('pm.verify_skip', CASE WHEN current_setting('pm.mode') = 'upgrade' THEN '0' ELSE '1' END, false) AS pm_ignored \gset
+\ir 900_verify.sql
+SELECT set_config('pm.verify_manifest', '', false) AS pm_ignored \gset
+SELECT set_config('pm.verify_manifest_sha', '', false) AS pm_ignored \gset
+SELECT set_config('pm.verify_skip', '0', false) AS pm_ignored \gset
+
+DO $apply_v1$
+DECLARE
+    m jsonb := current_setting('pm.manifest')::jsonb;
+    v_owner text := m #>> '{names,owner}';
+    v_verifier text := m #>> '{names,verifier}';
+    v_writer text := m #>> '{names,writer}';
+    v_fn jsonb := m -> 'managed_trigger_function';
+    v_fn_sig text;
+    v_seq text;
+BEGIN
+    IF current_setting('pm.mode') <> 'apply' THEN
+        RETURN;   -- upgrade/skip: v1 objects are verified, never re-applied
+    END IF;
+    v_fn_sig := format('%I.%I(%s)', v_fn ->> 'schema', v_fn ->> 'name', v_fn ->> 'args');
+    -- ---- apply v1 (create-if-absent) ----
     IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'catalog_security') THEN
         EXECUTE format('CREATE SCHEMA catalog_security AUTHORIZATION %I', v_verifier);
         EXECUTE 'REVOKE ALL ON SCHEMA catalog_security FROM PUBLIC';
@@ -184,11 +225,297 @@ $g$
     EXECUTE format('ALTER FUNCTION %s OWNER TO %I', v_fn_sig, v_writer);
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', v_fn_sig);
 END
-$apply$;
+$apply_v1$;
+
+
+-- ---------------------------------------------------------------------------------------------
+-- v2 objects: signing-key registry (Stage 3).  Contract: docs/design/F1_STAGE3_KEY_REGISTRY_CONTRACT.md
+-- No cryptography here; schema + lifecycle only.  create-if-absent, never altering existing objects.
+-- ---------------------------------------------------------------------------------------------
+DO $apply_v2$
+DECLARE
+    m jsonb := current_setting('pm.manifest')::jsonb;
+    v_verifier text := m #>> '{names,verifier}';
+    v_key_admin text := m #>> '{names,key_admin}';
+BEGIN
+    IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
+        RETURN;
+    END IF;
+
+    -- generic append-only guard (UPDATE/DELETE/TRUNCATE) -------------------------------------
+    IF to_regprocedure('catalog_security.append_only_guard_fn()') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.append_only_guard_fn()
+            RETURNS trigger LANGUAGE plpgsql
+            SET search_path = pg_catalog, pg_temp
+            AS $b_append_only_guard_fn$
+BEGIN
+    RAISE EXCEPTION '%.% is append-only', TG_TABLE_SCHEMA, TG_TABLE_NAME USING ERRCODE = '42501';
+END;
+$b_append_only_guard_fn$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.append_only_guard_fn() OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.append_only_guard_fn() FROM PUBLIC';
+    END IF;
+
+    -- public_keys row guard: identity/material/validity immutable, legal transition graph only ---
+    IF to_regprocedure('catalog_security.public_keys_guard_fn()') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.public_keys_guard_fn()
+            RETURNS trigger LANGUAGE plpgsql
+            SET search_path = pg_catalog, pg_temp
+            AS $b_public_keys_guard_fn$
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'signing-key registry rows are append-only' USING ERRCODE = '42501';
+    END IF;
+    IF NEW.key_id IS DISTINCT FROM OLD.key_id
+       OR NEW.algorithm IS DISTINCT FROM OLD.algorithm
+       OR NEW.public_key IS DISTINCT FROM OLD.public_key
+       OR NEW.not_before IS DISTINCT FROM OLD.not_before
+       OR NEW.not_after IS DISTINCT FROM OLD.not_after
+       OR NEW.registered_at IS DISTINCT FROM OLD.registered_at THEN
+        RAISE EXCEPTION 'key identity, algorithm, public key, validity bounds and registration time are immutable'
+            USING ERRCODE = '42501';
+    END IF;
+    IF NEW.status IS NOT DISTINCT FROM OLD.status THEN
+        RAISE EXCEPTION 'only a status transition may update a signing-key row' USING ERRCODE = '42501';
+    END IF;
+    IF NOT ((OLD.status = 'PENDING' AND NEW.status IN ('ACTIVE', 'REVOKED'))
+         OR (OLD.status = 'ACTIVE' AND NEW.status IN ('RETIRING', 'REVOKED'))
+         OR (OLD.status = 'RETIRING' AND NEW.status = 'REVOKED')) THEN
+        RAISE EXCEPTION 'invalid signing-key lifecycle transition: % -> %', OLD.status, NEW.status
+            USING ERRCODE = '23514';
+    END IF;
+    IF (NEW.status <> 'ACTIVE' AND NEW.activated_at IS DISTINCT FROM OLD.activated_at)
+       OR (NEW.status <> 'RETIRING' AND NEW.retired_at IS DISTINCT FROM OLD.retired_at)
+       OR (NEW.status <> 'REVOKED' AND NEW.revoked_at IS DISTINCT FROM OLD.revoked_at) THEN
+        RAISE EXCEPTION 'lifecycle timestamps change only with their own transition' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$b_public_keys_guard_fn$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.public_keys_guard_fn() OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.public_keys_guard_fn() FROM PUBLIC';
+    END IF;
+
+    -- deferred pairing check: every key INSERT/status change needs its audit row in the SAME transaction
+    IF to_regprocedure('catalog_security.public_keys_audit_pairing_fn()') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.public_keys_audit_pairing_fn()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, pg_temp
+            AS $b_public_keys_audit_pairing_fn$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM catalog_security.key_audit_log a
+                    WHERE a.txid = txid_current()
+                      AND a.key_id = NEW.key_id
+                      AND a.new_status = NEW.status
+                      AND a.operation = CASE TG_OP WHEN 'INSERT' THEN 'REGISTER' ELSE 'TRANSITION' END) THEN
+        RAISE EXCEPTION 'signing-key change of % has no paired key_audit_log row in this transaction', NEW.key_id
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END;
+$b_public_keys_audit_pairing_fn$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.public_keys_audit_pairing_fn() OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.public_keys_audit_pairing_fn() FROM PUBLIC';
+    END IF;
+
+    -- tables ---------------------------------------------------------------------------------
+    IF to_regclass('catalog_security.public_keys') IS NULL THEN
+        EXECUTE $c$
+            CREATE TABLE catalog_security.public_keys (
+                key_id text NOT NULL,
+                algorithm text NOT NULL DEFAULT 'Ed25519',
+                public_key bytea NOT NULL,
+                status text NOT NULL DEFAULT 'PENDING',
+                not_before timestamptz NOT NULL,
+                not_after timestamptz NOT NULL,
+                registered_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+                activated_at timestamptz,
+                retired_at timestamptz,
+                revoked_at timestamptz,
+                CONSTRAINT public_keys_pkey PRIMARY KEY (key_id),
+                CONSTRAINT public_keys_public_key_key UNIQUE (public_key),
+                CONSTRAINT public_keys_key_id_format CHECK (key_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'),
+                CONSTRAINT public_keys_algorithm_check CHECK (algorithm = 'Ed25519'),
+                CONSTRAINT public_keys_public_key_shape CHECK (octet_length(public_key) = 32
+                    AND public_key <> '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea),
+                CONSTRAINT public_keys_status_check CHECK (status IN ('PENDING', 'ACTIVE', 'RETIRING', 'REVOKED')),
+                CONSTRAINT public_keys_validity_check CHECK (not_after > not_before),
+                CONSTRAINT public_keys_state_timestamps CHECK (
+                       (status = 'PENDING'  AND activated_at IS NULL     AND retired_at IS NULL     AND revoked_at IS NULL)
+                    OR (status = 'ACTIVE'   AND activated_at IS NOT NULL AND retired_at IS NULL     AND revoked_at IS NULL)
+                    OR (status = 'RETIRING' AND activated_at IS NOT NULL AND retired_at IS NOT NULL AND revoked_at IS NULL)
+                    OR (status = 'REVOKED'  AND revoked_at IS NOT NULL   AND (retired_at IS NULL OR activated_at IS NOT NULL))),
+                CONSTRAINT public_keys_timestamp_order CHECK (
+                       (activated_at IS NULL OR activated_at >= registered_at)
+                   AND (retired_at   IS NULL OR retired_at   >= activated_at)
+                   AND (revoked_at   IS NULL OR revoked_at   >= registered_at))
+            )
+        $c$;
+        EXECUTE format('ALTER TABLE catalog_security.public_keys OWNER TO %I', v_verifier);
+    END IF;
+
+    IF to_regclass('catalog_security.key_audit_log') IS NULL THEN
+        EXECUTE $c$
+            CREATE TABLE catalog_security.key_audit_log (
+                audit_id bigint GENERATED ALWAYS AS IDENTITY,
+                key_id text NOT NULL,
+                operation text NOT NULL,
+                old_status text,
+                new_status text NOT NULL,
+                reason text NOT NULL,
+                public_key_sha256 bytea NOT NULL,
+                operator_session_user text NOT NULL,
+                client_addr inet,
+                backend_pid integer NOT NULL,
+                txid bigint NOT NULL,
+                occurred_at timestamptz NOT NULL,
+                CONSTRAINT key_audit_log_pkey PRIMARY KEY (audit_id),
+                CONSTRAINT key_audit_log_key_id_fkey FOREIGN KEY (key_id)
+                    REFERENCES catalog_security.public_keys (key_id) ON DELETE RESTRICT,
+                CONSTRAINT key_audit_log_reason_check CHECK (char_length(reason) BETWEEN 1 AND 500 AND btrim(reason) <> ''),
+                CONSTRAINT key_audit_log_sha256_check CHECK (octet_length(public_key_sha256) = 32),
+                CONSTRAINT key_audit_log_transition_shape CHECK (
+                       (operation = 'REGISTER' AND old_status IS NULL AND new_status = 'PENDING')
+                    OR (operation = 'TRANSITION' AND (
+                           (old_status = 'PENDING'  AND new_status IN ('ACTIVE', 'REVOKED'))
+                        OR (old_status = 'ACTIVE'   AND new_status IN ('RETIRING', 'REVOKED'))
+                        OR (old_status = 'RETIRING' AND new_status = 'REVOKED'))))
+            )
+        $c$;
+        EXECUTE format('ALTER TABLE catalog_security.key_audit_log OWNER TO %I', v_verifier);
+        EXECUTE 'CREATE INDEX key_audit_log_key_id_idx ON catalog_security.key_audit_log (key_id, audit_id)';
+    END IF;
+
+    -- triggers -------------------------------------------------------------------------------
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'catalog_security.public_keys'::regclass AND NOT tgisinternal) THEN
+        EXECUTE 'CREATE TRIGGER public_keys_guard BEFORE UPDATE OR DELETE ON catalog_security.public_keys FOR EACH ROW EXECUTE FUNCTION catalog_security.public_keys_guard_fn()';
+        EXECUTE 'CREATE TRIGGER public_keys_no_truncate BEFORE TRUNCATE ON catalog_security.public_keys FOR EACH STATEMENT EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+        EXECUTE 'CREATE CONSTRAINT TRIGGER public_keys_audit_pairing AFTER INSERT OR UPDATE ON catalog_security.public_keys DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION catalog_security.public_keys_audit_pairing_fn()';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'catalog_security.key_audit_log'::regclass AND NOT tgisinternal) THEN
+        EXECUTE 'CREATE TRIGGER key_audit_log_no_update_delete BEFORE UPDATE OR DELETE ON catalog_security.key_audit_log FOR EACH ROW EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+        EXECUTE 'CREATE TRIGGER key_audit_log_no_truncate BEFORE TRUNCATE ON catalog_security.key_audit_log FOR EACH STATEMENT EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+    END IF;
+
+    -- key administration API (the ONLY write path; EXECUTE for key_admin only) ---------------
+    IF to_regprocedure('catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.register_public_key(
+                p_key_id text, p_public_key bytea, p_not_before timestamptz, p_not_after timestamptz, p_reason text)
+            RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_register_public_key$
+DECLARE
+    v_now timestamptz := clock_timestamp();
+    v_audit_id bigint;
+BEGIN
+    IF NOT pg_has_role(session_user, 'pinmarket_key_admin', 'MEMBER') THEN
+        RAISE EXCEPTION 'key administration requires membership of pinmarket_key_admin' USING ERRCODE = '42501';
+    END IF;
+    IF p_key_id IS NULL OR p_key_id !~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$' THEN
+        RAISE EXCEPTION 'invalid key_id' USING ERRCODE = '22023';
+    END IF;
+    IF p_public_key IS NULL OR octet_length(p_public_key) <> 32
+       OR p_public_key = '\x0000000000000000000000000000000000000000000000000000000000000000'::bytea THEN
+        RAISE EXCEPTION 'public key must be exactly 32 non-zero bytes (Ed25519)' USING ERRCODE = '22023';
+    END IF;
+    IF p_not_before IS NULL OR p_not_after IS NULL OR p_not_after <= p_not_before OR p_not_after <= v_now THEN
+        RAISE EXCEPTION 'validity window must be non-empty and end in the future' USING ERRCODE = '22023';
+    END IF;
+    IF p_reason IS NULL OR char_length(p_reason) NOT BETWEEN 1 AND 500 OR btrim(p_reason) = '' THEN
+        RAISE EXCEPTION 'a reason of 1..500 characters is required' USING ERRCODE = '22023';
+    END IF;
+
+    INSERT INTO catalog_security.public_keys (key_id, public_key, not_before, not_after, registered_at)
+    VALUES (p_key_id, p_public_key, p_not_before, p_not_after, v_now);
+
+    INSERT INTO catalog_security.key_audit_log
+        (key_id, operation, old_status, new_status, reason, public_key_sha256,
+         operator_session_user, client_addr, backend_pid, txid, occurred_at)
+    VALUES (p_key_id, 'REGISTER', NULL, 'PENDING', p_reason, sha256(p_public_key),
+            session_user, inet_client_addr(), pg_backend_pid(), txid_current(), clock_timestamp())
+    RETURNING audit_id INTO v_audit_id;
+    RETURN v_audit_id;
+END;
+$b_register_public_key$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text) FROM PUBLIC';
+        EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text) TO %I', v_key_admin);
+    END IF;
+
+    IF to_regprocedure('catalog_security.transition_key_status(text,text,text)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.transition_key_status(p_key_id text, p_new_status text, p_reason text)
+            RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_transition_key_status$
+DECLARE
+    v_now timestamptz := clock_timestamp();
+    v_key catalog_security.public_keys%ROWTYPE;
+    v_audit_id bigint;
+BEGIN
+    IF NOT pg_has_role(session_user, 'pinmarket_key_admin', 'MEMBER') THEN
+        RAISE EXCEPTION 'key administration requires membership of pinmarket_key_admin' USING ERRCODE = '42501';
+    END IF;
+    IF p_key_id IS NULL OR p_new_status IS NULL
+       OR p_new_status NOT IN ('ACTIVE', 'RETIRING', 'REVOKED') THEN
+        RAISE EXCEPTION 'invalid key_id or target status' USING ERRCODE = '22023';
+    END IF;
+    IF p_reason IS NULL OR char_length(p_reason) NOT BETWEEN 1 AND 500 OR btrim(p_reason) = '' THEN
+        RAISE EXCEPTION 'a reason of 1..500 characters is required' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT * INTO v_key FROM catalog_security.public_keys WHERE key_id = p_key_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'unknown signing key' USING ERRCODE = 'P0002';
+    END IF;
+    IF NOT ((v_key.status = 'PENDING' AND p_new_status IN ('ACTIVE', 'REVOKED'))
+         OR (v_key.status = 'ACTIVE' AND p_new_status IN ('RETIRING', 'REVOKED'))
+         OR (v_key.status = 'RETIRING' AND p_new_status = 'REVOKED')) THEN
+        RAISE EXCEPTION 'invalid signing-key lifecycle transition: % -> %', v_key.status, p_new_status
+            USING ERRCODE = '23514';
+    END IF;
+    IF p_new_status = 'ACTIVE' AND v_key.not_after <= v_now THEN
+        RAISE EXCEPTION 'an expired key cannot be activated' USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE catalog_security.public_keys
+       SET status = p_new_status,
+           activated_at = CASE WHEN p_new_status = 'ACTIVE' THEN v_now ELSE activated_at END,
+           retired_at   = CASE WHEN p_new_status = 'RETIRING' THEN v_now ELSE retired_at END,
+           revoked_at   = CASE WHEN p_new_status = 'REVOKED' THEN v_now ELSE revoked_at END
+     WHERE key_id = p_key_id;
+
+    INSERT INTO catalog_security.key_audit_log
+        (key_id, operation, old_status, new_status, reason, public_key_sha256,
+         operator_session_user, client_addr, backend_pid, txid, occurred_at)
+    VALUES (p_key_id, 'TRANSITION', v_key.status, p_new_status, p_reason, sha256(v_key.public_key),
+            session_user, inet_client_addr(), pg_backend_pid(), txid_current(), clock_timestamp())
+    RETURNING audit_id INTO v_audit_id;
+    RETURN v_audit_id;
+END;
+$b_transition_key_status$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.transition_key_status(text,text,text) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.transition_key_status(text,text,text) FROM PUBLIC';
+        EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.transition_key_status(text,text,text) TO %I', v_key_admin);
+    END IF;
+
+    -- the only privilege the key administrator needs on the schema
+    EXECUTE format('GRANT USAGE ON SCHEMA catalog_security TO %I', v_key_admin);
+END
+$apply_v2$;
 
 DO $record$
 BEGIN
-    IF current_setting('pm.mode') = 'apply' THEN
+    IF current_setting('pm.mode') IN ('apply', 'upgrade') THEN
         INSERT INTO catalog_security.installer_state (installer_version, manifest_sha256)
         VALUES ((current_setting('pm.manifest')::jsonb ->> 'installer_version')::int,
                 current_setting('pm.manifest_sha'));

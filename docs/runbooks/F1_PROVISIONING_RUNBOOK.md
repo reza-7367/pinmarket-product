@@ -84,3 +84,8 @@ Recovery guidance:
 `verify` needs a superuser; ops tasks (database creation, passwords, `pg_hba`, `GRANT CONNECT`, optional operator account) are outside it;
 direct `UPDATE` of system catalogs by a superuser can defeat any in-database check; pgsodium, signed commands, ledgers and the D4 revocation are
 not part of version 1; it has only been exercised on disposable CI/local clusters.
+
+## Upgrade to Installer v2 (key registry)
+1. Run `verify` with the currently installed package; it must be clean (exit 0).
+2. Run `install`; it upgrades only from exactly pinned v1. Exit 1 = drift (nothing changed; investigate, do not repair silently), exit 2 = precondition/package failure.
+3. Run `verify` again. Key operators are granted `pinmarket_key_admin` membership (ADMIN FALSE, INHERIT FALSE, SET TRUE) by the DBA, outside the Installer.
