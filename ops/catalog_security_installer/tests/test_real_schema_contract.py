@@ -41,7 +41,7 @@ class RealSchemaContractTests(DbCase):
 
     # ---- TRG-06 / TRG-06a: the INSERT trigger set on catalog_product (frozen 10.3, G-18) ----
     def test_product_trigger_set_matches_frozen_inventory(self):
-        rows = self.q("SELECT tgname||'|'||tgenabled||'|'||p.prosecdef::int||'|'||pg_get_userbyid(p.proowner) "
+        rows = self.q("SELECT tgname||'|'||tgenabled::text||'|'||p.prosecdef::int||'|'||pg_get_userbyid(p.proowner) "
                       "FROM pg_trigger t JOIN pg_proc p ON p.oid = t.tgfoid "
                       "WHERE t.tgrelid = 'public.catalog_product'::regclass AND NOT t.tgisinternal ORDER BY tgname COLLATE \"C\"").splitlines()
         names = [r.split("|")[0] for r in rows]
@@ -94,7 +94,8 @@ class RealSchemaContractTests(DbCase):
                               f"VALUES ({category_id}, now(), 'RETIRED');")
         no_category = "INSERT INTO public.catalog_product (created_at, lifecycle_status) VALUES (now(), 'ACTIVE');"
         for stmt, needle in ((no_created, "created_at"), (no_status, "lifecycle_status"),
-                             (retired_without_ts, "product_retired_requires_timestamp"),
+                             # the BEFORE INSERT lifecycle guard (0029) fires before the CHECK constraint is evaluated
+                             (retired_without_ts, "Catalog identities must be created ACTIVE without lifecycle metadata"),
                              (no_category, "catalog_product_category_required")):
             proc = script(self.db, f"BEGIN;\n{stmt}\nROLLBACK;\n")
             self.assertNotEqual(proc.returncode, 0, stmt)
