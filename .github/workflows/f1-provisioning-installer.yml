@@ -143,13 +143,24 @@ jobs:
         run: python ops/catalog_security_installer/tests/ci_migrate.py
       - name: Phase 3 - Installer CLI on a copy of the migrated database (install, verify, re-install, verify)
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          annotate() {  # surface a failure's output as a check annotation (readable without log access)
+            local out="$1" title="$2"
+            out="${out//'%'/'%25'}"; out="${out//$'\r'/'%0D'}"; out="${out//$'\n'/'%0A'}"
+            echo "::error title=${title}::${out:0:30000}"
+          }
+          run_cli() {
+            local out rc
+            out="$("$@" 2>&1)"; rc=$?
+            echo "$out"
+            if [ "$rc" -ne 0 ]; then annotate "$out" "installer step failed rc=$rc: ${*: -2}"; exit "$rc"; fi
+          }
           psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pm_real_cli TEMPLATE pm_real_src"
           DSN="dbname=pm_real_cli"
-          echo "--- install"; python -m ops.catalog_security_installer --dsn "$DSN" install --phase objects
-          echo "--- verify"; python -m ops.catalog_security_installer --dsn "$DSN" verify
-          echo "--- re-install"; python -m ops.catalog_security_installer --dsn "$DSN" install --phase objects
-          echo "--- verify"; python -m ops.catalog_security_installer --dsn "$DSN" verify
+          echo "--- install";    run_cli python -m ops.catalog_security_installer --dsn "$DSN" install --phase objects
+          echo "--- verify";     run_cli python -m ops.catalog_security_installer --dsn "$DSN" verify
+          echo "--- re-install"; run_cli python -m ops.catalog_security_installer --dsn "$DSN" install --phase objects
+          echo "--- verify";     run_cli python -m ops.catalog_security_installer --dsn "$DSN" verify
           psql -d pm_real_cli -c "SELECT id, installer_version, manifest_sha256 FROM catalog_security.installer_state"
           psql -d pm_real_cli -c "SELECT p.oid::regprocedure, p.prosecdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig, p.proacl FROM pg_proc p WHERE p.proname = 'catalog_product_category_initial_assignment_fn'"
       - name: Phase 4 - Installer tests against the REAL migrated template (drift, fail-closed)
@@ -157,7 +168,17 @@ jobs:
           PINMARKET_INSTALLER_TEST_DESTRUCTIVE: "1"
           PINMARKET_INSTALLER_FIXTURE: real
           PINMARKET_INSTALLER_TEMPLATE_DB: pm_real_src
-        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer 2>&1 | tee installer-real.log
+        run: |
+          set -uo pipefail
+          python -m unittest -v ops.catalog_security_installer.tests.test_installer > installer-real.log 2>&1
+          rc=$?
+          tail -n 60 installer-real.log
+          if [ "$rc" -ne 0 ]; then
+            out="$(grep -E '^(FAIL|ERROR)|Error|VERIFY FAILED|DETAIL|violation' installer-real.log | head -n 80)"
+            out="${out//'%'/'%25'}"; out="${out//$'\n'/'%0A'}"
+            echo "::error title=real-schema installer tests failed::${out:0:30000}"
+            exit "$rc"
+          fi
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
