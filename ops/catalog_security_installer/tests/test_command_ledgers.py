@@ -230,10 +230,10 @@ class LedgerSchemaContractTests(LedgerCase):
         self.assertEqual(self.q("SELECT count(*) FROM pg_constraint c WHERE c.connamespace = 'catalog_security'::regnamespace AND c.contype = 'f' AND c.conrelid::regclass::text ~ '(command_ledger|nonce_ledger|command_outcomes)$'"), "3")
 
     def test_constraint_inventory(self):
-        self.assertEqual(self.q("SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint WHERE conrelid = 'catalog_security.nonce_ledger'::regclass"),
+        self.assertEqual(self.q("SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint WHERE conrelid = 'catalog_security.nonce_ledger'::regclass AND contype <> 'n'"),
                          "nonce_ledger_command_fkey,nonce_ledger_command_id_key,nonce_ledger_envelope_digest_shape,nonce_ledger_key_id_format,"
                          "nonce_ledger_nonce_command_key,nonce_ledger_nonce_nonzero,nonce_ledger_pkey,nonce_ledger_scope_check,nonce_ledger_window_check")
-        self.assertEqual(self.q("SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint WHERE conrelid = 'catalog_security.command_outcomes'::regclass"),
+        self.assertEqual(self.q("SELECT string_agg(conname, ',' ORDER BY conname) FROM pg_constraint WHERE conrelid = 'catalog_security.command_outcomes'::regclass AND contype <> 'n'"),
                          "command_outcomes_command_fkey,command_outcomes_nonce_fkey,command_outcomes_nonce_key,command_outcomes_pkey,command_outcomes_result_check,"
                          "command_outcomes_result_schema_check,command_outcomes_status_check")
 
