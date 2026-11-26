@@ -117,18 +117,20 @@ def build_synthetic_template():
 def reset_roles():
     """Real mode: restore the six roles/M1 without dropping them (they own the migrated template DB)."""
     for role in q("SELECT rolname FROM pg_roles WHERE rolname LIKE 'pinmarket\\_%'").splitlines():
-        if role not in ROLES[:6]:
+        if role not in ROLES[:6] + ["pinmarket_key_registry"]:
             sh(f'DROP ROLE "{role}"')
     manifest = json.loads((PKG / "manifest.json").read_text())
     for r in manifest["roles"]:
-        if not r.get("optional") and r["name"] in ROLES[:6]:   # roles added by later versions (key registry) are created by the Installer
+        if not r.get("optional") and r["name"] not in q("SELECT rolname FROM pg_roles").splitlines():
+            sh(f'CREATE ROLE "{r["name"]}" {"LOGIN" if r["login"] else "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
+        if not r.get("optional"):
             sh(f'ALTER ROLE "{r["name"]}" {"LOGIN" if r["login"] else "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
     for row in q("SELECT format('REVOKE %I FROM %I', roleid::regrole::text, member::regrole::text) FROM pg_auth_members "
                  "WHERE roleid::regrole::text LIKE 'pinmarket%' OR member::regrole::text LIKE 'pinmarket%'").splitlines():
         sh(row)
     sh("GRANT pinmarket_owner TO pinmarket_migrator WITH ADMIN FALSE, INHERIT FALSE, SET TRUE")
     # test-harness only: clear role-level settings left behind by drift tests (roles are cluster-global)
-    for role in ROLES[:6]:
+    for role in ROLES[:6] + ["pinmarket_key_registry"]:
         sh(f'ALTER ROLE "{role}" RESET ALL')
     for row in q("SELECT format('ALTER ROLE %I IN DATABASE %I RESET ALL', r.rolname, d.datname) FROM pg_db_role_setting s "
                  "JOIN pg_roles r ON r.oid = s.setrole JOIN pg_database d ON d.oid = s.setdatabase "
