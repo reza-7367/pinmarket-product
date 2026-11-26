@@ -172,6 +172,8 @@ jobs:
           echo "--- verify";     run_cli python -m ops.catalog_security_installer --dsn "$DSN" verify
           psql -d pm_real_cli -c "SELECT id, installer_version, manifest_sha256 FROM catalog_security.installer_state"
           psql -d pm_real_cli -c "SELECT p.oid::regprocedure, p.prosecdef, pg_get_userbyid(p.proowner) AS owner, p.proconfig, p.proacl FROM pg_proc p WHERE p.proname = 'catalog_product_category_initial_assignment_fn'"
+          # the CLI smoke database owns objects of pinmarket_key_registry; drop it so the test harness can reset cluster-global roles
+          psql -v ON_ERROR_STOP=1 -c "DROP DATABASE pm_real_cli WITH (FORCE)"
       - name: Phase 4 - Installer tests against the REAL migrated template (drift, fail-closed)
         env:
           PINMARKET_INSTALLER_TEST_DESTRUCTIVE: "1"
