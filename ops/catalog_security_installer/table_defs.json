@@ -1,332 +1,798 @@
 [
- {
-  "columns": [
-   {
-    "default": null,
-    "generated": "",
-    "identity": "a",
-    "name": "id",
-    "notnull": true,
-    "type": "bigint"
-   },
-   {
-    "default": "now()",
-    "generated": "",
-    "identity": "",
-    "name": "installed_at",
-    "notnull": true,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": "SESSION_USER",
-    "generated": "",
-    "identity": "",
-    "name": "installed_by",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "installer_version",
-    "notnull": true,
-    "type": "integer"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "manifest_sha256",
-    "notnull": true,
-    "type": "text"
-   }
-  ],
-  "constraints": [
-   {
-    "def": "CHECK ((installer_version > 0))",
-    "name": "installer_state_installer_version_check",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((manifest_sha256 ~ '^[0-9a-f]{64}$'::text))",
-    "name": "installer_state_manifest_sha256_check",
-    "type": "c"
-   },
-   {
-    "def": "PRIMARY KEY (id)",
-    "name": "installer_state_pkey",
-    "type": "p"
-   }
-  ],
-  "indexes": [],
-  "name": "catalog_security.installer_state"
- },
- {
-  "columns": [
-   {
-    "default": null,
-    "generated": "",
-    "identity": "a",
-    "name": "audit_id",
-    "notnull": true,
-    "type": "bigint"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "backend_pid",
-    "notnull": true,
-    "type": "integer"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "client_addr",
-    "notnull": false,
-    "type": "inet"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "key_id",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "new_status",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "occurred_at",
-    "notnull": true,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "old_status",
-    "notnull": false,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "operation",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "operator_session_user",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "public_key_sha256",
-    "notnull": true,
-    "type": "bytea"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "reason",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "txid",
-    "notnull": true,
-    "type": "bigint"
-   }
-  ],
-  "constraints": [
-   {
-    "def": "FOREIGN KEY (key_id) REFERENCES catalog_security.public_keys(key_id) ON DELETE RESTRICT",
-    "name": "key_audit_log_key_id_fkey",
-    "type": "f"
-   },
-   {
-    "def": "PRIMARY KEY (audit_id)",
-    "name": "key_audit_log_pkey",
-    "type": "p"
-   },
-   {
-    "def": "CHECK ((((char_length(reason) >= 1) AND (char_length(reason) <= 500)) AND (btrim(reason) <> ''::text)))",
-    "name": "key_audit_log_reason_check",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((octet_length(public_key_sha256) = 32))",
-    "name": "key_audit_log_sha256_check",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((((operation = 'REGISTER'::text) AND (old_status IS NULL) AND (new_status = 'PENDING'::text)) OR ((operation = 'TRANSITION'::text) AND (((old_status = 'PENDING'::text) AND (new_status = ANY (ARRAY['ACTIVE'::text, 'REVOKED'::text]))) OR ((old_status = 'ACTIVE'::text) AND (new_status = ANY (ARRAY['RETIRING'::text, 'REVOKED'::text]))) OR ((old_status = 'RETIRING'::text) AND (new_status = 'REVOKED'::text))))))",
-    "name": "key_audit_log_transition_shape",
-    "type": "c"
-   }
-  ],
-  "indexes": [
-   {
-    "def": "CREATE INDEX key_audit_log_key_id_idx ON catalog_security.key_audit_log USING btree (key_id, audit_id)",
-    "name": "key_audit_log_key_id_idx"
-   }
-  ],
-  "name": "catalog_security.key_audit_log"
- },
- {
-  "columns": [
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "activated_at",
-    "notnull": false,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": "'Ed25519'::text",
-    "generated": "",
-    "identity": "",
-    "name": "algorithm",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "key_id",
-    "notnull": true,
-    "type": "text"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "not_after",
-    "notnull": true,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "not_before",
-    "notnull": true,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "public_key",
-    "notnull": true,
-    "type": "bytea"
-   },
-   {
-    "default": "clock_timestamp()",
-    "generated": "",
-    "identity": "",
-    "name": "registered_at",
-    "notnull": true,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "retired_at",
-    "notnull": false,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": null,
-    "generated": "",
-    "identity": "",
-    "name": "revoked_at",
-    "notnull": false,
-    "type": "timestamp with time zone"
-   },
-   {
-    "default": "'PENDING'::text",
-    "generated": "",
-    "identity": "",
-    "name": "status",
-    "notnull": true,
-    "type": "text"
-   }
-  ],
-  "constraints": [
-   {
-    "def": "CHECK ((algorithm = 'Ed25519'::text))",
-    "name": "public_keys_algorithm_check",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((key_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'::text))",
-    "name": "public_keys_key_id_format",
-    "type": "c"
-   },
-   {
-    "def": "PRIMARY KEY (key_id)",
-    "name": "public_keys_pkey",
-    "type": "p"
-   },
-   {
-    "def": "UNIQUE (public_key)",
-    "name": "public_keys_public_key_key",
-    "type": "u"
-   },
-   {
-    "def": "CHECK (((octet_length(public_key) = 32) AND (public_key <> '\\x0000000000000000000000000000000000000000000000000000000000000000'::bytea)))",
-    "name": "public_keys_public_key_shape",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((((status = 'PENDING'::text) AND (activated_at IS NULL) AND (retired_at IS NULL) AND (revoked_at IS NULL)) OR ((status = 'ACTIVE'::text) AND (activated_at IS NOT NULL) AND (retired_at IS NULL) AND (revoked_at IS NULL)) OR ((status = 'RETIRING'::text) AND (activated_at IS NOT NULL) AND (retired_at IS NOT NULL) AND (revoked_at IS NULL)) OR ((status = 'REVOKED'::text) AND (revoked_at IS NOT NULL) AND ((retired_at IS NULL) OR (activated_at IS NOT NULL)))))",
-    "name": "public_keys_state_timestamps",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((status = ANY (ARRAY['PENDING'::text, 'ACTIVE'::text, 'RETIRING'::text, 'REVOKED'::text])))",
-    "name": "public_keys_status_check",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((((activated_at IS NULL) OR (activated_at >= registered_at)) AND ((retired_at IS NULL) OR (retired_at >= activated_at)) AND ((revoked_at IS NULL) OR (revoked_at >= registered_at))))",
-    "name": "public_keys_timestamp_order",
-    "type": "c"
-   },
-   {
-    "def": "CHECK ((not_after > not_before))",
-    "name": "public_keys_validity_check",
-    "type": "c"
-   }
-  ],
-  "indexes": [],
-  "name": "catalog_security.public_keys"
- }
+  {
+    "columns": [
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "actor_id",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "actor_type",
+        "notnull": true,
+        "type": "smallint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "command_id",
+        "notnull": true,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "digest_version",
+        "notnull": true,
+        "type": "smallint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "operation",
+        "notnull": true,
+        "type": "smallint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "payload",
+        "notnull": true,
+        "type": "bytea"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "payload_schema_version",
+        "notnull": true,
+        "type": "integer"
+      },
+      {
+        "default": "clock_timestamp()",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": "pg_backend_pid()",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_backend_pid",
+        "notnull": true,
+        "type": "integer"
+      },
+      {
+        "default": "SESSION_USER",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_session_user",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": "txid_current()",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_txid",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "request_digest",
+        "notnull": true,
+        "type": "bytea"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "target_id",
+        "notnull": false,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "target_type",
+        "notnull": false,
+        "type": "smallint"
+      }
+    ],
+    "constraints": [
+      {
+        "def": "CHECK (((actor_type = ANY (ARRAY[1, 2])) AND (actor_id >= 1)))",
+        "name": "command_ledger_actor_check",
+        "type": "c"
+      },
+      {
+        "def": "UNIQUE (command_id, request_digest)",
+        "name": "command_ledger_command_digest_key",
+        "type": "u"
+      },
+      {
+        "def": "CHECK ((command_id <> '00000000-0000-0000-0000-000000000000'::uuid))",
+        "name": "command_ledger_command_id_nonzero",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((request_digest = catalog_security.compute_request_digest((digest_version)::integer, (operation)::integer, (actor_type)::integer, actor_id, (target_type)::integer, target_id, payload_schema_version, payload)))",
+        "name": "command_ledger_digest_matches_semantics",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((octet_length(request_digest) = 32))",
+        "name": "command_ledger_digest_shape",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((digest_version = 1))",
+        "name": "command_ledger_digest_version_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK (((operation >= 1) AND (operation <= 9)))",
+        "name": "command_ledger_operation_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((((payload_schema_version >= 1) AND (payload_schema_version <= 65535)) AND ((octet_length(payload) >= 1) AND (octet_length(payload) <= 1048576))))",
+        "name": "command_ledger_payload_check",
+        "type": "c"
+      },
+      {
+        "def": "PRIMARY KEY (command_id)",
+        "name": "command_ledger_pkey",
+        "type": "p"
+      },
+      {
+        "def": "CHECK ((((target_type IS NULL) AND (target_id IS NULL)) OR (((target_type >= 1) AND (target_type <= 255)) AND (target_id >= 1))))",
+        "name": "command_ledger_target_check",
+        "type": "c"
+      }
+    ],
+    "indexes": [],
+    "name": "catalog_security.command_ledger"
+  },
+  {
+    "columns": [
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "command_id",
+        "notnull": true,
+        "type": "uuid"
+      },
+      {
+        "default": "clock_timestamp()",
+        "generated": "",
+        "identity": "",
+        "name": "committed_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": "pg_backend_pid()",
+        "generated": "",
+        "identity": "",
+        "name": "committed_backend_pid",
+        "notnull": true,
+        "type": "integer"
+      },
+      {
+        "default": "SESSION_USER",
+        "generated": "",
+        "identity": "",
+        "name": "committed_session_user",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": "txid_current()",
+        "generated": "",
+        "identity": "",
+        "name": "committed_txid",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "nonce",
+        "notnull": true,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "outcome_status",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "request_digest",
+        "notnull": true,
+        "type": "bytea"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "result_entity_id",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "result_entity_type",
+        "notnull": true,
+        "type": "smallint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "result_history_id",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "result_schema_version",
+        "notnull": true,
+        "type": "smallint"
+      }
+    ],
+    "constraints": [
+      {
+        "def": "FOREIGN KEY (command_id, request_digest) REFERENCES catalog_security.command_ledger(command_id, request_digest) ON DELETE RESTRICT",
+        "name": "command_outcomes_command_fkey",
+        "type": "f"
+      },
+      {
+        "def": "FOREIGN KEY (nonce, command_id) REFERENCES catalog_security.nonce_ledger(nonce, command_id) ON DELETE RESTRICT",
+        "name": "command_outcomes_nonce_fkey",
+        "type": "f"
+      },
+      {
+        "def": "UNIQUE (nonce)",
+        "name": "command_outcomes_nonce_key",
+        "type": "u"
+      },
+      {
+        "def": "PRIMARY KEY (command_id)",
+        "name": "command_outcomes_pkey",
+        "type": "p"
+      },
+      {
+        "def": "CHECK ((((result_entity_type >= 1) AND (result_entity_type <= 255)) AND (result_entity_id >= 1) AND (result_history_id >= 1)))",
+        "name": "command_outcomes_result_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((result_schema_version = 1))",
+        "name": "command_outcomes_result_schema_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((outcome_status = 'SUCCEEDED'::text))",
+        "name": "command_outcomes_status_check",
+        "type": "c"
+      }
+    ],
+    "indexes": [],
+    "name": "catalog_security.command_outcomes"
+  },
+  {
+    "columns": [
+      {
+        "default": null,
+        "generated": "",
+        "identity": "a",
+        "name": "id",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": "now()",
+        "generated": "",
+        "identity": "",
+        "name": "installed_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": "SESSION_USER",
+        "generated": "",
+        "identity": "",
+        "name": "installed_by",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "installer_version",
+        "notnull": true,
+        "type": "integer"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "manifest_sha256",
+        "notnull": true,
+        "type": "text"
+      }
+    ],
+    "constraints": [
+      {
+        "def": "CHECK ((installer_version > 0))",
+        "name": "installer_state_installer_version_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((manifest_sha256 ~ '^[0-9a-f]{64}$'::text))",
+        "name": "installer_state_manifest_sha256_check",
+        "type": "c"
+      },
+      {
+        "def": "PRIMARY KEY (id)",
+        "name": "installer_state_pkey",
+        "type": "p"
+      }
+    ],
+    "indexes": [],
+    "name": "catalog_security.installer_state"
+  },
+  {
+    "columns": [
+      {
+        "default": null,
+        "generated": "",
+        "identity": "a",
+        "name": "audit_id",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "backend_pid",
+        "notnull": true,
+        "type": "integer"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "client_addr",
+        "notnull": false,
+        "type": "inet"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "key_id",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "new_status",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "occurred_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "old_status",
+        "notnull": false,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "operation",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "operator_session_user",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "public_key_sha256",
+        "notnull": true,
+        "type": "bytea"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "reason",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "txid",
+        "notnull": true,
+        "type": "bigint"
+      }
+    ],
+    "constraints": [
+      {
+        "def": "FOREIGN KEY (key_id) REFERENCES catalog_security.public_keys(key_id) ON DELETE RESTRICT",
+        "name": "key_audit_log_key_id_fkey",
+        "type": "f"
+      },
+      {
+        "def": "PRIMARY KEY (audit_id)",
+        "name": "key_audit_log_pkey",
+        "type": "p"
+      },
+      {
+        "def": "CHECK ((((char_length(reason) >= 1) AND (char_length(reason) <= 500)) AND (btrim(reason) <> ''::text)))",
+        "name": "key_audit_log_reason_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((octet_length(public_key_sha256) = 32))",
+        "name": "key_audit_log_sha256_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((((operation = 'REGISTER'::text) AND (old_status IS NULL) AND (new_status = 'PENDING'::text)) OR ((operation = 'TRANSITION'::text) AND (((old_status = 'PENDING'::text) AND (new_status = ANY (ARRAY['ACTIVE'::text, 'REVOKED'::text]))) OR ((old_status = 'ACTIVE'::text) AND (new_status = ANY (ARRAY['RETIRING'::text, 'REVOKED'::text]))) OR ((old_status = 'RETIRING'::text) AND (new_status = 'REVOKED'::text))))))",
+        "name": "key_audit_log_transition_shape",
+        "type": "c"
+      }
+    ],
+    "indexes": [
+      {
+        "def": "CREATE INDEX key_audit_log_key_id_idx ON catalog_security.key_audit_log USING btree (key_id, audit_id)",
+        "name": "key_audit_log_key_id_idx"
+      }
+    ],
+    "name": "catalog_security.key_audit_log"
+  },
+  {
+    "columns": [
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "command_id",
+        "notnull": true,
+        "type": "uuid"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "envelope_digest",
+        "notnull": true,
+        "type": "bytea"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "expires_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "issued_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "key_id",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "nonce",
+        "notnull": true,
+        "type": "uuid"
+      },
+      {
+        "default": "clock_timestamp()",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": "pg_backend_pid()",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_backend_pid",
+        "notnull": true,
+        "type": "integer"
+      },
+      {
+        "default": "SESSION_USER",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_session_user",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": "txid_current()",
+        "generated": "",
+        "identity": "",
+        "name": "recorded_txid",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "request_digest",
+        "notnull": true,
+        "type": "bytea"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "scope_id",
+        "notnull": true,
+        "type": "bigint"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "scope_type",
+        "notnull": true,
+        "type": "smallint"
+      }
+    ],
+    "constraints": [
+      {
+        "def": "FOREIGN KEY (command_id, request_digest) REFERENCES catalog_security.command_ledger(command_id, request_digest) ON DELETE RESTRICT",
+        "name": "nonce_ledger_command_fkey",
+        "type": "f"
+      },
+      {
+        "def": "UNIQUE (command_id)",
+        "name": "nonce_ledger_command_id_key",
+        "type": "u"
+      },
+      {
+        "def": "CHECK ((octet_length(envelope_digest) = 32))",
+        "name": "nonce_ledger_envelope_digest_shape",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((key_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'::text))",
+        "name": "nonce_ledger_key_id_format",
+        "type": "c"
+      },
+      {
+        "def": "UNIQUE (nonce, command_id)",
+        "name": "nonce_ledger_nonce_command_key",
+        "type": "u"
+      },
+      {
+        "def": "CHECK ((nonce <> '00000000-0000-0000-0000-000000000000'::uuid))",
+        "name": "nonce_ledger_nonce_nonzero",
+        "type": "c"
+      },
+      {
+        "def": "PRIMARY KEY (nonce)",
+        "name": "nonce_ledger_pkey",
+        "type": "p"
+      },
+      {
+        "def": "CHECK ((((scope_type >= 1) AND (scope_type <= 3)) AND (scope_id >= 0)))",
+        "name": "nonce_ledger_scope_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((expires_at > issued_at))",
+        "name": "nonce_ledger_window_check",
+        "type": "c"
+      }
+    ],
+    "indexes": [],
+    "name": "catalog_security.nonce_ledger"
+  },
+  {
+    "columns": [
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "activated_at",
+        "notnull": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": "'Ed25519'::text",
+        "generated": "",
+        "identity": "",
+        "name": "algorithm",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "key_id",
+        "notnull": true,
+        "type": "text"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "not_after",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "not_before",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "public_key",
+        "notnull": true,
+        "type": "bytea"
+      },
+      {
+        "default": "clock_timestamp()",
+        "generated": "",
+        "identity": "",
+        "name": "registered_at",
+        "notnull": true,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "retired_at",
+        "notnull": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": null,
+        "generated": "",
+        "identity": "",
+        "name": "revoked_at",
+        "notnull": false,
+        "type": "timestamp with time zone"
+      },
+      {
+        "default": "'PENDING'::text",
+        "generated": "",
+        "identity": "",
+        "name": "status",
+        "notnull": true,
+        "type": "text"
+      }
+    ],
+    "constraints": [
+      {
+        "def": "CHECK ((algorithm = 'Ed25519'::text))",
+        "name": "public_keys_algorithm_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((key_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'::text))",
+        "name": "public_keys_key_id_format",
+        "type": "c"
+      },
+      {
+        "def": "PRIMARY KEY (key_id)",
+        "name": "public_keys_pkey",
+        "type": "p"
+      },
+      {
+        "def": "UNIQUE (public_key)",
+        "name": "public_keys_public_key_key",
+        "type": "u"
+      },
+      {
+        "def": "CHECK (((octet_length(public_key) = 32) AND (public_key <> '\\x0000000000000000000000000000000000000000000000000000000000000000'::bytea)))",
+        "name": "public_keys_public_key_shape",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((((status = 'PENDING'::text) AND (activated_at IS NULL) AND (retired_at IS NULL) AND (revoked_at IS NULL)) OR ((status = 'ACTIVE'::text) AND (activated_at IS NOT NULL) AND (retired_at IS NULL) AND (revoked_at IS NULL)) OR ((status = 'RETIRING'::text) AND (activated_at IS NOT NULL) AND (retired_at IS NOT NULL) AND (revoked_at IS NULL)) OR ((status = 'REVOKED'::text) AND (revoked_at IS NOT NULL) AND ((retired_at IS NULL) OR (activated_at IS NOT NULL)))))",
+        "name": "public_keys_state_timestamps",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((status = ANY (ARRAY['PENDING'::text, 'ACTIVE'::text, 'RETIRING'::text, 'REVOKED'::text])))",
+        "name": "public_keys_status_check",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((((activated_at IS NULL) OR (activated_at >= registered_at)) AND ((retired_at IS NULL) OR (retired_at >= activated_at)) AND ((revoked_at IS NULL) OR (revoked_at >= registered_at))))",
+        "name": "public_keys_timestamp_order",
+        "type": "c"
+      },
+      {
+        "def": "CHECK ((not_after > not_before))",
+        "name": "public_keys_validity_check",
+        "type": "c"
+      }
+    ],
+    "indexes": [],
+    "name": "catalog_security.public_keys"
+  }
 ]

@@ -1,9 +1,9 @@
--- PinMarket catalog_security Installer v2 -- phase "objects".
+-- PinMarket catalog_security Installer v3 -- phase "objects".
 -- Executed as a SUPERUSER in ONE transaction (psql --single-transaction):
 --   1) preflight (read-only checks)       -> "PRECONDITION FAILED" on any miss; decides the mode:
---        apply   : nothing installed yet   -> v1 objects, then v2 objects
---        upgrade : exactly the pinned v1   -> the installed v1 state is FIRST verified against the
---                  v1 manifest (VERIFY FAILED before any DDL if it drifted), then only v2 objects are added
+--        apply   : nothing installed yet   -> v1 objects, then v2 objects, then v3 objects
+--        upgrade : exactly the pinned v2   -> the installed v2 state is FIRST verified against the
+--                  v2 manifest (VERIFY FAILED before any DDL if it drifted), then only v3 objects are added
 --        skip    : same version + checksum -> verification only
 --   2) apply (create-if-absent + exact grants; v1 objects are never touched again on upgrade)
 --   3) record the installer_state row
@@ -247,8 +247,8 @@ DECLARE
     v_key_admin text := m #>> '{names,key_admin}';
     v_registry text := m #>> '{names,key_registry}';
 BEGIN
-    IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
-        RETURN;
+    IF current_setting('pm.mode') <> 'apply' THEN
+        RETURN;   -- upgrade/skip: v2 objects are verified (against the pinned v2 manifest), never re-applied
     END IF;
 
     -- Schema ownership: the schema owner can DROP any object in the schema and CREATE look-alike tables, so it must be
@@ -557,6 +557,365 @@ $b_transition_key_status$
     EXECUTE format('GRANT USAGE ON SCHEMA catalog_security TO %I', v_registry);
 END
 $apply_v2$;
+
+-- ---------------------------------------------------------------------------------------------
+-- v3 objects: semantic command / nonce / outcome ledgers (Stage 4).
+-- Contract: docs/design/F1_STAGE4_COMMAND_LEDGER_CONTRACT.md.  No cryptography, no verify/consume, no Runtime
+-- privilege.  Sole owner and writer of everything below = NOLOGIN role pinmarket_command_ledger (never the verifier,
+-- never the key registry): the identity that owns a table can write it, so it must not be one that runs complex code.
+-- ---------------------------------------------------------------------------------------------
+DO $apply_v3$
+DECLARE
+    m jsonb := current_setting('pm.manifest')::jsonb;
+    v_ledger text := m #>> '{names,command_ledger}';
+BEGIN
+    IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
+        RETURN;
+    END IF;
+
+    EXECUTE format('GRANT USAGE ON SCHEMA catalog_security TO %I', v_ledger);
+
+    -- pure semantic digest (D-F1-6): SHA-256("PMCATSEM" || u16 version || u16 operation || u8 actor_type || u64 actor_id
+    --   || u8 target_present [|| u8 target_type || u64 target_id] || u16 payload_schema_version || u32 payload_len || payload)
+    IF to_regprocedure('catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.compute_request_digest(
+                p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint,
+                p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea)
+            RETURNS bytea LANGUAGE plpgsql IMMUTABLE
+            SET search_path = pg_catalog, pg_temp
+            AS $b_compute_request_digest$
+DECLARE
+    v_target bytea;
+BEGIN
+    IF p_digest_version IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION 'unknown request-digest version' USING ERRCODE = '22023';
+    END IF;
+    IF p_operation IS NULL OR p_operation NOT BETWEEN 1 AND 65535
+       OR p_actor_type IS NULL OR p_actor_type NOT BETWEEN 1 AND 255
+       OR p_actor_id IS NULL OR p_actor_id < 1
+       OR p_payload_schema_version IS NULL OR p_payload_schema_version NOT BETWEEN 1 AND 65535
+       OR p_payload IS NULL OR octet_length(p_payload) NOT BETWEEN 1 AND 1048576 THEN
+        RAISE EXCEPTION 'invalid semantic request fields' USING ERRCODE = '22023';
+    END IF;
+    IF p_target_type IS NULL AND p_target_id IS NULL THEN
+        v_target := '\x00'::bytea;
+    ELSIF p_target_type IS NOT NULL AND p_target_id IS NOT NULL AND p_target_type BETWEEN 1 AND 255 AND p_target_id >= 1 THEN
+        v_target := '\x01'::bytea || substring(int4send(p_target_type) from 4) || int8send(p_target_id);
+    ELSE
+        RAISE EXCEPTION 'invalid semantic request target' USING ERRCODE = '22023';
+    END IF;
+    RETURN sha256(convert_to('PMCATSEM', 'UTF8')
+        || substring(int4send(p_digest_version) from 3)
+        || substring(int4send(p_operation) from 3)
+        || substring(int4send(p_actor_type) from 4)
+        || int8send(p_actor_id)
+        || v_target
+        || substring(int4send(p_payload_schema_version) from 3)
+        || int4send(octet_length(p_payload))
+        || p_payload);
+END;
+$b_compute_request_digest$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea) OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea) FROM PUBLIC';
+    END IF;
+
+    -- INSERT identity guard (only the ledger API identity may write) ----------------------------
+    IF to_regprocedure('catalog_security.command_ledger_insert_guard_fn()') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.command_ledger_insert_guard_fn()
+            RETURNS trigger LANGUAGE plpgsql
+            SET search_path = pg_catalog, pg_temp
+            AS $b_command_ledger_insert_guard_fn$
+BEGIN
+    IF current_user <> 'pinmarket_command_ledger' THEN
+        RAISE EXCEPTION '%.% may be written only by the ledger API (current_user=%)', TG_TABLE_SCHEMA, TG_TABLE_NAME, current_user
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+END;
+$b_command_ledger_insert_guard_fn$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.command_ledger_insert_guard_fn() OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.command_ledger_insert_guard_fn() FROM PUBLIC';
+    END IF;
+
+    -- tables (no ON DELETE CASCADE anywhere; no cleanup) -----------------------------------------
+    IF to_regclass('catalog_security.command_ledger') IS NULL THEN
+        EXECUTE $c$
+            CREATE TABLE catalog_security.command_ledger (
+                command_id uuid NOT NULL,
+                digest_version smallint NOT NULL,
+                request_digest bytea NOT NULL,
+                operation smallint NOT NULL,
+                actor_type smallint NOT NULL,
+                actor_id bigint NOT NULL,
+                target_type smallint,
+                target_id bigint,
+                payload_schema_version integer NOT NULL,
+                payload bytea NOT NULL,
+                recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+                recorded_txid bigint NOT NULL DEFAULT txid_current(),
+                recorded_backend_pid integer NOT NULL DEFAULT pg_backend_pid(),
+                recorded_session_user text NOT NULL DEFAULT session_user,
+                CONSTRAINT command_ledger_pkey PRIMARY KEY (command_id),
+                CONSTRAINT command_ledger_command_digest_key UNIQUE (command_id, request_digest),
+                CONSTRAINT command_ledger_command_id_nonzero CHECK (command_id <> '00000000-0000-0000-0000-000000000000'::uuid),
+                CONSTRAINT command_ledger_digest_version_check CHECK (digest_version = 1),
+                CONSTRAINT command_ledger_digest_shape CHECK (octet_length(request_digest) = 32),
+                CONSTRAINT command_ledger_operation_check CHECK (operation BETWEEN 1 AND 9),
+                CONSTRAINT command_ledger_actor_check CHECK (actor_type IN (1, 2) AND actor_id >= 1),
+                CONSTRAINT command_ledger_target_check CHECK (
+                    (target_type IS NULL AND target_id IS NULL)
+                    OR (target_type BETWEEN 1 AND 255 AND target_id >= 1)),
+                CONSTRAINT command_ledger_payload_check CHECK (
+                    payload_schema_version BETWEEN 1 AND 65535 AND octet_length(payload) BETWEEN 1 AND 1048576),
+                CONSTRAINT command_ledger_digest_matches_semantics CHECK (request_digest = catalog_security.compute_request_digest(
+                    digest_version, operation, actor_type, actor_id, target_type, target_id, payload_schema_version, payload))
+            )
+        $c$;
+        EXECUTE format('ALTER TABLE catalog_security.command_ledger OWNER TO %I', v_ledger);
+    END IF;
+    IF to_regclass('catalog_security.nonce_ledger') IS NULL THEN
+        EXECUTE $c$
+            CREATE TABLE catalog_security.nonce_ledger (
+                nonce uuid NOT NULL,
+                command_id uuid NOT NULL,
+                request_digest bytea NOT NULL,
+                key_id text NOT NULL,
+                envelope_digest bytea NOT NULL,
+                issued_at timestamptz NOT NULL,
+                expires_at timestamptz NOT NULL,
+                scope_type smallint NOT NULL,
+                scope_id bigint NOT NULL,
+                recorded_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+                recorded_txid bigint NOT NULL DEFAULT txid_current(),
+                recorded_backend_pid integer NOT NULL DEFAULT pg_backend_pid(),
+                recorded_session_user text NOT NULL DEFAULT session_user,
+                CONSTRAINT nonce_ledger_pkey PRIMARY KEY (nonce),
+                CONSTRAINT nonce_ledger_command_id_key UNIQUE (command_id),
+                CONSTRAINT nonce_ledger_nonce_command_key UNIQUE (nonce, command_id),
+                CONSTRAINT nonce_ledger_command_fkey FOREIGN KEY (command_id, request_digest)
+                    REFERENCES catalog_security.command_ledger (command_id, request_digest) ON DELETE RESTRICT,
+                CONSTRAINT nonce_ledger_nonce_nonzero CHECK (nonce <> '00000000-0000-0000-0000-000000000000'::uuid),
+                CONSTRAINT nonce_ledger_key_id_format CHECK (key_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'),
+                CONSTRAINT nonce_ledger_envelope_digest_shape CHECK (octet_length(envelope_digest) = 32),
+                CONSTRAINT nonce_ledger_window_check CHECK (expires_at > issued_at),
+                CONSTRAINT nonce_ledger_scope_check CHECK (scope_type BETWEEN 1 AND 3 AND scope_id >= 0)
+            )
+        $c$;
+        EXECUTE format('ALTER TABLE catalog_security.nonce_ledger OWNER TO %I', v_ledger);
+    END IF;
+    IF to_regclass('catalog_security.command_outcomes') IS NULL THEN
+        EXECUTE $c$
+            CREATE TABLE catalog_security.command_outcomes (
+                command_id uuid NOT NULL,
+                request_digest bytea NOT NULL,
+                nonce uuid NOT NULL,
+                outcome_status text NOT NULL,
+                result_schema_version smallint NOT NULL,
+                result_entity_type smallint NOT NULL,
+                result_entity_id bigint NOT NULL,
+                result_history_id bigint NOT NULL,
+                committed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+                committed_txid bigint NOT NULL DEFAULT txid_current(),
+                committed_backend_pid integer NOT NULL DEFAULT pg_backend_pid(),
+                committed_session_user text NOT NULL DEFAULT session_user,
+                CONSTRAINT command_outcomes_pkey PRIMARY KEY (command_id),
+                CONSTRAINT command_outcomes_nonce_key UNIQUE (nonce),
+                CONSTRAINT command_outcomes_command_fkey FOREIGN KEY (command_id, request_digest)
+                    REFERENCES catalog_security.command_ledger (command_id, request_digest) ON DELETE RESTRICT,
+                CONSTRAINT command_outcomes_nonce_fkey FOREIGN KEY (nonce, command_id)
+                    REFERENCES catalog_security.nonce_ledger (nonce, command_id) ON DELETE RESTRICT,
+                CONSTRAINT command_outcomes_status_check CHECK (outcome_status = 'SUCCEEDED'),
+                CONSTRAINT command_outcomes_result_schema_check CHECK (result_schema_version = 1),
+                CONSTRAINT command_outcomes_result_check CHECK (
+                    result_entity_type BETWEEN 1 AND 255 AND result_entity_id >= 1 AND result_history_id >= 1)
+            )
+        $c$;
+        EXECUTE format('ALTER TABLE catalog_security.command_outcomes OWNER TO %I', v_ledger);
+    END IF;
+
+    -- completeness: a command can never commit without its nonce attempt and its outcome (same transaction) ----
+    IF to_regprocedure('catalog_security.command_ledger_complete_fn()') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.command_ledger_complete_fn()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_command_ledger_complete_fn$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM catalog_security.nonce_ledger n WHERE n.command_id = NEW.command_id)
+       OR NOT EXISTS (SELECT 1 FROM catalog_security.command_outcomes o WHERE o.command_id = NEW.command_id) THEN
+        RAISE EXCEPTION 'command % cannot commit without its nonce attempt and its outcome', NEW.command_id
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END;
+$b_command_ledger_complete_fn$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.command_ledger_complete_fn() OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.command_ledger_complete_fn() FROM PUBLIC';
+    END IF;
+
+    -- triggers --------------------------------------------------------------------------------
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'catalog_security.command_ledger'::regclass AND NOT tgisinternal) THEN
+        EXECUTE 'CREATE TRIGGER command_ledger_no_update_delete BEFORE UPDATE OR DELETE ON catalog_security.command_ledger FOR EACH ROW EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+        EXECUTE 'CREATE TRIGGER command_ledger_insert_guard BEFORE INSERT ON catalog_security.command_ledger FOR EACH ROW EXECUTE FUNCTION catalog_security.command_ledger_insert_guard_fn()';
+        EXECUTE 'CREATE TRIGGER command_ledger_no_truncate BEFORE TRUNCATE ON catalog_security.command_ledger FOR EACH STATEMENT EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+        EXECUTE 'CREATE CONSTRAINT TRIGGER command_ledger_complete AFTER INSERT ON catalog_security.command_ledger DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION catalog_security.command_ledger_complete_fn()';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'catalog_security.nonce_ledger'::regclass AND NOT tgisinternal) THEN
+        EXECUTE 'CREATE TRIGGER nonce_ledger_no_update_delete BEFORE UPDATE OR DELETE ON catalog_security.nonce_ledger FOR EACH ROW EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+        EXECUTE 'CREATE TRIGGER nonce_ledger_insert_guard BEFORE INSERT ON catalog_security.nonce_ledger FOR EACH ROW EXECUTE FUNCTION catalog_security.command_ledger_insert_guard_fn()';
+        EXECUTE 'CREATE TRIGGER nonce_ledger_no_truncate BEFORE TRUNCATE ON catalog_security.nonce_ledger FOR EACH STATEMENT EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'catalog_security.command_outcomes'::regclass AND NOT tgisinternal) THEN
+        EXECUTE 'CREATE TRIGGER command_outcomes_no_update_delete BEFORE UPDATE OR DELETE ON catalog_security.command_outcomes FOR EACH ROW EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+        EXECUTE 'CREATE TRIGGER command_outcomes_insert_guard BEFORE INSERT ON catalog_security.command_outcomes FOR EACH ROW EXECUTE FUNCTION catalog_security.command_ledger_insert_guard_fn()';
+        EXECUTE 'CREATE TRIGGER command_outcomes_no_truncate BEFORE TRUNCATE ON catalog_security.command_outcomes FOR EACH STATEMENT EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+    END IF;
+
+    -- advisory locks (Global Lock Order rank R1 / L1): numeric order, READ COMMITTED only ---------
+    IF to_regprocedure('catalog_security.lock_command_and_nonce(uuid,uuid)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.lock_command_and_nonce(p_command_id uuid, p_nonce uuid)
+            RETURNS void LANGUAGE plpgsql
+            SET search_path = pg_catalog, pg_temp
+            AS $b_lock_command_and_nonce$
+DECLARE
+    v_k_command bigint;
+    v_k_nonce bigint;
+BEGIN
+    IF p_command_id IS NULL OR p_nonce IS NULL THEN
+        RAISE EXCEPTION 'command_id and nonce are required' USING ERRCODE = '22023';
+    END IF;
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'ledger locking requires READ COMMITTED' USING ERRCODE = '25000';
+    END IF;
+    v_k_command := hashtextextended('PMCMD:' || p_command_id::text, 0);
+    v_k_nonce := hashtextextended('PMNON:' || p_nonce::text, 0);
+    IF v_k_command < v_k_nonce THEN
+        PERFORM pg_advisory_xact_lock(v_k_command);
+        PERFORM pg_advisory_xact_lock(v_k_nonce);
+    ELSIF v_k_nonce < v_k_command THEN
+        PERFORM pg_advisory_xact_lock(v_k_nonce);
+        PERFORM pg_advisory_xact_lock(v_k_command);
+    ELSE
+        PERFORM pg_advisory_xact_lock(v_k_command);
+    END IF;
+END;
+$b_lock_command_and_nonce$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.lock_command_and_nonce(uuid,uuid) OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.lock_command_and_nonce(uuid,uuid) FROM PUBLIC';
+    END IF;
+
+    -- ledger API: the only write/read paths (EXECUTE is NOT granted to anyone in this version; Stage 5 grants the
+    -- verification function's owner) ------------------------------------------------------------
+    IF to_regprocedure('catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamptz,timestamptz,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.record_command_attempt(
+                p_command_id uuid, p_nonce uuid, p_key_id text, p_envelope_digest bytea,
+                p_issued_at timestamptz, p_expires_at timestamptz, p_scope_type integer, p_scope_id bigint,
+                p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint,
+                p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea)
+            RETURNS bytea LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_record_command_attempt$
+DECLARE
+    v_digest bytea;
+BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'ledger writes require READ COMMITTED' USING ERRCODE = '25000';
+    END IF;
+    -- the digest is ALWAYS computed here from the semantic fields; a caller-supplied digest does not exist
+    INSERT INTO catalog_security.command_ledger
+        (command_id, digest_version, request_digest, operation, actor_type, actor_id, target_type, target_id,
+         payload_schema_version, payload)
+    VALUES (p_command_id, p_digest_version,
+            catalog_security.compute_request_digest(p_digest_version, p_operation, p_actor_type, p_actor_id,
+                                                    p_target_type, p_target_id, p_payload_schema_version, p_payload),
+            p_operation, p_actor_type, p_actor_id, p_target_type, p_target_id, p_payload_schema_version, p_payload)
+    RETURNING request_digest INTO v_digest;
+    INSERT INTO catalog_security.nonce_ledger
+        (nonce, command_id, request_digest, key_id, envelope_digest, issued_at, expires_at, scope_type, scope_id)
+    VALUES (p_nonce, p_command_id, v_digest, p_key_id, p_envelope_digest, p_issued_at, p_expires_at, p_scope_type, p_scope_id);
+    RETURN v_digest;
+END;
+$b_record_command_attempt$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamptz,timestamptz,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea) OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamptz,timestamptz,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea) FROM PUBLIC';
+    END IF;
+
+    IF to_regprocedure('catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.record_command_outcome(
+                p_command_id uuid, p_request_digest bytea, p_nonce uuid,
+                p_result_entity_type integer, p_result_entity_id bigint, p_result_history_id bigint)
+            RETURNS void LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_record_command_outcome$
+BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'ledger writes require READ COMMITTED' USING ERRCODE = '25000';
+    END IF;
+    INSERT INTO catalog_security.command_outcomes
+        (command_id, request_digest, nonce, outcome_status, result_schema_version,
+         result_entity_type, result_entity_id, result_history_id)
+    VALUES (p_command_id, p_request_digest, p_nonce, 'SUCCEEDED', 1,
+            p_result_entity_type, p_result_entity_id, p_result_history_id);
+END;
+$b_record_command_outcome$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint) OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint) FROM PUBLIC';
+    END IF;
+
+    IF to_regprocedure('catalog_security.find_command(uuid)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.find_command(p_command_id uuid)
+            RETURNS TABLE (request_digest bytea, digest_version smallint, operation smallint, actor_type smallint, actor_id bigint,
+                           target_type smallint, target_id bigint, nonce uuid, outcome_status text,
+                           result_entity_type smallint, result_entity_id bigint, result_history_id bigint)
+            LANGUAGE plpgsql STABLE SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_find_command$
+BEGIN
+    RETURN QUERY
+    SELECT c.request_digest, c.digest_version, c.operation, c.actor_type, c.actor_id, c.target_type, c.target_id,
+           n.nonce, o.outcome_status, o.result_entity_type, o.result_entity_id, o.result_history_id
+      FROM catalog_security.command_ledger c
+      LEFT JOIN catalog_security.nonce_ledger n ON n.command_id = c.command_id
+      LEFT JOIN catalog_security.command_outcomes o ON o.command_id = c.command_id
+     WHERE c.command_id = p_command_id;
+END;
+$b_find_command$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.find_command(uuid) OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.find_command(uuid) FROM PUBLIC';
+    END IF;
+
+    IF to_regprocedure('catalog_security.find_nonce(uuid)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.find_nonce(p_nonce uuid)
+            RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_find_nonce$
+DECLARE
+    v_command uuid;
+BEGIN
+    SELECT n.command_id INTO v_command FROM catalog_security.nonce_ledger n WHERE n.nonce = p_nonce;
+    RETURN v_command;
+END;
+$b_find_nonce$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.find_nonce(uuid) OWNER TO %I', v_ledger);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.find_nonce(uuid) FROM PUBLIC';
+    END IF;
+END
+$apply_v3$;
 
 DO $record$
 BEGIN

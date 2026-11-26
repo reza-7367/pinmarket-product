@@ -187,7 +187,8 @@ BEGIN
                (SELECT coalesce(array_agg(a::text ORDER BY a::text COLLATE "C"), ARRAY[]::text[]) FROM unnest(p.proacl) a) AS acl,
                l.lanname AS lang, pg_get_function_identity_arguments(p.oid) AS args,
                pg_get_function_result(p.oid) AS result,
-               encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex') AS body
+               encode(sha256(convert_to(p.prosrc, 'UTF8')), 'hex') AS body,
+               p.provolatile::text AS vol, p.proisstrict AS is_strict
           INTO r
           FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang
          WHERE ns.nspname = j ->> 'schema' AND p.proname = j ->> 'name';
@@ -206,6 +207,10 @@ BEGIN
         END IF;
         IF r.lang <> j ->> 'language' OR r.args <> j ->> 'args' OR r.result <> j ->> 'returns' THEN
             v := v || format('function %s: signature/language drift (lang=%s args=%s returns=%s)', v_sig, r.lang, r.args, r.result);
+        END IF;
+        IF (j ? 'volatility' AND r.vol IS DISTINCT FROM j ->> 'volatility')
+           OR (j ? 'strict' AND r.is_strict IS DISTINCT FROM (j ->> 'strict')::boolean) THEN
+            v := v || format('function %s: volatility/strictness drift (volatility=%s strict=%s)', v_sig, r.vol, r.is_strict);
         END IF;
         IF r.body <> j ->> 'body_sha256' THEN
             v := v || format('function %s: body hash expected %s got %s', v_sig, j ->> 'body_sha256', r.body);

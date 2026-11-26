@@ -1,5 +1,5 @@
 {
-  "description": "F1 catalog_security Installer v2: v1 (roles, closed memberships, installer_state, history trigger-function conversion) plus the signing-key registry (public_keys, append-only key_audit_log, register_public_key, transition_key_status; sole writer = NOLOGIN role pinmarket_key_registry). No cryptographic verification, no ledgers, no Runtime EXECUTE. Does NOT enable Product Create.",
+  "description": "F1 catalog_security Installer v3: v2 (roles, installer_state, history trigger-function conversion, signing-key registry owned by NOLOGIN pinmarket_key_registry) plus the semantic command / nonce / outcome ledgers (sole owner and writer = NOLOGIN role pinmarket_command_ledger; internal API with EXECUTE granted to nobody). No cryptographic verification, no verify/consume, no Runtime EXECUTE. Does NOT enable Product Create.",
   "domain_tables": [
     {
       "name": "catalog_product"
@@ -11,8 +11,8 @@
   "event_triggers": [],
   "files": {
     "sql/010_roles.sql": "978ea3e7ef222362cfa5196bb4044885a3a710eeac30041a7248a6e6f84c44c0",
-    "sql/020_objects.sql": "c4c5be8d7609fd763864e04be3595c4ee1bc80878a7e2e08cb872f8822deddae",
-    "sql/900_verify.sql": "fbe8033669963ad6def4c4ab464298beddc98d13e71e8240ed979f38b1c5c7ed"
+    "sql/020_objects.sql": "80d8c77cfade5edac7b14c816a3f5edf151b48f7c690ac8151eda733c89de213",
+    "sql/900_verify.sql": "e458bf2f6a0dba184a9790ea99f79b5767952f59e76c6c1901a01f358bf07b5d"
   },
   "functions": [
     {
@@ -216,9 +216,147 @@
       "returns": "bigint",
       "schema": "catalog_security",
       "security_definer": true
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea",
+      "body_sha256": "8ad250b5bdf169e236dd23e9d4aa42887f10fe7fc2685668ab00c500db4b67e3",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "compute_request_digest",
+      "owner": "pinmarket_command_ledger",
+      "returns": "bytea",
+      "schema": "catalog_security",
+      "security_definer": false,
+      "strict": false,
+      "volatility": "i"
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "",
+      "body_sha256": "4691bf99bbf9ccd86c8f3e674516d6fb67c33aa51db8bdc4a017a970c3e87ab1",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "command_ledger_insert_guard_fn",
+      "owner": "pinmarket_command_ledger",
+      "returns": "trigger",
+      "schema": "catalog_security",
+      "security_definer": false
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "",
+      "body_sha256": "aea66e9879bde86dded987252b87cf94fab561656149bc868f9bdc5938ebdf45",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "command_ledger_complete_fn",
+      "owner": "pinmarket_command_ledger",
+      "returns": "trigger",
+      "schema": "catalog_security",
+      "security_definer": true
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "p_command_id uuid, p_nonce uuid",
+      "body_sha256": "14796ad8af3a652b1e324acd5c141275ca04c82fe4c36492c44385196a8e6f7a",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "lock_command_and_nonce",
+      "owner": "pinmarket_command_ledger",
+      "returns": "void",
+      "schema": "catalog_security",
+      "security_definer": false
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "p_command_id uuid, p_nonce uuid, p_key_id text, p_envelope_digest bytea, p_issued_at timestamp with time zone, p_expires_at timestamp with time zone, p_scope_type integer, p_scope_id bigint, p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea",
+      "body_sha256": "4ce14c1634dd57ac84cf54d34c67bc938ae0e8b4ee3ffed462b6f614ae88260a",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "record_command_attempt",
+      "owner": "pinmarket_command_ledger",
+      "returns": "bytea",
+      "schema": "catalog_security",
+      "security_definer": true,
+      "strict": false,
+      "volatility": "v"
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "p_command_id uuid, p_request_digest bytea, p_nonce uuid, p_result_entity_type integer, p_result_entity_id bigint, p_result_history_id bigint",
+      "body_sha256": "736459fe157d63efef9bb4eec65235307553f483b82ffa373a22379829f64d02",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "record_command_outcome",
+      "owner": "pinmarket_command_ledger",
+      "returns": "void",
+      "schema": "catalog_security",
+      "security_definer": true,
+      "strict": false,
+      "volatility": "v"
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "p_command_id uuid",
+      "body_sha256": "144ececa10cd42e256f7c199dc3bb7bd0e427a955fb1fde955d4c8369b3e047e",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "find_command",
+      "owner": "pinmarket_command_ledger",
+      "returns": "TABLE(request_digest bytea, digest_version smallint, operation smallint, actor_type smallint, actor_id bigint, target_type smallint, target_id bigint, nonce uuid, outcome_status text, result_entity_type smallint, result_entity_id bigint, result_history_id bigint)",
+      "schema": "catalog_security",
+      "security_definer": true,
+      "strict": false,
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+      ],
+      "args": "p_nonce uuid",
+      "body_sha256": "6e1f53087151573446cad5f452fbad8a946748974bb21c0b9bbe337104b46870",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "find_nonce",
+      "owner": "pinmarket_command_ledger",
+      "returns": "uuid",
+      "schema": "catalog_security",
+      "security_definer": true,
+      "strict": false,
+      "volatility": "s"
     }
   ],
-  "installer_version": 2,
+  "installer_version": 3,
   "managed_trigger_function": {
     "args": "",
     "body_sha256": "0910282b243c72abf82cbdfd73d3997dfc9b01187008daa37d7a5457789c131c",
@@ -244,6 +382,7 @@
     }
   ],
   "names": {
+    "command_ledger": "pinmarket_command_ledger",
     "key_admin": "pinmarket_key_admin",
     "key_registry": "pinmarket_key_registry",
     "migrator": "pinmarket_migrator",
@@ -252,7 +391,7 @@
     "verifier": "pinmarket_verifier",
     "writer": "pinmarket_initial_history_writer"
   },
-  "previous_manifest_sha256": "e984672c11edc58ea118c1c414c692f66b0c0efac3fda519e17e2cac12942d06",
+  "previous_manifest_sha256": "0eb6011ac4ba519b9cec3fe58e2dcb43ff80e27f5fa4ac24d654e23308d5dbd1",
   "required_migrations": [
     {
       "app": "catalog",
@@ -306,6 +445,51 @@
           "kind": "function",
           "object": "catalog_security.transition_key_status(text,text,text)",
           "privilege": "EXECUTE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.nonce_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_outcomes",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_command_and_nonce(uuid,uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_command(uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_nonce(uuid)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
@@ -358,6 +542,51 @@
           "kind": "function",
           "object": "catalog_security.transition_key_status(text,text,text)",
           "privilege": "EXECUTE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.nonce_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_outcomes",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_command_and_nonce(uuid,uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_command(uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_nonce(uuid)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
@@ -399,6 +628,51 @@
           "kind": "function",
           "object": "catalog_security.transition_key_status(text,text,text)",
           "privilege": "EXECUTE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.nonce_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_outcomes",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_command_and_nonce(uuid,uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_command(uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_nonce(uuid)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [
@@ -435,6 +709,51 @@
           "kind": "schema",
           "object": "public",
           "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.nonce_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_outcomes",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_command_and_nonce(uuid,uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_command(uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_nonce(uuid)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [
@@ -448,6 +767,67 @@
       ],
       "privileges": [],
       "role": "pinmarket_key_registry"
+    },
+    {
+      "denied": [
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.installer_state",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "public.catalog_product_category_initial_assignment_fn()",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "schema",
+          "object": "public",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.public_keys",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.key_audit_log",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.transition_key_status(text,text,text)",
+          "privilege": "EXECUTE"
+        }
+      ],
+      "owned": [
+        "function catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+        "function catalog_security.lock_command_and_nonce(uuid,uuid)",
+        "function catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+        "function catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
+        "function catalog_security.find_command(uuid)",
+        "function catalog_security.find_nonce(uuid)",
+        "function catalog_security.command_ledger_insert_guard_fn()",
+        "function catalog_security.command_ledger_complete_fn()",
+        "table catalog_security.command_ledger",
+        "table catalog_security.nonce_ledger",
+        "table catalog_security.command_outcomes"
+      ],
+      "privileges": [
+        "schema catalog_security:USAGE"
+      ],
+      "role": "pinmarket_command_ledger"
     },
     {
       "denied": [
@@ -489,6 +869,51 @@
         {
           "kind": "function",
           "object": "catalog_security.transition_key_status(text,text,text)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.nonce_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_outcomes",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_command_and_nonce(uuid,uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_command(uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_nonce(uuid)",
           "privilege": "EXECUTE"
         },
         {
@@ -544,6 +969,51 @@
           "kind": "table",
           "object": "catalog_security.key_audit_log",
           "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.nonce_ledger",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.command_outcomes",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_command_and_nonce(uuid,uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_command(uuid)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_nonce(uuid)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
@@ -593,6 +1063,11 @@
     },
     {
       "config": [],
+      "login": false,
+      "name": "pinmarket_command_ledger"
+    },
+    {
+      "config": [],
       "login": true,
       "name": "pinmarket_key_operator",
       "optional": true
@@ -600,12 +1075,19 @@
   ],
   "schema": {
     "acl": [
+      "pinmarket_command_ledger=U/pinmarket_key_registry",
       "pinmarket_key_admin=U/pinmarket_key_registry",
       "pinmarket_key_registry=U/pinmarket_key_registry",
       "pinmarket_verifier=U/pinmarket_key_registry"
     ],
     "owner": "pinmarket_key_registry",
     "relations": [
+      "command_ledger",
+      "command_ledger_command_digest_key",
+      "command_ledger_pkey",
+      "command_outcomes",
+      "command_outcomes_nonce_key",
+      "command_outcomes_pkey",
       "installer_state",
       "installer_state_id_seq",
       "installer_state_pkey",
@@ -613,6 +1095,10 @@
       "key_audit_log_audit_id_seq",
       "key_audit_log_key_id_idx",
       "key_audit_log_pkey",
+      "nonce_ledger",
+      "nonce_ledger_command_id_key",
+      "nonce_ledger_nonce_command_key",
+      "nonce_ledger_pkey",
       "public_keys",
       "public_keys_pkey",
       "public_keys_public_key_key"
@@ -631,10 +1117,334 @@
         "acl": [],
         "name": "catalog_security.key_audit_log",
         "owner": "pinmarket_key_registry"
+      },
+      {
+        "acl": [],
+        "name": "catalog_security.command_ledger",
+        "owner": "pinmarket_command_ledger"
+      },
+      {
+        "acl": [],
+        "name": "catalog_security.nonce_ledger",
+        "owner": "pinmarket_command_ledger"
+      },
+      {
+        "acl": [],
+        "name": "catalog_security.command_outcomes",
+        "owner": "pinmarket_command_ledger"
       }
     ]
   },
   "table_defs": [
+    {
+      "columns": [
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "actor_id",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "actor_type",
+          "notnull": true,
+          "type": "smallint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "command_id",
+          "notnull": true,
+          "type": "uuid"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "digest_version",
+          "notnull": true,
+          "type": "smallint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "operation",
+          "notnull": true,
+          "type": "smallint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "payload",
+          "notnull": true,
+          "type": "bytea"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "payload_schema_version",
+          "notnull": true,
+          "type": "integer"
+        },
+        {
+          "default": "clock_timestamp()",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": "pg_backend_pid()",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_backend_pid",
+          "notnull": true,
+          "type": "integer"
+        },
+        {
+          "default": "SESSION_USER",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_session_user",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": "txid_current()",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_txid",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "request_digest",
+          "notnull": true,
+          "type": "bytea"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "target_id",
+          "notnull": false,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "target_type",
+          "notnull": false,
+          "type": "smallint"
+        }
+      ],
+      "constraints": [
+        {
+          "def": "CHECK (((actor_type = ANY (ARRAY[1, 2])) AND (actor_id >= 1)))",
+          "name": "command_ledger_actor_check",
+          "type": "c"
+        },
+        {
+          "def": "UNIQUE (command_id, request_digest)",
+          "name": "command_ledger_command_digest_key",
+          "type": "u"
+        },
+        {
+          "def": "CHECK ((command_id <> '00000000-0000-0000-0000-000000000000'::uuid))",
+          "name": "command_ledger_command_id_nonzero",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((request_digest = catalog_security.compute_request_digest((digest_version)::integer, (operation)::integer, (actor_type)::integer, actor_id, (target_type)::integer, target_id, payload_schema_version, payload)))",
+          "name": "command_ledger_digest_matches_semantics",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((octet_length(request_digest) = 32))",
+          "name": "command_ledger_digest_shape",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((digest_version = 1))",
+          "name": "command_ledger_digest_version_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK (((operation >= 1) AND (operation <= 9)))",
+          "name": "command_ledger_operation_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((((payload_schema_version >= 1) AND (payload_schema_version <= 65535)) AND ((octet_length(payload) >= 1) AND (octet_length(payload) <= 1048576))))",
+          "name": "command_ledger_payload_check",
+          "type": "c"
+        },
+        {
+          "def": "PRIMARY KEY (command_id)",
+          "name": "command_ledger_pkey",
+          "type": "p"
+        },
+        {
+          "def": "CHECK ((((target_type IS NULL) AND (target_id IS NULL)) OR (((target_type >= 1) AND (target_type <= 255)) AND (target_id >= 1))))",
+          "name": "command_ledger_target_check",
+          "type": "c"
+        }
+      ],
+      "indexes": [],
+      "name": "catalog_security.command_ledger"
+    },
+    {
+      "columns": [
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "command_id",
+          "notnull": true,
+          "type": "uuid"
+        },
+        {
+          "default": "clock_timestamp()",
+          "generated": "",
+          "identity": "",
+          "name": "committed_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": "pg_backend_pid()",
+          "generated": "",
+          "identity": "",
+          "name": "committed_backend_pid",
+          "notnull": true,
+          "type": "integer"
+        },
+        {
+          "default": "SESSION_USER",
+          "generated": "",
+          "identity": "",
+          "name": "committed_session_user",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": "txid_current()",
+          "generated": "",
+          "identity": "",
+          "name": "committed_txid",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "nonce",
+          "notnull": true,
+          "type": "uuid"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "outcome_status",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "request_digest",
+          "notnull": true,
+          "type": "bytea"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "result_entity_id",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "result_entity_type",
+          "notnull": true,
+          "type": "smallint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "result_history_id",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "result_schema_version",
+          "notnull": true,
+          "type": "smallint"
+        }
+      ],
+      "constraints": [
+        {
+          "def": "FOREIGN KEY (command_id, request_digest) REFERENCES catalog_security.command_ledger(command_id, request_digest) ON DELETE RESTRICT",
+          "name": "command_outcomes_command_fkey",
+          "type": "f"
+        },
+        {
+          "def": "FOREIGN KEY (nonce, command_id) REFERENCES catalog_security.nonce_ledger(nonce, command_id) ON DELETE RESTRICT",
+          "name": "command_outcomes_nonce_fkey",
+          "type": "f"
+        },
+        {
+          "def": "UNIQUE (nonce)",
+          "name": "command_outcomes_nonce_key",
+          "type": "u"
+        },
+        {
+          "def": "PRIMARY KEY (command_id)",
+          "name": "command_outcomes_pkey",
+          "type": "p"
+        },
+        {
+          "def": "CHECK ((((result_entity_type >= 1) AND (result_entity_type <= 255)) AND (result_entity_id >= 1) AND (result_history_id >= 1)))",
+          "name": "command_outcomes_result_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((result_schema_version = 1))",
+          "name": "command_outcomes_result_schema_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((outcome_status = 'SUCCEEDED'::text))",
+          "name": "command_outcomes_status_check",
+          "type": "c"
+        }
+      ],
+      "indexes": [],
+      "name": "catalog_security.command_outcomes"
+    },
     {
       "columns": [
         {
@@ -831,6 +1641,163 @@
         }
       ],
       "name": "catalog_security.key_audit_log"
+    },
+    {
+      "columns": [
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "command_id",
+          "notnull": true,
+          "type": "uuid"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "envelope_digest",
+          "notnull": true,
+          "type": "bytea"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "expires_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "issued_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "key_id",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "nonce",
+          "notnull": true,
+          "type": "uuid"
+        },
+        {
+          "default": "clock_timestamp()",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_at",
+          "notnull": true,
+          "type": "timestamp with time zone"
+        },
+        {
+          "default": "pg_backend_pid()",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_backend_pid",
+          "notnull": true,
+          "type": "integer"
+        },
+        {
+          "default": "SESSION_USER",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_session_user",
+          "notnull": true,
+          "type": "text"
+        },
+        {
+          "default": "txid_current()",
+          "generated": "",
+          "identity": "",
+          "name": "recorded_txid",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "request_digest",
+          "notnull": true,
+          "type": "bytea"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "scope_id",
+          "notnull": true,
+          "type": "bigint"
+        },
+        {
+          "default": null,
+          "generated": "",
+          "identity": "",
+          "name": "scope_type",
+          "notnull": true,
+          "type": "smallint"
+        }
+      ],
+      "constraints": [
+        {
+          "def": "FOREIGN KEY (command_id, request_digest) REFERENCES catalog_security.command_ledger(command_id, request_digest) ON DELETE RESTRICT",
+          "name": "nonce_ledger_command_fkey",
+          "type": "f"
+        },
+        {
+          "def": "UNIQUE (command_id)",
+          "name": "nonce_ledger_command_id_key",
+          "type": "u"
+        },
+        {
+          "def": "CHECK ((octet_length(envelope_digest) = 32))",
+          "name": "nonce_ledger_envelope_digest_shape",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((key_id ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'::text))",
+          "name": "nonce_ledger_key_id_format",
+          "type": "c"
+        },
+        {
+          "def": "UNIQUE (nonce, command_id)",
+          "name": "nonce_ledger_nonce_command_key",
+          "type": "u"
+        },
+        {
+          "def": "CHECK ((nonce <> '00000000-0000-0000-0000-000000000000'::uuid))",
+          "name": "nonce_ledger_nonce_nonzero",
+          "type": "c"
+        },
+        {
+          "def": "PRIMARY KEY (nonce)",
+          "name": "nonce_ledger_pkey",
+          "type": "p"
+        },
+        {
+          "def": "CHECK ((((scope_type >= 1) AND (scope_type <= 3)) AND (scope_id >= 0)))",
+          "name": "nonce_ledger_scope_check",
+          "type": "c"
+        },
+        {
+          "def": "CHECK ((expires_at > issued_at))",
+          "name": "nonce_ledger_window_check",
+          "type": "c"
+        }
+      ],
+      "indexes": [],
+      "name": "catalog_security.nonce_ledger"
     },
     {
       "columns": [
@@ -1139,6 +2106,121 @@
         }
       ],
       "table": "catalog_security.key_audit_log"
+    },
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "command_ledger_no_update_delete",
+          "type": 27
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.command_ledger_insert_guard_fn",
+          "initdeferred": false,
+          "name": "command_ledger_insert_guard",
+          "type": 7
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "command_ledger_no_truncate",
+          "type": 34
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": true,
+          "enabled": "O",
+          "function": "catalog_security.command_ledger_complete_fn",
+          "initdeferred": true,
+          "name": "command_ledger_complete",
+          "type": 5
+        }
+      ],
+      "table": "catalog_security.command_ledger"
+    },
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "nonce_ledger_no_update_delete",
+          "type": 27
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.command_ledger_insert_guard_fn",
+          "initdeferred": false,
+          "name": "nonce_ledger_insert_guard",
+          "type": 7
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "nonce_ledger_no_truncate",
+          "type": 34
+        }
+      ],
+      "table": "catalog_security.nonce_ledger"
+    },
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "command_outcomes_no_update_delete",
+          "type": 27
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.command_ledger_insert_guard_fn",
+          "initdeferred": false,
+          "name": "command_outcomes_insert_guard",
+          "type": 7
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.append_only_guard_fn",
+          "initdeferred": false,
+          "name": "command_outcomes_no_truncate",
+          "type": 34
+        }
+      ],
+      "table": "catalog_security.command_outcomes"
     }
   ]
 }

@@ -433,14 +433,24 @@ class KeyRegistryDriftTests(RegistryCase):
 class UpgradeV1ToV2Tests(DbCase):
     """A genuine v1 installation (frozen copy of the v1 package) is upgraded in place; drift in the installed v1 state
     blocks the upgrade BEFORE any DDL; the upgrade never re-applies v1 objects."""
-    V1 = Path(__file__).resolve().parent / "fixtures" / "installer_v1" / "manifest.json"
+    FIX = Path(__file__).resolve().parent / "fixtures"
+    V1 = FIX / "installer_v1" / "manifest.json"
+    V2 = FIX / "installer_v2" / "manifest.json"   # since Stage 4 the v2 package is a frozen fixture; v3 is the current package
+
+    def setUp(self):
+        super().setUp()
+        h.sh("DROP ROLE IF EXISTS pinmarket_command_ledger", check=False)   # a v1/v2 estate has no ledger role (cluster-global)
 
     def install(self, **kw):
         # the operator flow is `install --phase all` (roles first: creates pinmarket_key_registry, then the verified upgrade)
+        kw.setdefault("manifest_path", self.V2)
         return installer.install("all", dsn=self.dsn, psql=h.PSQL, **kw)
 
+    def verify(self):
+        return installer.verify(dsn=self.dsn, psql=h.PSQL, manifest_path=self.V2)
+
     def roles_phase(self):
-        installer.install("roles", dsn=self.dsn, psql=h.PSQL)   # additive: only creates the missing pinmarket_key_registry role
+        installer.install("roles", dsn=self.dsn, psql=h.PSQL, manifest_path=self.V2)   # additive: only creates the missing pinmarket_key_registry role
 
     def install_v1(self):
         h.sh("DROP ROLE IF EXISTS pinmarket_key_registry", check=False)   # roles are cluster-global; a real v1 estate has none
@@ -448,6 +458,7 @@ class UpgradeV1ToV2Tests(DbCase):
 
     def test_v1_fixture_is_exactly_the_pinned_previous_manifest(self):
         self.assertEqual(self.V1.read_bytes(), (PKG / "manifest_v1.json").read_bytes())
+        self.assertEqual(self.V1.read_bytes(), (self.V2.parent / "manifest_v1.json").read_bytes())
         for name in ("010_roles.sql", "020_objects.sql", "900_verify.sql"):
             self.assertTrue((self.V1.parent / "sql" / name).exists())
 
@@ -474,7 +485,7 @@ class UpgradeV1ToV2Tests(DbCase):
         self.install()
         other = h.fresh_db()
         self.addCleanup(h.drop_db, other)
-        installer.install("objects", dsn=h.as_dsn(other), psql=h.PSQL)
+        installer.install("objects", dsn=h.as_dsn(other), psql=h.PSQL, manifest_path=self.V2)
         # the upgraded database legitimately carries one more (append-only) state row, so compare without state
         self.assertEqual(h.q(h.SNAPSHOT_NOSTATE, other), h.q(h.SNAPSHOT_NOSTATE, self.db))
 
@@ -516,21 +527,21 @@ class UpgradeV1ToV2Tests(DbCase):
 
     def test_tampered_previous_manifest_is_refused_before_connecting(self):
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest.json", Path(tmp) / "manifest.json")
-            prev = json.loads((PKG / "manifest_v1.json").read_text())
+            shutil.copytree(self.V2.parent / "sql", Path(tmp) / "sql")
+            shutil.copy(self.V2, Path(tmp) / "manifest.json")
+            prev = json.loads((self.V2.parent / "manifest_v1.json").read_text())
             prev["description"] = "tampered"
             (Path(tmp) / "manifest_v1.json").write_text(json.dumps(prev))
             self.expect(installer.EXIT_PRECONDITION, "does not match the checksum pinned", self.install, manifest_path=Path(tmp) / "manifest.json")
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest.json", Path(tmp) / "manifest.json")
+            shutil.copytree(self.V2.parent / "sql", Path(tmp) / "sql")
+            shutil.copy(self.V2, Path(tmp) / "manifest.json")
             self.expect(installer.EXIT_PRECONDITION, "cannot read the previous-version manifest", self.install, manifest_path=Path(tmp) / "manifest.json")
 
     def test_state_newer_than_the_package_is_refused(self):
         self.install()
         self.sql("SET session_replication_role = replica; ALTER TABLE catalog_security.installer_state DISABLE TRIGGER USER; "
-                 "UPDATE catalog_security.installer_state SET installer_version = 3; ALTER TABLE catalog_security.installer_state ENABLE TRIGGER USER")
+                 "UPDATE catalog_security.installer_state SET installer_version = 4; ALTER TABLE catalog_security.installer_state ENABLE TRIGGER USER")
         self.expect(installer.EXIT_PRECONDITION, "is newer than this package", self.install)
 
     def test_verify_with_the_v1_package_after_upgrade_reports_version_drift(self):

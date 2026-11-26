@@ -79,3 +79,7 @@ the database owner (and superusers) may have CREATE on `public`.
 ## Installer v2 (Stage 3): signing-key registry
 v2 adds `catalog_security.public_keys`, `key_audit_log`, `register_public_key`, `transition_key_status` (EXECUTE only for `pinmarket_key_admin`). Contract: `docs/design/F1_STAGE3_KEY_REGISTRY_CONTRACT.md`.
 Upgrade v1→v2 is automatic on `install`: the installed state must equal the pinned `manifest_v1.json` and is verified first; any drift aborts before DDL. `manifest_v1.json` must never be edited.
+
+## Installer v3 (Stage 4): command / nonce / outcome ledgers
+v3 adds `catalog_security.command_ledger`, `nonce_ledger`, `command_outcomes` and their API (`compute_request_digest`, `lock_command_and_nonce`, `record_command_attempt`, `record_command_outcome`, `find_command`, `find_nonce`), all owned by the new NOLOGIN role `pinmarket_command_ledger`; no role is granted EXECUTE yet. Contract: `docs/design/F1_STAGE4_COMMAND_LEDGER_CONTRACT.md`.
+Upgrade v2→v3 is automatic on `install --phase all`: the installed state must equal the pinned `manifest_v2.json` and is verified first; any drift aborts before DDL. `manifest_v1.json` and `manifest_v2.json` must never be edited. Ledger tables are never dropped, recreated or cleaned up by the installer.

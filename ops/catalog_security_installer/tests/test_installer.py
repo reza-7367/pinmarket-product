@@ -38,7 +38,7 @@ class StaticTests(unittest.TestCase):
     def test_package_checksums_and_manifest_sha(self):
         manifest, sha, _ = installer.load_package()
         self.assertEqual(len(sha), 64)
-        self.assertEqual(manifest["installer_version"], 2)
+        self.assertEqual(manifest["installer_version"], 3)
 
     def test_manifest_function_hashes_match_migration_source(self):
         manifest = json.loads((PKG / "manifest.json").read_text())
@@ -125,9 +125,9 @@ class FreshInstallTests(DbCase):
         self.verify()
         row = self.q(f"SELECT prosecdef, pg_get_userbyid(proowner), proconfig::text, proacl::text FROM pg_proc WHERE oid = '{FN}'::regprocedure")
         self.assertEqual(row, 't|pinmarket_initial_history_writer|{"search_path=pg_catalog, public, pg_temp"}|{pinmarket_initial_history_writer=X/pinmarket_initial_history_writer}')
-        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|2")
+        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|3")
         self.assertEqual(self.q("SELECT pg_get_userbyid(nspowner), nspacl::text FROM pg_namespace WHERE nspname='catalog_security'"),
-                         "pinmarket_key_registry|{pinmarket_key_registry=U/pinmarket_key_registry,pinmarket_verifier=U/pinmarket_key_registry,pinmarket_key_admin=U/pinmarket_key_registry}")
+                         "pinmarket_key_registry|{pinmarket_key_registry=U/pinmarket_key_registry,pinmarket_verifier=U/pinmarket_key_registry,pinmarket_key_admin=U/pinmarket_key_registry,pinmarket_command_ledger=U/pinmarket_key_registry}")
         writer = self.q("""SELECT string_agg(has_table_privilege('pinmarket_initial_history_writer', t, p)::text, ',')
             FROM (VALUES ('public.catalog_product','SELECT'),('public.catalog_product','INSERT'),
                   ('public.catalog_productcategoryassignment','INSERT'),('public.catalog_productcategoryassignment','UPDATE')) v(t,p)""")
@@ -136,7 +136,7 @@ class FreshInstallTests(DbCase):
     def test_roles_and_membership_exact(self):
         rows = self.q("SELECT rolname||':'||rolcanlogin::int||rolsuper::int||rolcreatedb::int||rolcreaterole::int||rolreplication::int||rolbypassrls::int FROM pg_roles WHERE rolname LIKE 'pinmarket\\_%' ORDER BY 1")
         self.assertEqual(rows.splitlines(), [
-            "pinmarket_initial_history_writer:000000", "pinmarket_key_admin:000000", "pinmarket_key_registry:000000", "pinmarket_migrator:100000",
+            "pinmarket_command_ledger:000000", "pinmarket_initial_history_writer:000000", "pinmarket_key_admin:000000", "pinmarket_key_registry:000000", "pinmarket_migrator:100000",
             "pinmarket_owner:000000", "pinmarket_runtime:100000", "pinmarket_verifier:000000"])
         members = self.q("SELECT roleid::regrole||'<-'||member::regrole||':'||admin_option::int||inherit_option::int||set_option::int FROM pg_auth_members WHERE roleid::regrole::text LIKE 'pinmarket%' OR member::regrole::text LIKE 'pinmarket%'")
         self.assertEqual(members, "pinmarket_owner<-pinmarket_migrator:001")
@@ -158,7 +158,7 @@ class FreshInstallTests(DbCase):
         self.sql("GRANT INSERT ON catalog_product TO pinmarket_runtime")
         self.install()
         self.assertEqual(self.q("SELECT has_table_privilege('pinmarket_runtime','public.catalog_product','INSERT')"), "t")
-        self.assertEqual(self.q("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=pronamespace WHERE n.nspname='catalog_security'"), "7")
+        self.assertEqual(self.q("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=pronamespace WHERE n.nspname='catalog_security'"), "15")
 
     def test_installer_state_is_append_only(self):
         self.install()
@@ -276,7 +276,7 @@ class ReinstallTests(DbCase):
         before = _snap(self.db)
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest_v1.json", Path(tmp) / "manifest_v1.json")
+            shutil.copy(PKG / "manifest_v2.json", Path(tmp) / "manifest_v2.json")
             m = json.loads((PKG / "manifest.json").read_text())
             m["description"] = "tampered"
             (Path(tmp) / "manifest.json").write_text(json.dumps(m))
@@ -287,7 +287,7 @@ class ReinstallTests(DbCase):
         self.install()
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest_v1.json", Path(tmp) / "manifest_v1.json")
+            shutil.copy(PKG / "manifest_v2.json", Path(tmp) / "manifest_v2.json")
             m = json.loads((PKG / "manifest.json").read_text())
             m["installer_version"] = 0
             (Path(tmp) / "manifest.json").write_text(json.dumps(m))
@@ -610,7 +610,7 @@ class RolesOnlyMembershipClosureTests(unittest.TestCase):
         h.sh("CREATE ROLE pinmarket_key_admin NOLOGIN; CREATE ROLE pinmarket_key_operator LOGIN; "
              "GRANT pinmarket_key_admin TO pinmarket_key_operator WITH ADMIN FALSE, INHERIT FALSE, SET TRUE")
         self.run_roles()                                     # exact M2 is permitted
-        self.assertEqual(h.q("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'pinmarket\\_%'"), "8")
+        self.assertEqual(h.q("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'pinmarket\\_%'"), "9")
 
     def test_exact_closed_set_succeeds(self):
         self.run_roles()
@@ -648,7 +648,7 @@ class RolesPhaseTests(unittest.TestCase):
         before = h.q(h.SNAPSHOT_NOSTATE.split("UNION ALL SELECT 'proc")[0] + ") s(x)")
         installer.install("roles", psql=h.PSQL)
         self.assertEqual(h.q(h.SNAPSHOT_NOSTATE.split("UNION ALL SELECT 'proc")[0] + ") s(x)"), before)
-        self.assertEqual(h.q("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'pinmarket\\_%'"), "7")
+        self.assertEqual(h.q("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'pinmarket\\_%'"), "8")
 
     def test_existing_role_with_wrong_attributes_is_not_altered(self):
         h.sh("CREATE ROLE pinmarket_runtime LOGIN SUPERUSER")

@@ -1,0 +1,479 @@
+{
+  "description": "F1 catalog_security Installer v1: roles, closed memberships, installer_state, history trigger-function conversion. Does NOT enable Product Create.",
+  "domain_tables": [
+    {
+      "name": "catalog_product"
+    },
+    {
+      "name": "catalog_productcategoryassignment"
+    }
+  ],
+  "event_triggers": [],
+  "files": {
+    "sql/010_roles.sql": "978ea3e7ef222362cfa5196bb4044885a3a710eeac30041a7248a6e6f84c44c0",
+    "sql/020_objects.sql": "b8d17c9f98733e01ad4c51ccf2b869040001a76b616dc893b5335b3a0d484f15",
+    "sql/900_verify.sql": "87cabc22b76815d68651e9624b767ccf69082eced9ae67e8852985b4abf11013"
+  },
+  "functions": [
+    {
+      "acl": [],
+      "args": "",
+      "body_sha256": "8a7921cdbdd55d772a9ab21117c9a7386334275158bd51aad686562efe578069",
+      "config": [],
+      "language": "plpgsql",
+      "name": "catalog_check_current_revision_pointer",
+      "owner": "pinmarket_owner",
+      "returns": "trigger",
+      "schema": "public",
+      "security_definer": false
+    },
+    {
+      "acl": [],
+      "args": "",
+      "body_sha256": "2e0a245536a010c17959c69109c5b69b20b941af198be57cae58329ec21f0d8f",
+      "config": [],
+      "language": "plpgsql",
+      "name": "catalog_identity_current_revision_context_guard_fn",
+      "owner": "pinmarket_owner",
+      "returns": "trigger",
+      "schema": "public",
+      "security_definer": false
+    },
+    {
+      "acl": [],
+      "args": "",
+      "body_sha256": "2da641e7d2b0a2634e370242d1770aabc6fe3567c513531001022e3a5d0f6546",
+      "config": [],
+      "language": "plpgsql",
+      "name": "catalog_identity_lifecycle_guard_fn",
+      "owner": "pinmarket_owner",
+      "returns": "trigger",
+      "schema": "public",
+      "security_definer": false
+    },
+    {
+      "acl": [],
+      "args": "",
+      "body_sha256": "14cc6f7050f0dce7cfb7f7413835d84c38c95c3a3421374ec32c2d2db06dda97",
+      "config": [],
+      "language": "plpgsql",
+      "name": "catalog_product_category_immutable_fn",
+      "owner": "pinmarket_owner",
+      "returns": "trigger",
+      "schema": "public",
+      "security_definer": false
+    },
+    {
+      "acl": [],
+      "args": "",
+      "body_sha256": "58145e0b8e58a106473751573f3fda655ab22b2d877d60d2186f42d76bea539f",
+      "config": [],
+      "language": "plpgsql",
+      "name": "catalog_product_category_assignment_insert_guard_fn",
+      "owner": "pinmarket_owner",
+      "returns": "trigger",
+      "schema": "public",
+      "security_definer": false
+    },
+    {
+      "acl": [],
+      "args": "",
+      "body_sha256": "7345cc7a3c6001fcd0fd6c93dba4a528b96dd2f911a062b5f769610b421b0485",
+      "config": [],
+      "language": "plpgsql",
+      "name": "catalog_product_category_assignment_immutable_fn",
+      "owner": "pinmarket_owner",
+      "returns": "trigger",
+      "schema": "public",
+      "security_definer": false
+    },
+    {
+      "acl": [
+        "pinmarket_initial_history_writer=X/pinmarket_initial_history_writer"
+      ],
+      "args": "",
+      "body_sha256": "0910282b243c72abf82cbdfd73d3997dfc9b01187008daa37d7a5457789c131c",
+      "config": [
+        "search_path=pg_catalog, public, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "catalog_product_category_initial_assignment_fn",
+      "owner": "pinmarket_initial_history_writer",
+      "returns": "trigger",
+      "schema": "public",
+      "security_definer": true
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "",
+      "body_sha256": "2d9ac45ef1d09fb8915bfb55bd346386146409009a0dde04557fc372df9150b0",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "installer_state_guard_fn",
+      "owner": "pinmarket_verifier",
+      "returns": "trigger",
+      "schema": "catalog_security",
+      "security_definer": false
+    }
+  ],
+  "installer_version": 1,
+  "managed_trigger_function": {
+    "args": "",
+    "body_sha256": "0910282b243c72abf82cbdfd73d3997dfc9b01187008daa37d7a5457789c131c",
+    "name": "catalog_product_category_initial_assignment_fn",
+    "schema": "public"
+  },
+  "memberships": [
+    {
+      "admin": false,
+      "inherit": false,
+      "member": "pinmarket_migrator",
+      "required": true,
+      "role": "pinmarket_owner",
+      "set": true
+    },
+    {
+      "admin": false,
+      "inherit": false,
+      "member": "pinmarket_key_operator",
+      "required": false,
+      "role": "pinmarket_key_admin",
+      "set": true
+    }
+  ],
+  "names": {
+    "key_admin": "pinmarket_key_admin",
+    "migrator": "pinmarket_migrator",
+    "owner": "pinmarket_owner",
+    "runtime": "pinmarket_runtime",
+    "verifier": "pinmarket_verifier",
+    "writer": "pinmarket_initial_history_writer"
+  },
+  "required_migrations": [
+    {
+      "app": "catalog",
+      "name": "0044_legacy_attribute_value_trigger_table_safe_guards"
+    }
+  ],
+  "role_state": [
+    {
+      "denied": [
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.installer_state",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "public.catalog_product_category_initial_assignment_fn()",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "schema",
+          "object": "public",
+          "privilege": "CREATE"
+        }
+      ],
+      "owned": [],
+      "privileges": [],
+      "role": "pinmarket_migrator"
+    },
+    {
+      "denied": [
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.installer_state",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "public.catalog_product_category_initial_assignment_fn()",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "schema",
+          "object": "public",
+          "privilege": "CREATE"
+        }
+      ],
+      "owned": [],
+      "role": "pinmarket_runtime"
+    },
+    {
+      "denied": [
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "function",
+          "object": "public.catalog_product_category_initial_assignment_fn()",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "schema",
+          "object": "public",
+          "privilege": "CREATE"
+        }
+      ],
+      "owned": [
+        "function catalog_security.installer_state_guard_fn()",
+        "schema catalog_security",
+        "sequence catalog_security.installer_state_id_seq",
+        "table catalog_security.installer_state"
+      ],
+      "privileges": [],
+      "role": "pinmarket_verifier"
+    },
+    {
+      "denied": [
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.installer_state",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "schema",
+          "object": "public",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "public.catalog_product",
+          "privilege": "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "public.catalog_productcategoryassignment",
+          "privilege": "SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        }
+      ],
+      "owned": [
+        "function public.catalog_product_category_initial_assignment_fn()"
+      ],
+      "privileges": [
+        "schema public:USAGE",
+        "sequence public.catalog_productcategoryassignment_id_seq:USAGE",
+        "table public.catalog_product:SELECT",
+        "table public.catalog_productcategoryassignment:INSERT"
+      ],
+      "role": "pinmarket_initial_history_writer"
+    },
+    {
+      "denied": [
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.installer_state",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "public.catalog_product_category_initial_assignment_fn()",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "schema",
+          "object": "public",
+          "privilege": "CREATE"
+        }
+      ],
+      "owned": [],
+      "privileges": [],
+      "role": "pinmarket_key_admin"
+    }
+  ],
+  "roles": [
+    {
+      "config": [],
+      "login": false,
+      "name": "pinmarket_owner"
+    },
+    {
+      "config": [],
+      "login": true,
+      "name": "pinmarket_migrator"
+    },
+    {
+      "config": [],
+      "login": true,
+      "name": "pinmarket_runtime"
+    },
+    {
+      "config": [],
+      "login": false,
+      "name": "pinmarket_verifier"
+    },
+    {
+      "config": [],
+      "login": false,
+      "name": "pinmarket_initial_history_writer"
+    },
+    {
+      "config": [],
+      "login": false,
+      "name": "pinmarket_key_admin"
+    },
+    {
+      "config": [],
+      "login": true,
+      "name": "pinmarket_key_operator",
+      "optional": true
+    }
+  ],
+  "schema": {
+    "acl": [
+      "pinmarket_verifier=U/pinmarket_verifier"
+    ],
+    "relations": [
+      "installer_state",
+      "installer_state_id_seq",
+      "installer_state_pkey"
+    ],
+    "table_acls": [
+      {
+        "acl": [],
+        "name": "catalog_security.installer_state"
+      }
+    ]
+  },
+  "triggers": [
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [
+            "current_published_revision_id"
+          ],
+          "enabled": "O",
+          "function": "public.catalog_check_current_revision_pointer",
+          "name": "catalog_product_current_revision_guard",
+          "type": 23
+        },
+        {
+          "args": 0,
+          "columns": [
+            "current_published_revision_id"
+          ],
+          "enabled": "O",
+          "function": "public.catalog_identity_current_revision_context_guard_fn",
+          "name": "catalog_product_current_revision_context_guard",
+          "type": 23
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "enabled": "O",
+          "function": "public.catalog_identity_lifecycle_guard_fn",
+          "name": "catalog_product_lifecycle_guard",
+          "type": 31
+        },
+        {
+          "args": 0,
+          "columns": [
+            "category_id"
+          ],
+          "enabled": "O",
+          "function": "public.catalog_product_category_immutable_fn",
+          "name": "catalog_product_category_immutable",
+          "type": 19
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "enabled": "O",
+          "function": "public.catalog_product_category_initial_assignment_fn",
+          "name": "catalog_product_category_initial_assignment",
+          "type": 5
+        }
+      ],
+      "table": "public.catalog_product"
+    },
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [],
+          "enabled": "O",
+          "function": "public.catalog_product_category_assignment_insert_guard_fn",
+          "name": "catalog_product_category_assignment_insert_guard",
+          "type": 7
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "enabled": "O",
+          "function": "public.catalog_product_category_assignment_immutable_fn",
+          "name": "catalog_product_category_assignment_immutable",
+          "type": 27
+        }
+      ],
+      "table": "public.catalog_productcategoryassignment"
+    },
+    {
+      "expected": [
+        {
+          "args": 0,
+          "columns": [],
+          "enabled": "O",
+          "function": "catalog_security.installer_state_guard_fn",
+          "name": "installer_state_no_update_delete",
+          "type": 27
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "enabled": "O",
+          "function": "catalog_security.installer_state_guard_fn",
+          "name": "installer_state_no_truncate",
+          "type": 34
+        }
+      ],
+      "table": "catalog_security.installer_state"
+    }
+  ]
+}
