@@ -121,7 +121,7 @@ def reset_roles():
             sh(f'DROP ROLE "{role}"')
     manifest = json.loads((PKG / "manifest.json").read_text())
     for r in manifest["roles"]:
-        if not r.get("optional"):
+        if not r.get("optional") and r["name"] in ROLES[:6]:   # roles added by later versions (key registry) are created by the Installer
             sh(f'ALTER ROLE "{r["name"]}" {"LOGIN" if r["login"] else "NOLOGIN"} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS')
     for row in q("SELECT format('REVOKE %I FROM %I', roleid::regrole::text, member::regrole::text) FROM pg_auth_members "
                  "WHERE roleid::regrole::text LIKE 'pinmarket%' OR member::regrole::text LIKE 'pinmarket%'").splitlines():
