@@ -16,6 +16,7 @@ SELECT set_config('pm.mode', 'apply', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest_sha', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_skip', '1', false) AS pm_ignored \gset
+SELECT set_config('pm.verify_new_roles', '', false) AS pm_ignored \gset
 
 DO $pre$
 DECLARE
@@ -145,7 +146,14 @@ $pre$;
 SELECT set_config('pm.verify_manifest', CASE WHEN current_setting('pm.mode') = 'upgrade' THEN :'manifest_prev' ELSE '' END, false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest_sha', CASE WHEN current_setting('pm.mode') = 'upgrade' THEN :'manifest_prev_sha' ELSE '' END, false) AS pm_ignored \gset
 SELECT set_config('pm.verify_skip', CASE WHEN current_setting('pm.mode') = 'upgrade' THEN '0' ELSE '1' END, false) AS pm_ignored \gset
+-- roles that exist only in the NEW manifest (created by the roles phase) must not count as drift of the OLD state;
+-- they are still verified in full by the final verification below.
+SELECT set_config('pm.verify_new_roles', coalesce((SELECT string_agg(e ->> 'name', ',')
+        FROM jsonb_array_elements(current_setting('pm.manifest')::jsonb -> 'roles') e
+       WHERE current_setting('pm.mode') = 'upgrade'
+         AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(:'manifest_prev'::jsonb -> 'roles') o WHERE o ->> 'name' = e ->> 'name')), ''), false) AS pm_ignored \gset
 \ir 900_verify.sql
+SELECT set_config('pm.verify_new_roles', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest_sha', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_skip', '0', false) AS pm_ignored \gset
@@ -237,9 +245,18 @@ DECLARE
     m jsonb := current_setting('pm.manifest')::jsonb;
     v_verifier text := m #>> '{names,verifier}';
     v_key_admin text := m #>> '{names,key_admin}';
+    v_registry text := m #>> '{names,key_registry}';
 BEGIN
     IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
         RETURN;
+    END IF;
+
+    -- Schema ownership: the schema owner can DROP any object in the schema and CREATE look-alike tables, so it must be
+    -- an identity that never runs complex code.  v1 made the verifier (which will own the Stage 5 verification code)
+    -- the schema owner; the key registry role (three pinned API functions only) takes over, the verifier keeps USAGE.
+    IF (SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'catalog_security') = v_verifier THEN
+        EXECUTE format('ALTER SCHEMA catalog_security OWNER TO %I', v_registry);
+        EXECUTE format('GRANT USAGE ON SCHEMA catalog_security TO %I', v_verifier);
     END IF;
 
     -- generic append-only guard (UPDATE/DELETE/TRUNCATE) -------------------------------------
@@ -266,6 +283,10 @@ $b_append_only_guard_fn$
             SET search_path = pg_catalog, pg_temp
             AS $b_public_keys_guard_fn$
 BEGIN
+    IF current_user <> 'pinmarket_key_registry' THEN
+        RAISE EXCEPTION 'signing-key registry rows may be changed only by the key API (current_user=%)', current_user
+            USING ERRCODE = '42501';
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'signing-key registry rows are append-only' USING ERRCODE = '42501';
     END IF;
@@ -300,6 +321,26 @@ $b_public_keys_guard_fn$
         EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.public_keys_guard_fn() FROM PUBLIC';
     END IF;
 
+    -- INSERT identity guard: only the key API (current_user = key registry role) may insert into the key tables
+    IF to_regprocedure('catalog_security.key_registry_insert_guard_fn()') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.key_registry_insert_guard_fn()
+            RETURNS trigger LANGUAGE plpgsql
+            SET search_path = pg_catalog, pg_temp
+            AS $b_key_registry_insert_guard_fn$
+BEGIN
+    IF current_user <> 'pinmarket_key_registry' THEN
+        RAISE EXCEPTION '%.% may be written only by the key API (current_user=%)', TG_TABLE_SCHEMA, TG_TABLE_NAME, current_user
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+END;
+$b_key_registry_insert_guard_fn$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.key_registry_insert_guard_fn() OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.key_registry_insert_guard_fn() FROM PUBLIC';
+    END IF;
+
     -- deferred pairing check: every key INSERT/status change needs its audit row in the SAME transaction
     IF to_regprocedure('catalog_security.public_keys_audit_pairing_fn()') IS NULL THEN
         EXECUTE $c$
@@ -320,7 +361,7 @@ BEGIN
 END;
 $b_public_keys_audit_pairing_fn$
         $c$;
-        EXECUTE format('ALTER FUNCTION catalog_security.public_keys_audit_pairing_fn() OWNER TO %I', v_verifier);
+        EXECUTE format('ALTER FUNCTION catalog_security.public_keys_audit_pairing_fn() OWNER TO %I', v_registry);
         EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.public_keys_audit_pairing_fn() FROM PUBLIC';
     END IF;
 
@@ -357,7 +398,7 @@ $b_public_keys_audit_pairing_fn$
                    AND (revoked_at   IS NULL OR revoked_at   >= registered_at))
             )
         $c$;
-        EXECUTE format('ALTER TABLE catalog_security.public_keys OWNER TO %I', v_verifier);
+        EXECUTE format('ALTER TABLE catalog_security.public_keys OWNER TO %I', v_registry);
     END IF;
 
     IF to_regclass('catalog_security.key_audit_log') IS NULL THEN
@@ -388,18 +429,20 @@ $b_public_keys_audit_pairing_fn$
                         OR (old_status = 'RETIRING' AND new_status = 'REVOKED'))))
             )
         $c$;
-        EXECUTE format('ALTER TABLE catalog_security.key_audit_log OWNER TO %I', v_verifier);
+        EXECUTE format('ALTER TABLE catalog_security.key_audit_log OWNER TO %I', v_registry);
         EXECUTE 'CREATE INDEX key_audit_log_key_id_idx ON catalog_security.key_audit_log (key_id, audit_id)';
     END IF;
 
     -- triggers -------------------------------------------------------------------------------
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'catalog_security.public_keys'::regclass AND NOT tgisinternal) THEN
         EXECUTE 'CREATE TRIGGER public_keys_guard BEFORE UPDATE OR DELETE ON catalog_security.public_keys FOR EACH ROW EXECUTE FUNCTION catalog_security.public_keys_guard_fn()';
+        EXECUTE 'CREATE TRIGGER public_keys_insert_guard BEFORE INSERT ON catalog_security.public_keys FOR EACH ROW EXECUTE FUNCTION catalog_security.key_registry_insert_guard_fn()';
         EXECUTE 'CREATE TRIGGER public_keys_no_truncate BEFORE TRUNCATE ON catalog_security.public_keys FOR EACH STATEMENT EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
         EXECUTE 'CREATE CONSTRAINT TRIGGER public_keys_audit_pairing AFTER INSERT OR UPDATE ON catalog_security.public_keys DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION catalog_security.public_keys_audit_pairing_fn()';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'catalog_security.key_audit_log'::regclass AND NOT tgisinternal) THEN
         EXECUTE 'CREATE TRIGGER key_audit_log_no_update_delete BEFORE UPDATE OR DELETE ON catalog_security.key_audit_log FOR EACH ROW EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
+        EXECUTE 'CREATE TRIGGER key_audit_log_insert_guard BEFORE INSERT ON catalog_security.key_audit_log FOR EACH ROW EXECUTE FUNCTION catalog_security.key_registry_insert_guard_fn()';
         EXECUTE 'CREATE TRIGGER key_audit_log_no_truncate BEFORE TRUNCATE ON catalog_security.key_audit_log FOR EACH STATEMENT EXECUTE FUNCTION catalog_security.append_only_guard_fn()';
     END IF;
 
@@ -445,7 +488,7 @@ BEGIN
 END;
 $b_register_public_key$
         $c$;
-        EXECUTE format('ALTER FUNCTION catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text) OWNER TO %I', v_verifier);
+        EXECUTE format('ALTER FUNCTION catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text) OWNER TO %I', v_registry);
         EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text) FROM PUBLIC';
         EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.register_public_key(text,bytea,timestamptz,timestamptz,text) TO %I', v_key_admin);
     END IF;
@@ -503,13 +546,15 @@ BEGIN
 END;
 $b_transition_key_status$
         $c$;
-        EXECUTE format('ALTER FUNCTION catalog_security.transition_key_status(text,text,text) OWNER TO %I', v_verifier);
+        EXECUTE format('ALTER FUNCTION catalog_security.transition_key_status(text,text,text) OWNER TO %I', v_registry);
         EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.transition_key_status(text,text,text) FROM PUBLIC';
         EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.transition_key_status(text,text,text) TO %I', v_key_admin);
     END IF;
 
     -- the only privilege the key administrator needs on the schema
     EXECUTE format('GRANT USAGE ON SCHEMA catalog_security TO %I', v_key_admin);
+    -- the registry role (sole owner of the key tables and of the API functions) must resolve names in the schema
+    EXECUTE format('GRANT USAGE ON SCHEMA catalog_security TO %I', v_registry);
 END
 $apply_v2$;
 

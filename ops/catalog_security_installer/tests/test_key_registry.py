@@ -166,11 +166,7 @@ class KeyAuthorizationTests(RegistryCase):
                          f"VALUES ('x', {key(9)}, now(), now() + interval '1 day');",
                          "UPDATE catalog_security.public_keys SET status = 'REVOKED';", "DELETE FROM catalog_security.key_audit_log;",
                          "TRUNCATE catalog_security.public_keys, catalog_security.key_audit_log;"):
-                proc = run(self.db, stmt, session_user=who)
-                if who == "pinmarket_verifier" and not stmt.startswith("SELECT catalog_security"):
-                    continue   # the NOLOGIN owner of the schema is never used as a session identity
-                # the owner holds implicit EXECUTE; the in-function membership check is what stops it
-                self.assertFails(proc, "42501", "requires membership" if who == "pinmarket_verifier" else "permission denied")
+                self.assertFails(run(self.db, stmt, session_user=who), "42501", "permission denied")
         self.assertEqual(self.counts(), "1|1")
 
     def test_key_admin_has_no_direct_table_privileges(self):
@@ -205,23 +201,35 @@ class KeyAuthorizationTests(RegistryCase):
         self.assertOk(self.register())
         self.assertEqual(self.q("SELECT operator_session_user FROM catalog_security.key_audit_log"), OPERATOR)
 
-    def test_direct_mutation_by_the_owner_or_superuser_is_blocked_by_guards(self):
+    def test_guard_rules_still_apply_to_the_registry_role_itself(self):
+        self.assertOk(self.register())
+        for stmt, sqlstate, needle in (
+                ("UPDATE catalog_security.public_keys SET public_key = " + key(7) + ";", "42501", "immutable"),
+                ("UPDATE catalog_security.public_keys SET key_id = 'other';", "42501", "immutable"),
+                ("UPDATE catalog_security.public_keys SET algorithm = 'RSA';", "42501", "immutable"),
+                ("UPDATE catalog_security.public_keys SET not_after = not_after + interval '1 year';", "42501", "immutable"),
+                ("UPDATE catalog_security.public_keys SET registered_at = now();", "42501", "immutable"),
+                ("UPDATE catalog_security.public_keys SET revoked_at = now();", "42501", "only a status transition"),
+                ("UPDATE catalog_security.public_keys SET status = 'RETIRING';", "23514", "invalid signing-key lifecycle transition"),
+                ("DELETE FROM catalog_security.public_keys;", "42501", "append-only"),
+                ("UPDATE catalog_security.key_audit_log SET reason = 'edited';", "42501", "append-only"),
+                ("DELETE FROM catalog_security.key_audit_log;", "42501", "append-only")):
+            self.assertFails(run(self.db, stmt, role="pinmarket_key_registry"), sqlstate, needle)
+        self.assertEqual(self.q("SELECT status FROM catalog_security.public_keys"), "PENDING")
+
+    def test_direct_mutation_by_a_superuser_is_blocked_by_the_identity_guards(self):
         self.assertOk(self.register())
         for stmt, needle in (
-                ("UPDATE catalog_security.public_keys SET public_key = " + key(7) + ";", "immutable"),
-                ("UPDATE catalog_security.public_keys SET key_id = 'other';", "immutable"),
-                ("UPDATE catalog_security.public_keys SET algorithm = 'RSA';", "immutable"),
-                ("UPDATE catalog_security.public_keys SET not_after = not_after + interval '1 year';", "immutable"),
-                ("UPDATE catalog_security.public_keys SET registered_at = now();", "immutable"),
-                ("UPDATE catalog_security.public_keys SET revoked_at = now();", "only a status transition"),
-                ("UPDATE catalog_security.public_keys SET status = 'RETIRING';", "invalid signing-key lifecycle transition"),
-                ("DELETE FROM catalog_security.public_keys;", "append-only"),
+                ("UPDATE catalog_security.public_keys SET public_key = " + key(7) + ";", "only by the key API"),
+                ("UPDATE catalog_security.public_keys SET status = 'REVOKED', revoked_at = now();", "only by the key API"),
+                ("DELETE FROM catalog_security.public_keys;", "only by the key API"),
+                (f"INSERT INTO catalog_security.public_keys (key_id, public_key, not_before, not_after) VALUES ('x', {key(9)}, now(), now() + interval '1 day');", "only by the key API"),
                 ("TRUNCATE catalog_security.public_keys CASCADE;", "append-only"),
                 ("UPDATE catalog_security.key_audit_log SET reason = 'edited';", "append-only"),
                 ("DELETE FROM catalog_security.key_audit_log;", "append-only"),
                 ("TRUNCATE catalog_security.key_audit_log;", "append-only"),
                 ("UPDATE catalog_security.installer_state SET installer_version = 9;", "append-only")):
-            self.assertFails(run(self.db, stmt), "42501" if "invalid" not in needle else "23514", needle)
+            self.assertFails(run(self.db, stmt), "42501", needle)
         self.assertEqual(self.q("SELECT status FROM catalog_security.public_keys"), "PENDING")
         self.assertEqual(self.counts(), "1|1")
         self.verify()
@@ -230,11 +238,12 @@ class KeyAuthorizationTests(RegistryCase):
 @needs_db
 class KeyAuditAtomicityTests(RegistryCase):
     def test_key_change_without_a_paired_audit_row_cannot_commit(self):
-        self.assertFails(run(self.db, f"INSERT INTO catalog_security.public_keys (key_id, public_key, not_before, not_after) VALUES ('x', {key(5)}, now(), now() + interval '1 day');"),
+        reg = "pinmarket_key_registry"
+        self.assertFails(run(self.db, f"INSERT INTO catalog_security.public_keys (key_id, public_key, not_before, not_after) VALUES ('x', {key(5)}, now(), now() + interval '1 day');", role=reg),
                          "23514", "no paired key_audit_log row")
         self.assertOk(self.register())
         # a legal transition done directly (no audit row) is also refused at commit
-        self.assertFails(run(self.db, "UPDATE catalog_security.public_keys SET status = 'ACTIVE', activated_at = clock_timestamp() WHERE key_id = 'k1';"),
+        self.assertFails(run(self.db, "UPDATE catalog_security.public_keys SET status = 'ACTIVE', activated_at = clock_timestamp() WHERE key_id = 'k1';", role=reg),
                          "23514", "no paired key_audit_log row")
         self.assertEqual(self.q("SELECT status FROM catalog_security.public_keys"), "PENDING")
         self.assertEqual(self.counts(), "1|1")
@@ -244,7 +253,7 @@ class KeyAuditAtomicityTests(RegistryCase):
             INSERT INTO catalog_security.public_keys (key_id, public_key, not_before, not_after) VALUES ('x', {key(5)}, now(), now() + interval '1 day');
             INSERT INTO catalog_security.key_audit_log (key_id, operation, old_status, new_status, reason, public_key_sha256, operator_session_user, backend_pid, txid, occurred_at)
               VALUES ('x', 'TRANSITION', 'PENDING', 'ACTIVE', 'wrong shape', sha256({key(5)}), 'someone', 1, txid_current(), now());
-            COMMIT;""")
+            COMMIT;""", role="pinmarket_key_registry")
         self.assertFails(proc, "23514", "no paired key_audit_log row")
         self.assertEqual(self.counts(), "0|0")
 
@@ -359,7 +368,7 @@ class KeyRegistryDriftTests(RegistryCase):
 
     def test_function_owner_drift(self):
         self.assertDrift("ALTER FUNCTION catalog_security.register_public_key(text, bytea, timestamptz, timestamptz, text) OWNER TO pinmarket_owner",
-                         "register_public_key", "owner expected pinmarket_verifier")
+                         "register_public_key", "owner expected pinmarket_key_registry")
 
     def test_execute_granted_to_runtime_or_public(self):
         self.assertDrift("GRANT EXECUTE ON FUNCTION catalog_security.register_public_key(text, bytea, timestamptz, timestamptz, text) TO pinmarket_runtime",
@@ -382,7 +391,7 @@ class KeyRegistryDriftTests(RegistryCase):
         self.assertDrift("GRANT USAGE ON SCHEMA catalog_security TO pinmarket_runtime", "schema catalog_security: ACL expected", "must be denied")
 
     def test_table_owner_drift(self):
-        self.assertDrift("ALTER TABLE catalog_security.public_keys OWNER TO pinmarket_owner", "public_keys", "owner expected pinmarket_verifier")
+        self.assertDrift("ALTER TABLE catalog_security.public_keys OWNER TO pinmarket_owner", "public_keys", "owner expected pinmarket_key_registry")
 
     def test_check_constraint_dropped(self):
         self.assertDrift("ALTER TABLE catalog_security.public_keys DROP CONSTRAINT public_keys_public_key_shape", "public_keys_public_key_shape")
@@ -426,7 +435,15 @@ class UpgradeV1ToV2Tests(DbCase):
     blocks the upgrade BEFORE any DDL; the upgrade never re-applies v1 objects."""
     V1 = Path(__file__).resolve().parent / "fixtures" / "installer_v1" / "manifest.json"
 
+    def install(self, **kw):
+        # the operator flow is `install --phase all` (roles first: creates pinmarket_key_registry, then the verified upgrade)
+        return installer.install("all", dsn=self.dsn, psql=h.PSQL, **kw)
+
+    def roles_phase(self):
+        installer.install("roles", dsn=self.dsn, psql=h.PSQL)   # additive: only creates the missing pinmarket_key_registry role
+
     def install_v1(self):
+        h.sh("DROP ROLE IF EXISTS pinmarket_key_registry", check=False)   # roles are cluster-global; a real v1 estate has none
         installer.install("objects", dsn=self.dsn, psql=h.PSQL, manifest_path=self.V1)
 
     def test_v1_fixture_is_exactly_the_pinned_previous_manifest(self):
@@ -464,6 +481,7 @@ class UpgradeV1ToV2Tests(DbCase):
     def test_drifted_v1_state_blocks_the_upgrade_before_any_ddl(self):
         self.install_v1()
         self.sql("GRANT EXECUTE ON FUNCTION public.catalog_product_category_initial_assignment_fn() TO pinmarket_runtime")
+        self.roles_phase()
         before = _snap(self.db)
         err = self.expect(installer.EXIT_DRIFT, "VERIFY FAILED", self.install)
         self.assertIn("catalog_product_category_initial_assignment_fn", str(err))
@@ -473,6 +491,7 @@ class UpgradeV1ToV2Tests(DbCase):
     def test_upgrade_does_not_silently_repair_v1_attribute_drift(self):
         self.install_v1()
         self.sql("ALTER FUNCTION public.catalog_product_category_initial_assignment_fn() SET search_path = public")
+        self.roles_phase()
         before = _snap(self.db)
         self.expect(installer.EXIT_DRIFT, "proconfig", self.install)
         self.assertEqual(_snap(self.db), before)
@@ -481,7 +500,7 @@ class UpgradeV1ToV2Tests(DbCase):
         self.install_v1()
         self.sql("GRANT pg_read_all_data TO pinmarket_migrator")
         before = _snap(self.db)
-        self.expect(installer.EXIT_DRIFT, "VERIFY FAILED", self.install)
+        self.expect(installer.EXIT_PRECONDITION, "unexpected membership", self.install)   # the roles phase refuses first
         self.assertEqual(_snap(self.db), before)
 
     def test_v1_state_with_a_different_checksum_is_not_upgraded(self):
@@ -490,6 +509,7 @@ class UpgradeV1ToV2Tests(DbCase):
                  "ALTER TABLE catalog_security.installer_state DISABLE TRIGGER USER; "
                  "UPDATE catalog_security.installer_state SET manifest_sha256 = repeat('0', 64); "
                  "ALTER TABLE catalog_security.installer_state ENABLE TRIGGER USER")
+        self.roles_phase()
         before = _snap(self.db)
         self.expect(installer.EXIT_PRECONDITION, "upgrades only the pinned version", self.install)
         self.assertEqual(_snap(self.db), before)
@@ -517,3 +537,89 @@ class UpgradeV1ToV2Tests(DbCase):
         self.install_v1()
         self.install()
         self.expect(installer.EXIT_DRIFT, "installer_state", installer.verify, dsn=self.dsn, psql=h.PSQL, manifest_path=self.V1)
+
+
+@needs_db
+class KeyOwnershipBypassTests(RegistryCase):
+    """Security gate after Stage 3: owning the schema/verifier identity must not be a bypass of the key API.
+    Cause found in the first Stage 3 design: the key tables were owned by pinmarket_verifier, and ownership implies
+    DML, so `session pinmarket_verifier` + forged-but-matching audit row COMMITTED (guards only saw the audit row,
+    not who wrote it).  Fix: sole writer = NOLOGIN pinmarket_key_registry (owner of tables + API functions); verifier
+    owns no key table; identity guards check current_user."""
+
+    FORGED_REGISTER = f"""BEGIN;
+        INSERT INTO catalog_security.public_keys (key_id, public_key, not_before, not_after) VALUES ('x', {key(9)}, now(), now() + interval '1 day');
+        INSERT INTO catalog_security.key_audit_log (key_id, operation, old_status, new_status, reason, public_key_sha256, operator_session_user, backend_pid, txid, occurred_at)
+          VALUES ('x', 'REGISTER', NULL, 'PENDING', 'forged', sha256({key(9)}), 'forger', 1, txid_current(), now());
+        COMMIT;"""
+    FORGED_TRANSITION = f"""BEGIN;
+        UPDATE catalog_security.public_keys SET status = 'ACTIVE', activated_at = clock_timestamp() WHERE key_id = 'k1';
+        INSERT INTO catalog_security.key_audit_log (key_id, operation, old_status, new_status, reason, public_key_sha256, operator_session_user, backend_pid, txid, occurred_at)
+          VALUES ('k1', 'TRANSITION', 'PENDING', 'ACTIVE', 'forged', sha256({key(1)}), 'forger', 1, txid_current(), now());
+        COMMIT;"""
+
+    def test_verifier_session_with_matching_audit_cannot_register_or_transition(self):
+        self.assertOk(self.register())
+        before = self.counts()
+        self.assertFails(run(self.db, self.FORGED_REGISTER, session_user="pinmarket_verifier"), "42501", "permission denied for table")
+        self.assertFails(run(self.db, self.FORGED_TRANSITION, session_user="pinmarket_verifier"), "42501", "permission denied for table")
+        self.assertEqual(self.counts(), before)
+        self.assertEqual(self.q("SELECT status FROM catalog_security.public_keys"), "PENDING")
+
+    def test_superuser_with_matching_audit_is_stopped_by_the_identity_guards(self):
+        self.assertOk(self.register())
+        before = self.counts()
+        self.assertFails(run(self.db, self.FORGED_REGISTER), "42501", "only by the key API")
+        self.assertFails(run(self.db, self.FORGED_TRANSITION), "42501", "only by the key API")
+        # the audit table itself cannot be forged directly either
+        self.assertFails(run(self.db, f"INSERT INTO catalog_security.key_audit_log (key_id, operation, old_status, new_status, reason, public_key_sha256, operator_session_user, backend_pid, txid, occurred_at) "
+                                      f"VALUES ('k1', 'TRANSITION', 'PENDING', 'ACTIVE', 'forged', sha256({key(1)}), 'f', 1, txid_current(), now());"), "42501", "only by the key API")
+        self.assertEqual(self.counts(), before)
+
+    def test_verifier_owns_no_key_object_and_has_no_privilege_on_it(self):
+        self.assertEqual(self.q("SELECT string_agg(c.relname, ',' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                "WHERE n.nspname = 'catalog_security' AND pg_get_userbyid(c.relowner) = 'pinmarket_verifier' AND c.relkind IN ('r','S')"),
+                         "installer_state,installer_state_id_seq")
+        self.assertEqual(self.q("SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+                                "WHERE n.nspname = 'catalog_security' AND pg_get_userbyid(p.proowner) = 'pinmarket_key_registry'"),
+                         "public_keys_audit_pairing_fn,register_public_key,transition_key_status")
+        for table in ("public_keys", "key_audit_log"):
+            self.assertEqual(self.q(f"SELECT has_table_privilege('pinmarket_verifier', 'catalog_security.{table}', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')"), "f")
+        for fn in ("register_public_key(text,bytea,timestamptz,timestamptz,text)", "transition_key_status(text,text,text)"):
+            self.assertEqual(self.q(f"SELECT has_function_privilege('pinmarket_verifier', 'catalog_security.{fn}', 'EXECUTE')"), "f")
+
+    def test_verifier_cannot_take_the_registry_role_or_change_the_tables(self):
+        self.assertOk(self.register())
+        # (SET ROLE is judged from the catalog: after SET SESSION AUTHORIZATION psql keeps the *authenticated* user's
+        # superuser status for SET ROLE, so executing it would not model a real non-superuser session)
+        self.assertEqual(self.q("SELECT pg_has_role('pinmarket_verifier', 'pinmarket_key_registry', 'USAGE')::text||pg_has_role('pinmarket_verifier', 'pinmarket_key_registry', 'SET')::text"), "falsefalse")
+        for stmt, needle in (("ALTER TABLE catalog_security.public_keys DISABLE TRIGGER ALL;", "must be owner"),
+                             ("ALTER TABLE catalog_security.public_keys OWNER TO pinmarket_verifier;", "must be owner"),
+                             # a SCHEMA owner may DROP any table in its schema and CREATE look-alikes: the verifier must not own the schema
+                             ("DROP TABLE catalog_security.key_audit_log CASCADE;", "must be owner"),
+                             ("DROP TABLE catalog_security.public_keys CASCADE;", "must be owner"),
+                             ("CREATE TABLE catalog_security.public_keys_shadow (x int);", "permission denied for schema"),
+                             ("DROP SCHEMA catalog_security CASCADE;", "must be owner"),
+                             ("ALTER SCHEMA catalog_security OWNER TO pinmarket_verifier;", "must be owner")):
+            self.assertFails(run(self.db, "\\set ON_ERROR_STOP 1\n" + stmt, session_user="pinmarket_verifier"), "42501", needle)
+        run(self.db, "GRANT INSERT ON catalog_security.public_keys TO pinmarket_verifier;", session_user="pinmarket_verifier")   # WARNING only: no grant option
+        self.assertEqual(self.q("SELECT has_table_privilege('pinmarket_verifier', 'catalog_security.public_keys', 'INSERT')"), "f")
+        self.verify()
+
+    def test_operators_cannot_become_the_registry_role(self):
+        for who in (OPERATOR, "pinmarket_key_admin", "pinmarket_runtime", "pinmarket_migrator", "pinmarket_verifier"):
+            self.assertEqual(self.q(f"SELECT pg_has_role('{who}', 'pinmarket_key_registry', 'USAGE')::text||pg_has_role('{who}', 'pinmarket_key_registry', 'SET')::text"), "falsefalse", who)
+
+    def test_schema_is_owned_by_the_registry_role_not_the_verifier(self):
+        self.assertEqual(self.q("SELECT pg_get_userbyid(nspowner) FROM pg_namespace WHERE nspname = 'catalog_security'"), "pinmarket_key_registry")
+        self.assertEqual(self.q("SELECT has_schema_privilege('pinmarket_verifier', 'catalog_security', 'USAGE')::text||has_schema_privilege('pinmarket_verifier', 'catalog_security', 'CREATE')::text"), "truefalse")
+
+    def test_registry_role_is_nologin_and_has_no_memberships(self):
+        self.assertEqual(self.q("SELECT rolcanlogin::text||rolsuper::text||rolcreaterole::text||rolcreatedb::text||rolbypassrls::text FROM pg_roles WHERE rolname = 'pinmarket_key_registry'"), "falsefalsefalsefalsefalse")
+        self.assertEqual(self.q("SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid IN (m.roleid, m.member) WHERE r.rolname = 'pinmarket_key_registry'"), "0")
+
+    def test_documented_residual_a_superuser_can_impersonate_the_registry_role(self):
+        # PostgreSQL superusers bypass every privilege check and may SET ROLE to any role; that is outside the threat
+        # model (a superuser can also drop the triggers).  Pinned here so the limit is explicit, not silent.
+        self.assertOk(run(self.db, self.FORGED_REGISTER, role="pinmarket_key_registry"))
+        self.assertEqual(self.counts(), "1|1")

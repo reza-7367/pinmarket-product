@@ -17,6 +17,7 @@ from ops.catalog_security_installer.migration_bodies import body_sha256  # noqa:
 
 OWNER, MIGRATOR, RUNTIME = "pinmarket_owner", "pinmarket_migrator", "pinmarket_runtime"
 VERIFIER, WRITER, KEY_ADMIN = "pinmarket_verifier", "pinmarket_initial_history_writer", "pinmarket_key_admin"
+KEY_REGISTRY = "pinmarket_key_registry"
 OPERATOR = "pinmarket_key_operator"
 SEARCH_PATH = "search_path=pg_catalog, public, pg_temp"
 HIST_FN = "catalog_product_category_initial_assignment_fn"
@@ -45,9 +46,9 @@ def body_sha(name):
     return hashlib.sha256(m.group(1).encode("utf-8")).hexdigest()
 
 
-def sec_fn(name, args, returns, secdef, acl, search_path="search_path=pg_catalog, pg_temp"):
+def sec_fn(name, args, returns, secdef, acl, search_path="search_path=pg_catalog, pg_temp", owner=VERIFIER):
     return {"schema": "catalog_security", "name": name, "args": args, "returns": returns, "language": "plpgsql",
-            "owner": VERIFIER, "security_definer": secdef, "config": [search_path], "acl": acl,
+            "owner": owner, "security_definer": secdef, "config": [search_path], "acl": acl,
             "body_sha256": body_sha(name)}
 
 
@@ -86,13 +87,14 @@ def build():
         legacy_fn("catalog_product_category_assignment_immutable_fn"),
         hist, guard,
         sec_fn("append_only_guard_fn", "", "trigger", False, [f"{VERIFIER}=X/{VERIFIER}"]),
+        sec_fn("key_registry_insert_guard_fn", "", "trigger", False, [f"{VERIFIER}=X/{VERIFIER}"]),
         sec_fn("public_keys_guard_fn", "", "trigger", False, [f"{VERIFIER}=X/{VERIFIER}"]),
-        sec_fn("public_keys_audit_pairing_fn", "", "trigger", True, [f"{VERIFIER}=X/{VERIFIER}"]),
+        sec_fn("public_keys_audit_pairing_fn", "", "trigger", True, [f"{KEY_REGISTRY}=X/{KEY_REGISTRY}"], owner=KEY_REGISTRY),
         sec_fn("register_public_key",
                "p_key_id text, p_public_key bytea, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_reason text",
-               "bigint", True, sorted([f"{VERIFIER}=X/{VERIFIER}", f"{KEY_ADMIN}=X/{VERIFIER}"]), SP_KEYS),
+               "bigint", True, sorted([f"{KEY_REGISTRY}=X/{KEY_REGISTRY}", f"{KEY_ADMIN}=X/{KEY_REGISTRY}"]), SP_KEYS, owner=KEY_REGISTRY),
         sec_fn("transition_key_status", "p_key_id text, p_new_status text, p_reason text",
-               "bigint", True, sorted([f"{VERIFIER}=X/{VERIFIER}", f"{KEY_ADMIN}=X/{VERIFIER}"]), SP_KEYS),
+               "bigint", True, sorted([f"{KEY_REGISTRY}=X/{KEY_REGISTRY}", f"{KEY_ADMIN}=X/{KEY_REGISTRY}"]), SP_KEYS, owner=KEY_REGISTRY),
     ]
     P = "public."
     triggers = [
@@ -113,11 +115,13 @@ def build():
         ]},
         {"table": "catalog_security.public_keys", "expected": [
             trig("public_keys_guard", "catalog_security.public_keys_guard_fn", 27, deferred=False),
+            trig("public_keys_insert_guard", "catalog_security.key_registry_insert_guard_fn", 7, deferred=False),
             trig("public_keys_no_truncate", "catalog_security.append_only_guard_fn", 34, deferred=False),
             trig("public_keys_audit_pairing", "catalog_security.public_keys_audit_pairing_fn", 21, deferred=True),
         ]},
         {"table": "catalog_security.key_audit_log", "expected": [
             trig("key_audit_log_no_update_delete", "catalog_security.append_only_guard_fn", 27, deferred=False),
+            trig("key_audit_log_insert_guard", "catalog_security.key_registry_insert_guard_fn", 7, deferred=False),
             trig("key_audit_log_no_truncate", "catalog_security.append_only_guard_fn", 34, deferred=False),
         ]},
     ]
@@ -133,13 +137,14 @@ def build():
     manifest = {
         "installer_version": 2,
         "previous_manifest_sha256": previous_sha(),
-        "description": "F1 catalog_security Installer v2: v1 (roles, closed memberships, installer_state, history trigger-function conversion) plus the signing-key registry (public_keys, append-only key_audit_log, register_public_key, transition_key_status). No cryptographic verification, no ledgers, no Runtime EXECUTE. Does NOT enable Product Create.",
+        "description": "F1 catalog_security Installer v2: v1 (roles, closed memberships, installer_state, history trigger-function conversion) plus the signing-key registry (public_keys, append-only key_audit_log, register_public_key, transition_key_status; sole writer = NOLOGIN role pinmarket_key_registry). No cryptographic verification, no ledgers, no Runtime EXECUTE. Does NOT enable Product Create.",
         "names": {"owner": OWNER, "migrator": MIGRATOR, "runtime": RUNTIME, "verifier": VERIFIER,
-                  "writer": WRITER, "key_admin": KEY_ADMIN},
+                  "writer": WRITER, "key_admin": KEY_ADMIN, "key_registry": KEY_REGISTRY},
         "roles": [
             {"name": OWNER, "login": False, "config": []}, {"name": MIGRATOR, "login": True, "config": []},
             {"name": RUNTIME, "login": True, "config": []}, {"name": VERIFIER, "login": False, "config": []},
             {"name": WRITER, "login": False, "config": []}, {"name": KEY_ADMIN, "login": False, "config": []},
+            {"name": KEY_REGISTRY, "login": False, "config": []},
             {"name": OPERATOR, "login": True, "optional": True, "config": []},
         ],
         "event_triggers": [],
@@ -151,13 +156,14 @@ def build():
         "domain_tables": [{"name": "catalog_product"}, {"name": "catalog_productcategoryassignment"}],
         "managed_trigger_function": {"schema": "public", "name": HIST_FN, "args": "", "body_sha256": hist["body_sha256"]},
         "schema": {
-            "acl": sorted([f"{VERIFIER}=U/{VERIFIER}", f"{KEY_ADMIN}=U/{VERIFIER}"]),
+            "owner": KEY_REGISTRY,
+            "acl": sorted([f"{KEY_REGISTRY}=U/{KEY_REGISTRY}", f"{KEY_ADMIN}=U/{KEY_REGISTRY}", f"{VERIFIER}=U/{KEY_REGISTRY}"]),
             "relations": sorted(["installer_state", "installer_state_id_seq", "installer_state_pkey",
                                  "public_keys", "public_keys_pkey", "public_keys_public_key_key",
                                  "key_audit_log", "key_audit_log_audit_id_seq", "key_audit_log_pkey", "key_audit_log_key_id_idx"]),
             "table_acls": [{"name": "catalog_security.installer_state", "acl": []},
-                           {"name": "catalog_security.public_keys", "acl": []},
-                           {"name": "catalog_security.key_audit_log", "acl": []}],
+                           {"name": "catalog_security.public_keys", "acl": [], "owner": KEY_REGISTRY},
+                           {"name": "catalog_security.key_audit_log", "acl": [], "owner": KEY_REGISTRY}],
         },
         "functions": functions,
         "table_defs": TABLE_DEFS,
@@ -167,20 +173,25 @@ def build():
              "denied": [deny_sec_use, deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns},
             {"role": RUNTIME, "owned": [],
              "denied": [deny_sec_use, deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns},
-            {"role": VERIFIER, "privileges": [], "owned": [
+            {"role": VERIFIER, "owned": [
                 "function catalog_security.installer_state_guard_fn()",
                 "function catalog_security.append_only_guard_fn()",
                 "function catalog_security.public_keys_guard_fn()",
+                "function catalog_security.key_registry_insert_guard_fn()",
+                "sequence catalog_security.installer_state_id_seq",
+                "table catalog_security.installer_state"],
+             "privileges": ["schema catalog_security:USAGE"],
+             "denied": [deny_sec_create, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns},
+            {"role": KEY_REGISTRY, "owned": [
+                "schema catalog_security",
                 "function catalog_security.public_keys_audit_pairing_fn()",
                 f"function {REG_SIG}",
                 f"function {TRN_SIG}",
-                "schema catalog_security",
-                "sequence catalog_security.installer_state_id_seq",
                 "sequence catalog_security.key_audit_log_audit_id_seq",
-                "table catalog_security.installer_state",
                 "table catalog_security.public_keys",
                 "table catalog_security.key_audit_log"],
-             "denied": [deny_sec_create, deny_hist_fn, deny_pub_create]},
+             "privileges": [],   # schema USAGE is the owner's own
+             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create]},
             {"role": WRITER, "owned": [f"function {HIST_SIG}"],
              "privileges": ["schema public:USAGE", f"sequence public.{SEQ}:USAGE",
                             "table public.catalog_product:SELECT",

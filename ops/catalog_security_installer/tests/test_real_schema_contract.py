@@ -177,7 +177,7 @@ class RealSchemaContractTests(DbCase):
         self.assertEqual(tables, "installer_state,key_audit_log,public_keys", "key registry exists (step 3); ledgers are not provisioned yet (step 4)")
         funcs = self.q("SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
                        "WHERE n.nspname = 'catalog_security'")
-        self.assertEqual(funcs, "append_only_guard_fn,installer_state_guard_fn,public_keys_audit_pairing_fn,public_keys_guard_fn,register_public_key,transition_key_status",
+        self.assertEqual(funcs, "append_only_guard_fn,installer_state_guard_fn,key_registry_insert_guard_fn,public_keys_audit_pairing_fn,public_keys_guard_fn,register_public_key,transition_key_status",
                          "verify_and_parse/consume_signed_command do not exist yet (step 5)")
         self.assertEqual(self.q("SELECT count(*) FROM pg_extension WHERE extname = 'pgsodium'"), "0")
         self.assertEqual(self.q("SELECT has_schema_privilege('pinmarket_runtime', 'catalog_security', 'USAGE')"), "f")

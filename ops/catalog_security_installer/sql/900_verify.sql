@@ -53,7 +53,8 @@ BEGIN
         END IF;
     END LOOP;
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname LIKE 'pinmarket\_%' LOOP
-        IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(m -> 'roles') e WHERE e ->> 'name' = r.rolname) THEN
+        IF NOT EXISTS (SELECT 1 FROM jsonb_array_elements(m -> 'roles') e WHERE e ->> 'name' = r.rolname)
+           AND r.rolname <> ALL (string_to_array(coalesce(current_setting('pm.verify_new_roles', true), ''), ',')) THEN
             v := v || format('role %s: unexpected pinmarket_* role', r.rolname);
         END IF;
     END LOOP;
@@ -111,8 +112,8 @@ BEGIN
     IF NOT FOUND THEN
         v := v || 'schema catalog_security: missing'::text;
     ELSE
-        IF r.owner IS DISTINCT FROM nm_verifier THEN
-            v := v || format('schema catalog_security: owner expected %s got %s', nm_verifier, r.owner);
+        IF r.owner IS DISTINCT FROM coalesce(m #>> '{schema,owner}', nm_verifier) THEN
+            v := v || format('schema catalog_security: owner expected %s got %s', coalesce(m #>> '{schema,owner}', nm_verifier), r.owner);
         END IF;
         exp := coalesce((SELECT string_agg(x, ',' ORDER BY x COLLATE "C") FROM jsonb_array_elements_text(m #> '{schema,acl}') x), 'NULL');
         SELECT string_agg(a::text, ',' ORDER BY a::text COLLATE "C") INTO got
@@ -136,8 +137,8 @@ BEGIN
         IF NOT FOUND OR r.owner IS NULL THEN
             v := v || format('table %s: missing', j ->> 'name');
         ELSE
-            IF r.owner <> nm_verifier THEN
-                v := v || format('table %s: owner expected %s got %s', j ->> 'name', nm_verifier, r.owner);
+            IF r.owner <> coalesce(j ->> 'owner', nm_verifier) THEN
+                v := v || format('table %s: owner expected %s got %s', j ->> 'name', coalesce(j ->> 'owner', nm_verifier), r.owner);
             END IF;
             IF coalesce(r.acl, 'NULL') <> coalesce((SELECT string_agg(x, ',' ORDER BY x COLLATE "C") FROM jsonb_array_elements_text(j -> 'acl') x), 'NULL') THEN
                 v := v || format('table %s: ACL drift (got %s)', j ->> 'name', coalesce(r.acl, 'NULL'));

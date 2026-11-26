@@ -20,6 +20,11 @@ Tables have empty ACLs. `pinmarket_key_admin` has schema USAGE + EXECUTE on the 
 ## Installer v2
 Manifest version 2 pins `previous_manifest_sha256` of `manifest_v1.json`. Modes: apply (fresh), upgrade (installed state must be exactly pinned v1; verified against `manifest_v1.json` BEFORE any DDL; v1 objects never re-applied), skip (same version: verify only). Drift in v1 state, wrong checksum, tampered previous manifest, or newer-than-package state → refused without change. Verify gained `table_defs` (columns, constraints, indexes, relkind/RLS), trigger deferrability, exact function/ACL/ownership/privilege census.
 
+## Security gate (post-Stage 3 review)
+Finding (test-proven on PG16): with the tables owned by `pinmarket_verifier`, a session as that role could INSERT/UPDATE a key row plus a forged, matching `key_audit_log` row in one transaction and COMMIT — the pairing trigger checks that an audit row exists, not who wrote it. Cause (PostgreSQL): an owner has all DML privileges implicitly, and a SCHEMA owner may additionally DROP any object in the schema and CREATE look-alike tables (so the verifier, owner of `catalog_security`, could even replace the registry).
+Fix (v2 amended before any real deployment; `manifest_v1.json` untouched): new NOLOGIN role `pinmarket_key_registry` (no members, no memberships) owns the schema, both key tables, the key sequence, the pairing function and the two API functions; the verifier keeps schema USAGE and owns only `installer_state` and the INVOKER guard functions, with no privilege on the key tables or API. Defence in depth: BEFORE INSERT/UPDATE/DELETE identity triggers reject any writer whose `current_user` is not `pinmarket_key_registry` (this stops a superuser that has not deliberately `SET ROLE`d). Upgrade: the roles phase adds the new role; the pre-upgrade verification of the v1 state tolerates exactly the roles that exist only in the new manifest.
+Residual (explicit, test-pinned): a PostgreSQL superuser can `SET ROLE pinmarket_key_registry` or disable triggers; superusers are outside this threat model. Stage 5 `verify_and_parse` must be granted SELECT on `public_keys` only (never DML) by the registry role.
+
 ## New decisions (none conflicts with Frozen/Amendment 001)
 - D-S3-1 Key registry lives in `catalog_security`, owned by the verifier role.
 - D-S3-2 Audit pairing by deferred constraint trigger on `txid_current()`.
@@ -28,6 +33,8 @@ Manifest version 2 pins `previous_manifest_sha256` of `manifest_v1.json`. Modes:
 - D-S3-5 Operator identity = `session_user`, membership checked in-function.
 - D-S3-6 Expired keys cannot activate but can be revoked.
 - D-S3-7 Key material is never returned by the API.
+- D-S3-8 Sole writer/owner of schema + key objects = `pinmarket_key_registry` (separate from the verifier); identity triggers on `current_user`.
+- D-S3-9 A manifest may add roles; the upgrade pre-verification tolerates only roles new in the current manifest.
 
 ## Stage 5 hooks / limitations
 `verify_and_parse` will read `public_keys` as verifier-owned SECURITY DEFINER code and accept ACTIVE/RETIRING keys within `[not_before, not_after]`. Not implemented: crypto, ledgers, consume. Constraint deparse text is compared against the manifest; PG18 CI is the arbiter. Tests ran on PG16 locally; PG18 CI pending at time of writing.

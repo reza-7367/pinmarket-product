@@ -1,5 +1,5 @@
 {
-  "description": "F1 catalog_security Installer v2: v1 (roles, closed memberships, installer_state, history trigger-function conversion) plus the signing-key registry (public_keys, append-only key_audit_log, register_public_key, transition_key_status). No cryptographic verification, no ledgers, no Runtime EXECUTE. Does NOT enable Product Create.",
+  "description": "F1 catalog_security Installer v2: v1 (roles, closed memberships, installer_state, history trigger-function conversion) plus the signing-key registry (public_keys, append-only key_audit_log, register_public_key, transition_key_status; sole writer = NOLOGIN role pinmarket_key_registry). No cryptographic verification, no ledgers, no Runtime EXECUTE. Does NOT enable Product Create.",
   "domain_tables": [
     {
       "name": "catalog_product"
@@ -11,8 +11,8 @@
   "event_triggers": [],
   "files": {
     "sql/010_roles.sql": "978ea3e7ef222362cfa5196bb4044885a3a710eeac30041a7248a6e6f84c44c0",
-    "sql/020_objects.sql": "b4122cc3fb8f0fb0d26f3ad5994c3592d8d79b52ebebbbd0e555e9a8fa7e1dbb",
-    "sql/900_verify.sql": "c97750bdca83d307009635ba67fd0949a319f479030a05b87e70ebe67bd2baf0"
+    "sql/020_objects.sql": "c4c5be8d7609fd763864e04be3595c4ee1bc80878a7e2e08cb872f8822deddae",
+    "sql/900_verify.sql": "fbe8033669963ad6def4c4ab464298beddc98d13e71e8240ed979f38b1c5c7ed"
   },
   "functions": [
     {
@@ -140,7 +140,23 @@
         "pinmarket_verifier=X/pinmarket_verifier"
       ],
       "args": "",
-      "body_sha256": "f573547d17dd7d1fb1fa16c60e829de5154a0fc0444362102595fe65c89b1ebd",
+      "body_sha256": "b1e9dba0ba319dd65477fdeb4174ec3b4537d4f9192bccffa470b720e28d1ec8",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "key_registry_insert_guard_fn",
+      "owner": "pinmarket_verifier",
+      "returns": "trigger",
+      "schema": "catalog_security",
+      "security_definer": false
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "",
+      "body_sha256": "91f7f2d87f05a74f4591ecb7a6ecb469c8c827bb2ecf2709c1f2fedff24eefd8",
       "config": [
         "search_path=pg_catalog, pg_temp"
       ],
@@ -153,7 +169,7 @@
     },
     {
       "acl": [
-        "pinmarket_verifier=X/pinmarket_verifier"
+        "pinmarket_key_registry=X/pinmarket_key_registry"
       ],
       "args": "",
       "body_sha256": "219281547353d3f1da208f23c40d891629895182811dc7421d460379f5a73ff0",
@@ -162,15 +178,15 @@
       ],
       "language": "plpgsql",
       "name": "public_keys_audit_pairing_fn",
-      "owner": "pinmarket_verifier",
+      "owner": "pinmarket_key_registry",
       "returns": "trigger",
       "schema": "catalog_security",
       "security_definer": true
     },
     {
       "acl": [
-        "pinmarket_key_admin=X/pinmarket_verifier",
-        "pinmarket_verifier=X/pinmarket_verifier"
+        "pinmarket_key_admin=X/pinmarket_key_registry",
+        "pinmarket_key_registry=X/pinmarket_key_registry"
       ],
       "args": "p_key_id text, p_public_key bytea, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_reason text",
       "body_sha256": "1cb457164590e9f969530dff157a974114319dad3e30b340c60f8852404c8079",
@@ -179,15 +195,15 @@
       ],
       "language": "plpgsql",
       "name": "register_public_key",
-      "owner": "pinmarket_verifier",
+      "owner": "pinmarket_key_registry",
       "returns": "bigint",
       "schema": "catalog_security",
       "security_definer": true
     },
     {
       "acl": [
-        "pinmarket_key_admin=X/pinmarket_verifier",
-        "pinmarket_verifier=X/pinmarket_verifier"
+        "pinmarket_key_admin=X/pinmarket_key_registry",
+        "pinmarket_key_registry=X/pinmarket_key_registry"
       ],
       "args": "p_key_id text, p_new_status text, p_reason text",
       "body_sha256": "744c3da7284cb09374b4b50890d700178154e4f9c6010c3b4c595565fe92d8c9",
@@ -196,7 +212,7 @@
       ],
       "language": "plpgsql",
       "name": "transition_key_status",
-      "owner": "pinmarket_verifier",
+      "owner": "pinmarket_key_registry",
       "returns": "bigint",
       "schema": "catalog_security",
       "security_definer": true
@@ -229,6 +245,7 @@
   ],
   "names": {
     "key_admin": "pinmarket_key_admin",
+    "key_registry": "pinmarket_key_registry",
     "migrator": "pinmarket_migrator",
     "owner": "pinmarket_owner",
     "runtime": "pinmarket_runtime",
@@ -362,24 +379,75 @@
           "kind": "schema",
           "object": "public",
           "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.public_keys",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.key_audit_log",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.transition_key_status(text,text,text)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [
         "function catalog_security.installer_state_guard_fn()",
         "function catalog_security.append_only_guard_fn()",
         "function catalog_security.public_keys_guard_fn()",
+        "function catalog_security.key_registry_insert_guard_fn()",
+        "sequence catalog_security.installer_state_id_seq",
+        "table catalog_security.installer_state"
+      ],
+      "privileges": [
+        "schema catalog_security:USAGE"
+      ],
+      "role": "pinmarket_verifier"
+    },
+    {
+      "denied": [
+        {
+          "kind": "schema",
+          "object": "catalog_security",
+          "privilege": "CREATE"
+        },
+        {
+          "kind": "table",
+          "object": "catalog_security.installer_state",
+          "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
+        },
+        {
+          "kind": "function",
+          "object": "public.catalog_product_category_initial_assignment_fn()",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "schema",
+          "object": "public",
+          "privilege": "CREATE"
+        }
+      ],
+      "owned": [
+        "schema catalog_security",
         "function catalog_security.public_keys_audit_pairing_fn()",
         "function catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
         "function catalog_security.transition_key_status(text,text,text)",
-        "schema catalog_security",
-        "sequence catalog_security.installer_state_id_seq",
         "sequence catalog_security.key_audit_log_audit_id_seq",
-        "table catalog_security.installer_state",
         "table catalog_security.public_keys",
         "table catalog_security.key_audit_log"
       ],
       "privileges": [],
-      "role": "pinmarket_verifier"
+      "role": "pinmarket_key_registry"
     },
     {
       "denied": [
@@ -520,6 +588,11 @@
     },
     {
       "config": [],
+      "login": false,
+      "name": "pinmarket_key_registry"
+    },
+    {
+      "config": [],
       "login": true,
       "name": "pinmarket_key_operator",
       "optional": true
@@ -527,9 +600,11 @@
   ],
   "schema": {
     "acl": [
-      "pinmarket_key_admin=U/pinmarket_verifier",
-      "pinmarket_verifier=U/pinmarket_verifier"
+      "pinmarket_key_admin=U/pinmarket_key_registry",
+      "pinmarket_key_registry=U/pinmarket_key_registry",
+      "pinmarket_verifier=U/pinmarket_key_registry"
     ],
+    "owner": "pinmarket_key_registry",
     "relations": [
       "installer_state",
       "installer_state_id_seq",
@@ -549,11 +624,13 @@
       },
       {
         "acl": [],
-        "name": "catalog_security.public_keys"
+        "name": "catalog_security.public_keys",
+        "owner": "pinmarket_key_registry"
       },
       {
         "acl": [],
-        "name": "catalog_security.key_audit_log"
+        "name": "catalog_security.key_audit_log",
+        "owner": "pinmarket_key_registry"
       }
     ]
   },
@@ -1000,6 +1077,16 @@
           "columns": [],
           "deferrable": false,
           "enabled": "O",
+          "function": "catalog_security.key_registry_insert_guard_fn",
+          "initdeferred": false,
+          "name": "public_keys_insert_guard",
+          "type": 7
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
           "function": "catalog_security.append_only_guard_fn",
           "initdeferred": false,
           "name": "public_keys_no_truncate",
@@ -1029,6 +1116,16 @@
           "initdeferred": false,
           "name": "key_audit_log_no_update_delete",
           "type": 27
+        },
+        {
+          "args": 0,
+          "columns": [],
+          "deferrable": false,
+          "enabled": "O",
+          "function": "catalog_security.key_registry_insert_guard_fn",
+          "initdeferred": false,
+          "name": "key_audit_log_insert_guard",
+          "type": 7
         },
         {
           "args": 0,
