@@ -1062,3 +1062,133 @@ class CatalogAdminBootstrapCommandTests(TestCase):
             ).count(),
             1,
         )
+
+
+class RevokeCatalogRoleLockOrderTests(TransactionTestCase):
+    """I-1 / G-17b (CL-1..CL-4): revoke_catalog_role locks assignments in ascending pk order.
+
+    The actor holds an EDITOR assignment with the LOWER pk (the revoke target) and a GLOBAL
+    ADMIN assignment with the HIGHER pk (the authority). A concurrent transaction that locks the
+    actor's assignments in ascending pk order (the order F1 and every permission helper use)
+    used to deadlock with the old revoke, which locked the authority first.
+    """
+
+    reset_sequences = True
+
+    def setUp(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("This lock-order regression requires PostgreSQL.")
+        ensure_test_catalog_permissions()
+        self.actor = User.objects.create_user("09120000941", password="test-only")
+        self.other = User.objects.create_user("09120000942", password="test-only")
+        self.category = Category.objects.create()
+        with catalog_scope_write():
+            self.global_scope = CatalogScope.objects.create(scope_type="GLOBAL")
+            self.category_scope = CatalogScope.objects.create(
+                scope_type="CATEGORY", category=self.category
+            )
+        with transaction.atomic(), catalog_assignment_write():
+            # target first => lower pk than the authority
+            self.target = CatalogRoleAssignment.objects.create(
+                user=self.actor, role=CatalogRole.EDITOR, scope=self.category_scope
+            )
+            self.other_target = CatalogRoleAssignment.objects.create(
+                user=self.other, role=CatalogRole.EDITOR, scope=self.category_scope
+            )
+            self.authority = CatalogRoleAssignment.objects.create(
+                user=self.actor, role=CatalogRole.ADMIN, scope=self.global_scope
+            )
+        self.assertLess(self.target.pk, self.authority.pk)
+
+    def _run(self, target_pk):
+        """T1 holds the lowest pk, T2 revokes, then T1 takes the authority row (the old cycle)."""
+        t1_has_low = Event()
+        t2_started = Event()
+        t2_pid = Queue()
+        outcomes = Queue()
+        actor_id, low_pk, high_pk = self.actor.pk, self.target.pk, self.authority.pk
+
+        def t1():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:
+                        cursor.execute("SET LOCAL lock_timeout = '12s'")
+                    CatalogRoleAssignment.objects.select_for_update().get(pk=low_pk)
+                    t1_has_low.set()
+                    if not t2_started.wait(timeout=15):
+                        raise TimeoutError("revoke worker did not start")
+                    # wait until T2 is blocked on a row lock
+                    deadline = time.monotonic() + 8
+                    pid = t2_pid.get(timeout=5)
+                    while time.monotonic() < deadline:
+                        with connection.cursor() as cursor:
+                            cursor.execute(
+                                "SELECT wait_event_type FROM pg_stat_activity WHERE pid=%s", [pid]
+                            )
+                            row = cursor.fetchone()
+                        if row and row[0] == "Lock":
+                            break
+                        time.sleep(0.05)
+                    # the old order made T2 hold high_pk here => deadlock on this statement
+                    CatalogRoleAssignment.objects.select_for_update().get(pk=high_pk)
+                outcomes.put(("t1", "ok", None))
+            except BaseException as exc:
+                outcomes.put(("t1", "error", exc))
+            finally:
+                close_old_connections()
+
+        def t2():
+            close_old_connections()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '12s'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    t2_pid.put(cursor.fetchone()[0])
+                actor = User.objects.get(pk=actor_id)
+                assignment = CatalogRoleAssignment.objects.get(pk=target_pk)
+                if not t1_has_low.wait(timeout=10):
+                    raise TimeoutError("T1 did not lock")
+                t2_started.set()
+                revoke_catalog_role(actor=actor, assignment=assignment)
+                outcomes.put(("t2", "ok", None))
+            except BaseException as exc:
+                outcomes.put(("t2", "error", exc))
+            finally:
+                close_old_connections()
+
+        threads = [Thread(target=t1, daemon=True), Thread(target=t2, daemon=True)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=40)
+            self.assertFalse(thread.is_alive())
+        return {name: (state, exc) for name, state, exc in (outcomes.get_nowait(), outcomes.get_nowait())}
+
+    def test_self_revoke_of_lower_pk_assignment_does_not_deadlock(self):
+        result = self._run(self.target.pk)
+        self.assertEqual(result["t1"], ("ok", None), result)
+        self.assertEqual(result["t2"], ("ok", None), result)
+        self.target.refresh_from_db()
+        self.assertFalse(self.target.is_active)
+
+    def test_revoking_another_users_assignment_does_not_deadlock(self):
+        result = self._run(self.other_target.pk)
+        self.assertEqual(result["t1"], ("ok", None), result)
+        self.assertEqual(result["t2"], ("ok", None), result)
+        self.other_target.refresh_from_db()
+        self.assertFalse(self.other_target.is_active)
+
+    def test_self_revoke_is_still_allowed_and_authority_is_preserved(self):
+        revoke_catalog_role(actor=User.objects.get(pk=self.actor.pk), assignment=self.target)
+        self.target.refresh_from_db()
+        self.authority.refresh_from_db()
+        self.assertFalse(self.target.is_active)
+        self.assertTrue(self.authority.is_active)
+
+    def test_revoke_without_authority_is_denied(self):
+        outsider = User.objects.create_user("09120000943", password="test-only")
+        with self.assertRaises(PermissionDenied):
+            revoke_catalog_role(actor=outsider, assignment=self.target)
+        self.target.refresh_from_db()
+        self.assertTrue(self.target.is_active)

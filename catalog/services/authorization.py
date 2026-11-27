@@ -237,6 +237,16 @@ def require_catalog_permissions(actor, checks):
 
 def _catalog_scope_authority(user, target_scope, *, lock=False):
     """Return the narrowest active assignment that currently grants scope management."""
+    assignments = _catalog_scope_authority_candidates(user, target_scope)
+    if assignments is None:
+        return None
+    if lock:
+        assignments = assignments.select_for_update(of=("self",))
+    return assignments.first()
+
+
+def _catalog_scope_authority_candidates(user, target_scope):
+    """Ranked queryset of every assignment that could grant scope management (or None)."""
     if not getattr(user, "is_authenticated", False) or not getattr(user, "is_active", False):
         return None
 
@@ -295,9 +305,7 @@ def _catalog_scope_authority(user, target_scope, *, lock=False):
     assignments = assignments.filter(scope_match).annotate(
         _authority_rank=rank
     ).order_by("_authority_rank", "pk")
-    if lock:
-        assignments = assignments.select_for_update(of=("self",))
-    return assignments.first()
+    return assignments
 
 
 def _has_catalog_scope_permission(user, target_scope, *, lock=False):
@@ -517,11 +525,37 @@ def grant_catalog_role(*, actor, user, role, scope):
     return assignment
 
 
+def _lock_authority_and_target_assignments(actor, scope, target_pk):
+    """CL-1/CL-2: lock every authority candidate and the target in ONE ascending-pk statement.
+
+    Returns the authority re-selected from rows that are already locked (or None).
+    A candidate that appears between the discovery read and the lock is handled by
+    repeating the whole step, so no assignment is ever locked out of pk order.
+    """
+    for _ in range(5):
+        candidates = _catalog_scope_authority_candidates(actor, scope)
+        ids = {target_pk}
+        if candidates is not None:
+            ids.update(candidates.values_list("pk", flat=True))
+        locked = set(
+            CatalogRoleAssignment.objects.select_for_update(of=("self",))
+            .filter(pk__in=ids)
+            .order_by("pk")
+            .values_list("pk", flat=True)
+        )
+        authority = _catalog_scope_authority(actor, scope, lock=False)
+        if authority is None or authority.pk in locked:
+            return authority
+    raise PermissionDenied("مجوز مدیریت نقش‌های کاتالوگ در این دامنه وجود ندارد.")
+
+
 @transaction.atomic
 def revoke_catalog_role(*, actor, assignment):
     scope_id = CatalogRoleAssignment.objects.values_list("scope_id", flat=True).get(pk=assignment.pk)
+    # CL-4: Scope first, never after an assignment.
     scope = CatalogScope.objects.select_for_update().get(pk=scope_id)
-    authority = _catalog_scope_authority(actor, scope, lock=True)
+    # CL-1..CL-3: all assignments in one ascending-pk statement, authority re-selected from locked rows.
+    authority = _lock_authority_and_target_assignments(actor, scope, assignment.pk)
     if authority is None:
         raise PermissionDenied("مجوز مدیریت نقش‌های کاتالوگ در این دامنه وجود ندارد.")
     assignment = CatalogRoleAssignment.objects.select_for_update().get(pk=assignment.pk)

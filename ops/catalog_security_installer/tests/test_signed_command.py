@@ -847,5 +847,61 @@ class UpgradeV3ToV4Tests(DbCase):
         self.assertEqual(_snap(self.db), before)
 
 
+@needs_db
+class AssignmentLockOrderProofTests(SignedCase):
+    """P3/I-1 (CL-1..CL-3) on real PostgreSQL with two independent connections.
+
+    SQL-level proof of the statement shapes: the pre-fix revoke order (authority row, then target row)
+    deadlocks against the ascending-pk order used by F1; the corrected single ascending statement does not.
+    The Django-level proof is catalog/test_governance.py::RevokeCatalogRoleLockOrderTests.
+    """
+
+    LOW, HIGH = 3, 50
+
+    def setUp(self):
+        super().setUp()
+        self.assign(self.LOW, 42, 1, role="CATALOG_EDITOR")
+        self.assign(self.HIGH, 42, 1, role="CATALOG_ADMIN")
+
+    def session(self, body):
+        proc = subprocess.Popen([h.PSQL, "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", self.db, "-f", "-"],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        proc.stdin.write("\\set VERBOSITY verbose\nSET deadlock_timeout = '300ms';\nSET lock_timeout = '20s';\n" + body + "\n")
+        proc.stdin.flush()
+        return proc
+
+    def lock(self, *ids):
+        return "SELECT id FROM catalog_catalogroleassignment WHERE id = ANY(ARRAY[%s]) ORDER BY id FOR UPDATE;" % ",".join(map(str, ids))
+
+    def f1_session(self):  # F1 / permission helpers: ascending pk, lowest first, then the next candidate
+        return self.session(f"BEGIN;\n{self.lock(self.LOW)}\nSELECT pg_sleep(1.5);\n{self.lock(self.HIGH)}\nCOMMIT;")
+
+    def test_old_authority_first_order_deadlocks(self):
+        a = self.f1_session()
+        time.sleep(0.5)
+        b = self.session(f"BEGIN;\n{self.lock(self.HIGH)}\n{self.lock(self.LOW)}\nCOMMIT;")  # pre-fix P3 shape
+        ra, rb = self.finish(a), self.finish(b)
+        self.assertEqual(sorted([ra.returncode != 0, rb.returncode != 0]), [False, True], (ra.stderr, rb.stderr))
+        self.assertIn("40P01", ra.stderr + rb.stderr)
+
+    def test_corrected_single_ascending_statement_does_not_deadlock(self):
+        a = self.f1_session()
+        time.sleep(0.5)
+        b = self.session(f"BEGIN;\n{self.lock(self.LOW, self.HIGH)}\nCOMMIT;")  # CL-1/CL-2 shape
+        ra, rb = self.finish(a), self.finish(b)
+        self.assertEqual((ra.returncode, rb.returncode), (0, 0), (ra.stderr, rb.stderr))
+
+    def test_corrected_order_in_the_opposite_start_order(self):
+        b = self.session(f"BEGIN;\n{self.lock(self.LOW, self.HIGH)}\nSELECT pg_sleep(1.5);\nCOMMIT;")
+        time.sleep(0.5)
+        a = self.f1_session()
+        ra, rb = self.finish(a), self.finish(b)
+        self.assertEqual((ra.returncode, rb.returncode), (0, 0), (ra.stderr, rb.stderr))
+
+    def finish(self, proc):
+        out, err = proc.communicate(timeout=60)
+        return subprocess.CompletedProcess(proc.args, proc.returncode, out, err)
+
+
 if __name__ == "__main__":
     unittest.main()
