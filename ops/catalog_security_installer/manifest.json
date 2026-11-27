@@ -1,18 +1,87 @@
 {
-  "description": "F1 catalog_security Installer v3: v2 (roles, installer_state, history trigger-function conversion, signing-key registry owned by NOLOGIN pinmarket_key_registry) plus the semantic command / nonce / outcome ledgers (sole owner and writer = NOLOGIN role pinmarket_command_ledger; internal API with EXECUTE granted to nobody). No cryptographic verification, no verify/consume, no Runtime EXECUTE. Does NOT enable Product Create.",
+  "crypto": {
+    "extension": "pgsodium",
+    "function": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+    "guc": "pgsodium.enable_event_trigger",
+    "guc_value": "off"
+  },
+  "description": "F1 catalog_security Installer v4: v3 (roles, installer_state, key registry, semantic command / nonce / outcome ledgers) plus signed-command verification and execution (Stage 5): production verify_and_parse (canonical envelope parser + pgsodium Ed25519 + key eligibility), the single Runtime entry point consume_signed_command (owner = NOLOGIN pinmarket_verifier, SECURITY DEFINER), registry-owned find_verification_key, minimum verifier EXECUTE on the ledger API, column-level verifier privileges on the domain tables. The Runtime receives only EXECUTE on consume_signed_command. Does NOT enable Product Create (Feature Flag stays OFF) and does NOT revoke any Runtime INSERT privilege (D4).",
   "domain_tables": [
     {
+      "columns": [
+        "id",
+        "created_at",
+        "created_by_id",
+        "category_id",
+        "lifecycle_status"
+      ],
       "name": "catalog_product"
     },
     {
+      "columns": [
+        "id",
+        "product_id",
+        "assignment_type"
+      ],
       "name": "catalog_productcategoryassignment"
+    },
+    {
+      "columns": [
+        "id"
+      ],
+      "name": "catalog_category"
+    },
+    {
+      "columns": [
+        "id",
+        "is_active"
+      ],
+      "name": "accounts_user"
+    },
+    {
+      "columns": [
+        "id",
+        "user_id",
+        "role",
+        "scope_id",
+        "is_active"
+      ],
+      "name": "catalog_catalogroleassignment",
+      "no_owner_check": true
+    },
+    {
+      "columns": [
+        "id",
+        "scope_type",
+        "category_id"
+      ],
+      "name": "catalog_catalogscope",
+      "no_owner_check": true
+    },
+    {
+      "columns": [
+        "role",
+        "permission_id"
+      ],
+      "name": "catalog_catalogrolepermission",
+      "no_owner_check": true
+    },
+    {
+      "columns": [
+        "id",
+        "code"
+      ],
+      "name": "catalog_catalogpermission",
+      "no_owner_check": true
     }
   ],
-  "event_triggers": [],
+  "event_triggers": [
+    "pgsodium_trg_mask_update"
+  ],
   "files": {
     "sql/010_roles.sql": "978ea3e7ef222362cfa5196bb4044885a3a710eeac30041a7248a6e6f84c44c0",
-    "sql/020_objects.sql": "80d8c77cfade5edac7b14c816a3f5edf151b48f7c690ac8151eda733c89de213",
-    "sql/900_verify.sql": "e458bf2f6a0dba184a9790ea99f79b5767952f59e76c6c1901a01f358bf07b5d"
+    "sql/020_objects.sql": "a65192e2038d2729e5d1be2eb0d8ca11f280e6630fa3dd635d42864850cc4f43",
+    "sql/900_verify.sql": "c59831ae50ee79c2eeb50cd9ef4243665e043a43496e8e29f0302ba3b9222ae0"
   },
   "functions": [
     {
@@ -219,7 +288,8 @@
     },
     {
       "acl": [
-        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+        "pinmarket_command_ledger=X/pinmarket_command_ledger",
+        "pinmarket_verifier=X/pinmarket_command_ledger"
       ],
       "args": "p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea",
       "body_sha256": "8ad250b5bdf169e236dd23e9d4aa42887f10fe7fc2685668ab00c500db4b67e3",
@@ -269,7 +339,8 @@
     },
     {
       "acl": [
-        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+        "pinmarket_command_ledger=X/pinmarket_command_ledger",
+        "pinmarket_verifier=X/pinmarket_command_ledger"
       ],
       "args": "p_command_id uuid, p_nonce uuid",
       "body_sha256": "14796ad8af3a652b1e324acd5c141275ca04c82fe4c36492c44385196a8e6f7a",
@@ -285,7 +356,8 @@
     },
     {
       "acl": [
-        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+        "pinmarket_command_ledger=X/pinmarket_command_ledger",
+        "pinmarket_verifier=X/pinmarket_command_ledger"
       ],
       "args": "p_command_id uuid, p_nonce uuid, p_key_id text, p_envelope_digest bytea, p_issued_at timestamp with time zone, p_expires_at timestamp with time zone, p_scope_type integer, p_scope_id bigint, p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea",
       "body_sha256": "4ce14c1634dd57ac84cf54d34c67bc938ae0e8b4ee3ffed462b6f614ae88260a",
@@ -303,7 +375,8 @@
     },
     {
       "acl": [
-        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+        "pinmarket_command_ledger=X/pinmarket_command_ledger",
+        "pinmarket_verifier=X/pinmarket_command_ledger"
       ],
       "args": "p_command_id uuid, p_request_digest bytea, p_nonce uuid, p_result_entity_type integer, p_result_entity_id bigint, p_result_history_id bigint",
       "body_sha256": "736459fe157d63efef9bb4eec65235307553f483b82ffa373a22379829f64d02",
@@ -321,7 +394,8 @@
     },
     {
       "acl": [
-        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+        "pinmarket_command_ledger=X/pinmarket_command_ledger",
+        "pinmarket_verifier=X/pinmarket_command_ledger"
       ],
       "args": "p_command_id uuid",
       "body_sha256": "144ececa10cd42e256f7c199dc3bb7bd0e427a955fb1fde955d4c8369b3e047e",
@@ -339,7 +413,8 @@
     },
     {
       "acl": [
-        "pinmarket_command_ledger=X/pinmarket_command_ledger"
+        "pinmarket_command_ledger=X/pinmarket_command_ledger",
+        "pinmarket_verifier=X/pinmarket_command_ledger"
       ],
       "args": "p_nonce uuid",
       "body_sha256": "6e1f53087151573446cad5f452fbad8a946748974bb21c0b9bbe337104b46870",
@@ -354,9 +429,137 @@
       "security_definer": true,
       "strict": false,
       "volatility": "s"
+    },
+    {
+      "acl": [
+        "pinmarket_key_registry=X/pinmarket_key_registry",
+        "pinmarket_verifier=X/pinmarket_key_registry"
+      ],
+      "args": "p_key_id text, p_lock boolean",
+      "body_sha256": "f26e78d4b0993b2972e17d3339f8a8adce2888fb655b3745a3b58e3ec3bd65b8",
+      "config": [
+        "search_path=pg_catalog, catalog_security, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "find_verification_key",
+      "owner": "pinmarket_key_registry",
+      "returns": "TABLE(public_key bytea, status text, not_before timestamp with time zone, not_after timestamp with time zone, retired_at timestamp with time zone, revoked_at timestamp with time zone)",
+      "schema": "catalog_security",
+      "security_definer": true,
+      "strict": false,
+      "volatility": "v"
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_data bytea",
+      "body_sha256": "4971d36d297cc0fb9a3bbdbfb548fe9d8d4e0b7610697a31e3e3c3fc41e65681",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "parse_envelope",
+      "owner": "pinmarket_verifier",
+      "returns": "TABLE(key_id text, operation_code integer, issued_at_us bigint, expires_at_us bigint, command_id uuid, nonce uuid, actor_type integer, actor_id bigint, target_present boolean, target_type integer, target_id bigint, scope_type integer, scope_id bigint, payload_schema_version integer, payload bytea)",
+      "schema": "catalog_security",
+      "security_definer": false,
+      "strict": false,
+      "volatility": "i"
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_signature bytea, p_message bytea, p_public_key bytea",
+      "body_sha256": "f690d2ecef4b3f0a661fa0542bada8d6888974b719566be2598c9e32aec686bc",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "ed25519_verify",
+      "owner": "pinmarket_verifier",
+      "returns": "boolean",
+      "schema": "catalog_security",
+      "security_definer": false,
+      "strict": false,
+      "volatility": "s"
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_status text, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_retired_at timestamp with time zone, p_revoked_at timestamp with time zone, p_issued_at_us bigint, p_expires_at_us bigint",
+      "body_sha256": "a183f7131943f325345bf457f8f87ae69f3659730170ec90388d384c72827cec",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "key_is_eligible",
+      "owner": "pinmarket_verifier",
+      "returns": "boolean",
+      "schema": "catalog_security",
+      "security_definer": false,
+      "strict": false,
+      "volatility": "v"
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_envelope bytea, p_signature bytea, p_lock_key boolean",
+      "body_sha256": "16365bd51cc28c731ce0d33c14bd1e1779195bab718d031f79b9540b05c22f62",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "verify_and_parse",
+      "owner": "pinmarket_verifier",
+      "returns": "TABLE(key_id text, operation_code integer, issued_at_us bigint, expires_at_us bigint, command_id uuid, nonce uuid, actor_type integer, actor_id bigint, target_present boolean, target_type integer, target_id bigint, scope_type integer, scope_id bigint, payload_schema_version integer, payload bytea)",
+      "schema": "catalog_security",
+      "security_definer": false,
+      "strict": false,
+      "volatility": "v"
+    },
+    {
+      "acl": [
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_actor_id bigint, p_category_id bigint",
+      "body_sha256": "522972eaf4c28d8b7fd9a671829c7de8a6fcf410998e9c74d171f914247e8008",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "lock_and_select_authority",
+      "owner": "pinmarket_verifier",
+      "returns": "TABLE(authority_scope_type integer, authority_scope_id bigint)",
+      "schema": "catalog_security",
+      "security_definer": false,
+      "strict": false,
+      "volatility": "v"
+    },
+    {
+      "acl": [
+        "pinmarket_runtime=X/pinmarket_verifier",
+        "pinmarket_verifier=X/pinmarket_verifier"
+      ],
+      "args": "p_envelope bytea, p_signature bytea",
+      "body_sha256": "99d184ae5689f8e1be17ba1f08d72d266cb0223c542cdbb177f03a378f8e859e",
+      "config": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "language": "plpgsql",
+      "name": "consume_signed_command",
+      "owner": "pinmarket_verifier",
+      "returns": "TABLE(result_entity_type text, result_entity_id bigint, result_history_id bigint, was_replay boolean)",
+      "schema": "catalog_security",
+      "security_definer": true,
+      "strict": false,
+      "volatility": "v"
     }
   ],
-  "installer_version": 3,
+  "installer_version": 4,
   "managed_trigger_function": {
     "args": "",
     "body_sha256": "0910282b243c72abf82cbdfd73d3997dfc9b01187008daa37d7a5457789c131c",
@@ -391,7 +594,7 @@
     "verifier": "pinmarket_verifier",
     "writer": "pinmarket_initial_history_writer"
   },
-  "previous_manifest_sha256": "0eb6011ac4ba519b9cec3fe58e2dcb43ff80e27f5fa4ac24d654e23308d5dbd1",
+  "previous_manifest_sha256": "2b4b865a5aebfc35de56fe4405177947f95414e7cf56f17ce681268c54536f6d",
   "required_migrations": [
     {
       "app": "catalog",
@@ -490,6 +693,41 @@
           "kind": "function",
           "object": "catalog_security.find_nonce(uuid)",
           "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_verification_key(text,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.parse_envelope(bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.ed25519_verify(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.verify_and_parse(bytea,bytea,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_and_select_authority(bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.consume_signed_command(bytea,bytea)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
@@ -498,11 +736,6 @@
     },
     {
       "denied": [
-        {
-          "kind": "schema",
-          "object": "catalog_security",
-          "privilege": "USAGE"
-        },
         {
           "kind": "schema",
           "object": "catalog_security",
@@ -587,9 +820,43 @@
           "kind": "function",
           "object": "catalog_security.find_nonce(uuid)",
           "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_verification_key(text,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.parse_envelope(bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.ed25519_verify(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.verify_and_parse(bytea,bytea,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_and_select_authority(bigint,bigint)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
+      "required": [
+        "schema catalog_security:USAGE",
+        "function catalog_security.consume_signed_command(p_envelope bytea, p_signature bytea):EXECUTE"
+      ],
       "role": "pinmarket_runtime"
     },
     {
@@ -643,36 +910,6 @@
           "kind": "table",
           "object": "catalog_security.command_outcomes",
           "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
-        },
-        {
-          "kind": "function",
-          "object": "catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)",
-          "privilege": "EXECUTE"
-        },
-        {
-          "kind": "function",
-          "object": "catalog_security.lock_command_and_nonce(uuid,uuid)",
-          "privilege": "EXECUTE"
-        },
-        {
-          "kind": "function",
-          "object": "catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea)",
-          "privilege": "EXECUTE"
-        },
-        {
-          "kind": "function",
-          "object": "catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)",
-          "privilege": "EXECUTE"
-        },
-        {
-          "kind": "function",
-          "object": "catalog_security.find_command(uuid)",
-          "privilege": "EXECUTE"
-        },
-        {
-          "kind": "function",
-          "object": "catalog_security.find_nonce(uuid)",
-          "privilege": "EXECUTE"
         }
       ],
       "owned": [
@@ -680,11 +917,51 @@
         "function catalog_security.append_only_guard_fn()",
         "function catalog_security.public_keys_guard_fn()",
         "function catalog_security.key_registry_insert_guard_fn()",
+        "function catalog_security.parse_envelope(bytea)",
+        "function catalog_security.ed25519_verify(bytea,bytea,bytea)",
+        "function catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)",
+        "function catalog_security.verify_and_parse(bytea,bytea,boolean)",
+        "function catalog_security.lock_and_select_authority(bigint,bigint)",
+        "function catalog_security.consume_signed_command(bytea,bytea)",
         "sequence catalog_security.installer_state_id_seq",
         "table catalog_security.installer_state"
       ],
       "privileges": [
-        "schema catalog_security:USAGE"
+        "column public.accounts_user.id:SELECT",
+        "column public.accounts_user.id:UPDATE",
+        "column public.accounts_user.is_active:SELECT",
+        "column public.catalog_catalogpermission.code:SELECT",
+        "column public.catalog_catalogpermission.id:SELECT",
+        "column public.catalog_catalogroleassignment.id:SELECT",
+        "column public.catalog_catalogroleassignment.id:UPDATE",
+        "column public.catalog_catalogroleassignment.is_active:SELECT",
+        "column public.catalog_catalogroleassignment.role:SELECT",
+        "column public.catalog_catalogroleassignment.scope_id:SELECT",
+        "column public.catalog_catalogroleassignment.user_id:SELECT",
+        "column public.catalog_catalogrolepermission.permission_id:SELECT",
+        "column public.catalog_catalogrolepermission.role:SELECT",
+        "column public.catalog_catalogscope.category_id:SELECT",
+        "column public.catalog_catalogscope.id:SELECT",
+        "column public.catalog_catalogscope.scope_type:SELECT",
+        "column public.catalog_category.id:SELECT",
+        "column public.catalog_category.id:UPDATE",
+        "column public.catalog_product.category_id:INSERT",
+        "column public.catalog_product.created_at:INSERT",
+        "column public.catalog_product.created_by_id:INSERT",
+        "column public.catalog_product.id:SELECT",
+        "column public.catalog_product.lifecycle_status:INSERT",
+        "column public.catalog_productcategoryassignment.assignment_type:SELECT",
+        "column public.catalog_productcategoryassignment.id:SELECT",
+        "column public.catalog_productcategoryassignment.product_id:SELECT",
+        "function catalog_security.compute_request_digest(p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea):EXECUTE",
+        "function catalog_security.find_command(p_command_id uuid):EXECUTE",
+        "function catalog_security.find_nonce(p_nonce uuid):EXECUTE",
+        "function catalog_security.find_verification_key(p_key_id text, p_lock boolean):EXECUTE",
+        "function catalog_security.lock_command_and_nonce(p_command_id uuid, p_nonce uuid):EXECUTE",
+        "function catalog_security.record_command_attempt(p_command_id uuid, p_nonce uuid, p_key_id text, p_envelope_digest bytea, p_issued_at timestamp with time zone, p_expires_at timestamp with time zone, p_scope_type integer, p_scope_id bigint, p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea):EXECUTE",
+        "function catalog_security.record_command_outcome(p_command_id uuid, p_request_digest bytea, p_nonce uuid, p_result_entity_type integer, p_result_entity_id bigint, p_result_history_id bigint):EXECUTE",
+        "schema catalog_security:USAGE",
+        "schema public:USAGE"
       ],
       "role": "pinmarket_verifier"
     },
@@ -761,6 +1038,7 @@
         "function catalog_security.public_keys_audit_pairing_fn()",
         "function catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)",
         "function catalog_security.transition_key_status(text,text,text)",
+        "function catalog_security.find_verification_key(text,boolean)",
         "sequence catalog_security.key_audit_log_audit_id_seq",
         "table catalog_security.public_keys",
         "table catalog_security.key_audit_log"
@@ -917,6 +1195,41 @@
           "privilege": "EXECUTE"
         },
         {
+          "kind": "function",
+          "object": "catalog_security.find_verification_key(text,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.parse_envelope(bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.ed25519_verify(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.verify_and_parse(bytea,bytea,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_and_select_authority(bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.consume_signed_command(bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
           "kind": "table",
           "object": "public.catalog_product",
           "privilege": "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"
@@ -1014,6 +1327,41 @@
           "kind": "function",
           "object": "catalog_security.find_nonce(uuid)",
           "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.find_verification_key(text,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.parse_envelope(bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.ed25519_verify(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.verify_and_parse(bytea,bytea,boolean)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.lock_and_select_authority(bigint,bigint)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "function",
+          "object": "catalog_security.consume_signed_command(bytea,bytea)",
+          "privilege": "EXECUTE"
         }
       ],
       "owned": [],
@@ -1078,6 +1426,7 @@
       "pinmarket_command_ledger=U/pinmarket_key_registry",
       "pinmarket_key_admin=U/pinmarket_key_registry",
       "pinmarket_key_registry=U/pinmarket_key_registry",
+      "pinmarket_runtime=U/pinmarket_key_registry",
       "pinmarket_verifier=U/pinmarket_key_registry"
     ],
     "owner": "pinmarket_key_registry",

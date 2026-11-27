@@ -38,7 +38,7 @@ class StaticTests(unittest.TestCase):
     def test_package_checksums_and_manifest_sha(self):
         manifest, sha, _ = installer.load_package()
         self.assertEqual(len(sha), 64)
-        self.assertEqual(manifest["installer_version"], 3)
+        self.assertEqual(manifest["installer_version"], 4)
 
     def test_manifest_function_hashes_match_migration_source(self):
         manifest = json.loads((PKG / "manifest.json").read_text())
@@ -125,9 +125,9 @@ class FreshInstallTests(DbCase):
         self.verify()
         row = self.q(f"SELECT prosecdef, pg_get_userbyid(proowner), proconfig::text, proacl::text FROM pg_proc WHERE oid = '{FN}'::regprocedure")
         self.assertEqual(row, 't|pinmarket_initial_history_writer|{"search_path=pg_catalog, public, pg_temp"}|{pinmarket_initial_history_writer=X/pinmarket_initial_history_writer}')
-        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|3")
+        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|4")
         self.assertEqual(self.q("SELECT pg_get_userbyid(nspowner), nspacl::text FROM pg_namespace WHERE nspname='catalog_security'"),
-                         "pinmarket_key_registry|{pinmarket_key_registry=U/pinmarket_key_registry,pinmarket_verifier=U/pinmarket_key_registry,pinmarket_key_admin=U/pinmarket_key_registry,pinmarket_command_ledger=U/pinmarket_key_registry}")
+                         "pinmarket_key_registry|{pinmarket_key_registry=U/pinmarket_key_registry,pinmarket_verifier=U/pinmarket_key_registry,pinmarket_key_admin=U/pinmarket_key_registry,pinmarket_command_ledger=U/pinmarket_key_registry,pinmarket_runtime=U/pinmarket_key_registry}")
         writer = self.q("""SELECT string_agg(has_table_privilege('pinmarket_initial_history_writer', t, p)::text, ',')
             FROM (VALUES ('public.catalog_product','SELECT'),('public.catalog_product','INSERT'),
                   ('public.catalog_productcategoryassignment','INSERT'),('public.catalog_productcategoryassignment','UPDATE')) v(t,p)""")
@@ -141,8 +141,8 @@ class FreshInstallTests(DbCase):
         members = self.q("SELECT roleid::regrole||'<-'||member::regrole||':'||admin_option::int||inherit_option::int||set_option::int FROM pg_auth_members WHERE roleid::regrole::text LIKE 'pinmarket%' OR member::regrole::text LIKE 'pinmarket%'")
         self.assertEqual(members, "pinmarket_owner<-pinmarket_migrator:001")
 
-    def test_runtime_receives_no_privilege_from_install(self):
-        census = """SELECT coalesce(string_agg(x, ',' ORDER BY x), '') FROM (
+    def test_runtime_receives_only_the_single_entry_point_from_install(self):
+        census = """SELECT coalesce(string_agg(x, ';' ORDER BY x), '') FROM (
             SELECT 'r:'||c.oid::regclass||a.privilege_type x FROM pg_class c, aclexplode(c.relacl) a WHERE a.grantee='pinmarket_runtime'::regrole
             UNION ALL SELECT 'n:'||nspname||a.privilege_type FROM pg_namespace n, aclexplode(n.nspacl) a WHERE a.grantee='pinmarket_runtime'::regrole
             UNION ALL SELECT 'p:'||p.oid::regprocedure||a.privilege_type FROM pg_proc p, aclexplode(p.proacl) a WHERE a.grantee='pinmarket_runtime'::regrole
@@ -150,15 +150,17 @@ class FreshInstallTests(DbCase):
         self.sql("GRANT SELECT ON catalog_product TO pinmarket_runtime; GRANT INSERT ON catalog_product TO pinmarket_runtime")  # legacy grants (ops domain)
         before = self.q(census)
         self.install()
-        self.assertEqual(self.q(census), before)
+        # v4: the Runtime gains exactly schema USAGE + EXECUTE on the single entry point -- nothing else, no table, no column
+        self.assertEqual(sorted(self.q(census).split(";")),
+                         sorted(before.split(";") + ["n:catalog_securityUSAGE", "p:catalog_security.consume_signed_command(bytea,bytea)EXECUTE"]))
         self.assertFalse(self.q("SELECT has_function_privilege('pinmarket_runtime', '%s', 'EXECUTE')" % FN) == "t")
-        self.assertEqual(self.q("SELECT has_schema_privilege('pinmarket_runtime','catalog_security','USAGE')"), "f")
+        self.assertEqual(self.q("SELECT has_schema_privilege('pinmarket_runtime','catalog_security','USAGE')"), "t")
 
     def test_install_does_not_remove_runtime_insert_or_enable_anything(self):
         self.sql("GRANT INSERT ON catalog_product TO pinmarket_runtime")
         self.install()
         self.assertEqual(self.q("SELECT has_table_privilege('pinmarket_runtime','public.catalog_product','INSERT')"), "t")
-        self.assertEqual(self.q("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=pronamespace WHERE n.nspname='catalog_security'"), "15")
+        self.assertEqual(self.q("SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=pronamespace WHERE n.nspname='catalog_security'"), "22")
 
     def test_installer_state_is_append_only(self):
         self.install()
@@ -276,7 +278,7 @@ class ReinstallTests(DbCase):
         before = _snap(self.db)
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest_v2.json", Path(tmp) / "manifest_v2.json")
+            shutil.copy(PKG / "manifest_v3.json", Path(tmp) / "manifest_v3.json")
             m = json.loads((PKG / "manifest.json").read_text())
             m["description"] = "tampered"
             (Path(tmp) / "manifest.json").write_text(json.dumps(m))
@@ -402,8 +404,11 @@ class DriftDetectionTests(DbCase):
     def test_writer_loses_select(self):
         self.assertDrift("REVOKE SELECT ON catalog_product FROM pinmarket_initial_history_writer", "privileges expected")
 
-    def test_runtime_gains_installer_schema_usage(self):
-        self.assertDrift("GRANT USAGE ON SCHEMA catalog_security TO pinmarket_runtime", "schema catalog_security: ACL expected", "must be denied")
+    def test_runtime_loses_its_schema_usage(self):
+        self.assertDrift("REVOKE USAGE ON SCHEMA catalog_security FROM pinmarket_runtime", "schema catalog_security: ACL expected", "required schema catalog_security:USAGE is missing")
+
+    def test_runtime_gains_a_second_entry_point_or_internal_function(self):
+        self.assertDrift("GRANT EXECUTE ON FUNCTION catalog_security.verify_and_parse(bytea,bytea,boolean) TO pinmarket_runtime", "verify_and_parse", "must be denied")
 
     def test_runtime_gains_create_in_public(self):
         self.assertDrift("GRANT CREATE ON SCHEMA public TO pinmarket_runtime", "role pinmarket_runtime has CREATE", "has CREATE")

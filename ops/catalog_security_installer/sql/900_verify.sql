@@ -78,7 +78,8 @@ BEGIN
 
     ------------------------------------------------------------ event triggers
     FOR r IN SELECT evtname::text AS name, evtevent::text AS event, evtenabled::text AS enabled FROM pg_event_trigger
-              WHERE evtname NOT IN (SELECT jsonb_array_elements_text(m -> 'event_triggers')) LOOP
+              WHERE evtname NOT IN (SELECT jsonb_array_elements_text(m -> 'event_triggers'))
+                AND evtname <> ALL (string_to_array(coalesce(current_setting('pm.verify_extra_event_triggers', true), ''), ',')) LOOP
         v := v || format('event trigger %s (event %s, enabled %s): not approved by the manifest', r.name, r.event, r.enabled);
     END LOOP;
 
@@ -167,9 +168,15 @@ BEGIN
             v := v || format('table public.%s: missing', j ->> 'name');
         ELSE
             SELECT pg_get_userbyid(relowner) INTO got FROM pg_class WHERE oid = to_regclass('public.' || (j ->> 'name'));
-            IF got <> m #>> '{names,owner}' THEN
+            IF got <> m #>> '{names,owner}' AND NOT coalesce((j ->> 'no_owner_check')::boolean, false) THEN
                 v := v || format('table public.%s: owner expected %s got %s', j ->> 'name', m #>> '{names,owner}', got);
             END IF;
+            FOR v_sig IN SELECT jsonb_array_elements_text(coalesce(j -> 'columns', '[]'::jsonb)) LOOP
+                IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('public.' || (j ->> 'name')) AND attname = v_sig
+                                  AND attnum > 0 AND NOT attisdropped) THEN
+                    v := v || format('table public.%s: required column %s is missing', j ->> 'name', v_sig);
+                END IF;
+            END LOOP;
         END IF;
     END LOOP;
 
@@ -331,6 +338,23 @@ BEGIN
                 v := v || format('role %s: privileges expected %s got %s', j ->> 'role', exp_a, got_a);
             END IF;
         END IF;
+        -- required effective privileges (e.g. the Runtime's single entry point)
+        IF j ? 'required' THEN
+            FOR v_sig IN SELECT jsonb_array_elements_text(j -> 'required') LOOP
+                IF v_sig LIKE 'schema %:USAGE' THEN
+                    IF to_regnamespace(regexp_replace(v_sig, '^schema (.*):USAGE$', '\1')) IS NULL
+                       OR NOT has_schema_privilege(rid, regexp_replace(v_sig, '^schema (.*):USAGE$', '\1'), 'USAGE') THEN
+                        v := v || format('role %s: required %s is missing', j ->> 'role', v_sig);
+                    END IF;
+                ELSIF v_sig LIKE 'function %:EXECUTE' THEN
+                    IF NOT (v_sig = ANY (got_a)) THEN
+                        v := v || format('role %s: required %s is missing', j ->> 'role', v_sig);
+                    END IF;
+                ELSE
+                    v := v || format('role %s: unknown required kind %s in manifest', j ->> 'role', v_sig);
+                END IF;
+            END LOOP;
+        END IF;
         -- negative effective-privilege checks (membership / PUBLIC aware)
         IF j ? 'denied' THEN
             FOR k IN SELECT jsonb_array_elements(j -> 'denied') LOOP
@@ -354,6 +378,31 @@ BEGIN
 
     -- PUBLIC: schema / table / function ACLs are compared exactly above; the
     -- effective `denied` checks (has_*_privilege) also account for PUBLIC grants.
+
+    ------------------------------------------------------ cryptography (pgsodium)
+    IF m ? 'crypto' THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = m #>> '{crypto,extension}') THEN
+            v := v || format('crypto: extension %s is not installed', m #>> '{crypto,extension}');
+        ELSIF coalesce(current_setting(m #>> '{crypto,guc}', true), '<unset>') <> m #>> '{crypto,guc_value}' THEN
+            v := v || format('crypto: %s must be %s (found %s)', m #>> '{crypto,guc}', m #>> '{crypto,guc_value}',
+                             coalesce(current_setting(m #>> '{crypto,guc}', true), '<unset>'));
+        ELSIF to_regprocedure(m #>> '{crypto,function}') IS NULL THEN
+            v := v || format('crypto: function %s is missing', m #>> '{crypto,function}');
+        ELSE
+            IF NOT has_schema_privilege(m #>> '{names,verifier}', 'pgsodium', 'USAGE')
+               OR NOT has_function_privilege(m #>> '{names,verifier}', m #>> '{crypto,function}', 'EXECUTE') THEN
+                v := v || format('crypto: role %s cannot execute %s', m #>> '{names,verifier}', m #>> '{crypto,function}');
+            END IF;
+            IF NOT (pgsodium.crypto_sign_verify_detached(
+                       '\x92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00'::bytea,
+                       '\x72'::bytea, '\x3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c'::bytea)
+                    AND NOT pgsodium.crypto_sign_verify_detached(
+                       '\x92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c01'::bytea,
+                       '\x72'::bytea, '\x3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c'::bytea)) THEN
+                v := v || 'crypto: the Ed25519 known-answer self-test failed'::text;
+            END IF;
+        END IF;
+    END IF;
 
     ------------------------------------------------------ installer_state
     IF to_regclass('catalog_security.installer_state') IS NULL THEN

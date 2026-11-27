@@ -1,4 +1,4 @@
--- PinMarket catalog_security Installer v3 -- phase "objects".
+-- PinMarket catalog_security Installer v4 -- phase "objects".
 -- Executed as a SUPERUSER in ONE transaction (psql --single-transaction):
 --   1) preflight (read-only checks)       -> "PRECONDITION FAILED" on any miss; decides the mode:
 --        apply   : nothing installed yet   -> v1 objects, then v2 objects, then v3 objects
@@ -105,9 +105,15 @@ BEGIN
             RAISE EXCEPTION 'PRECONDITION FAILED: domain table % is missing from schema public', v_name;
         END IF;
         SELECT pg_get_userbyid(relowner) INTO v_owner_now FROM pg_class WHERE oid = to_regclass(v_name);
-        IF v_owner_now <> v_owner THEN
+        IF v_owner_now <> v_owner AND NOT coalesce((r ->> 'no_owner_check')::boolean, false) THEN
             RAISE EXCEPTION 'PRECONDITION FAILED: domain table % is owned by % (expected %)', v_name, v_owner_now, v_owner;
         END IF;
+        FOR v_seq IN SELECT jsonb_array_elements_text(coalesce(r -> 'columns', '[]'::jsonb)) LOOP
+            IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass(v_name) AND attname = v_seq
+                              AND attnum > 0 AND NOT attisdropped) THEN
+                RAISE EXCEPTION 'PRECONDITION FAILED: domain table % has no column %', v_name, v_seq;
+            END IF;
+        END LOOP;
     END LOOP;
     -- No role other than the database owner (and superusers) may CREATE in public (shadowing).
     FOR r IN
@@ -148,11 +154,16 @@ SELECT set_config('pm.verify_manifest_sha', CASE WHEN current_setting('pm.mode')
 SELECT set_config('pm.verify_skip', CASE WHEN current_setting('pm.mode') = 'upgrade' THEN '0' ELSE '1' END, false) AS pm_ignored \gset
 -- roles that exist only in the NEW manifest (created by the roles phase) must not count as drift of the OLD state;
 -- they are still verified in full by the final verification below.
+-- upgrade only: event triggers that the NEW manifest approves (e.g. pgsodium's, installed as a v4 prerequisite) must not
+-- make the OLD state fail its pre-upgrade verification
+SELECT set_config('pm.verify_extra_event_triggers', CASE WHEN current_setting('pm.mode') = 'upgrade'
+       THEN coalesce((SELECT string_agg(x, ',') FROM jsonb_array_elements_text(current_setting('pm.manifest')::jsonb -> 'event_triggers') x), '') ELSE '' END, false) AS pm_ignored \gset
 SELECT set_config('pm.verify_new_roles', coalesce((SELECT string_agg(e ->> 'name', ',')
         FROM jsonb_array_elements(current_setting('pm.manifest')::jsonb -> 'roles') e
        WHERE current_setting('pm.mode') = 'upgrade'
          AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(:'manifest_prev'::jsonb -> 'roles') o WHERE o ->> 'name' = e ->> 'name')), ''), false) AS pm_ignored \gset
 \ir 900_verify.sql
+SELECT set_config('pm.verify_extra_event_triggers', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_new_roles', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest_sha', '', false) AS pm_ignored \gset
@@ -569,7 +580,8 @@ DECLARE
     m jsonb := current_setting('pm.manifest')::jsonb;
     v_ledger text := m #>> '{names,command_ledger}';
 BEGIN
-    IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
+    -- apply-only: a v3 -> v4 upgrade starts from an installed v3 state and must not re-run v3 grants
+    IF current_setting('pm.mode') <> 'apply' THEN
         RETURN;
     END IF;
 
@@ -916,6 +928,541 @@ $b_find_nonce$
     END IF;
 END
 $apply_v3$;
+
+-- ---------------------------------------------------------------------------------------------
+-- v4 objects: signed-command verification and execution (Stage 5).
+-- Contract: docs/design/F1_STAGE5_SIGNED_COMMAND_EXECUTION_CONTRACT.md.
+--   * ONE Runtime entry point: catalog_security.consume_signed_command (owner = NOLOGIN verifier, SECURITY DEFINER).
+--   * The Runtime never touches the ledger tables or the ledger API; the verifier gets only the minimum EXECUTE.
+--   * Key tables stay owned by the key registry; the verifier reads key material only through the registry-owned
+--     find_verification_key() and never has any privilege on the key tables.
+--   * Ed25519 verification = pgsodium crypto_sign_verify_detached (libsodium); the Installer grants nothing on pgsodium,
+--     it asserts the verifier's effective privilege and runs a known-answer self-test (RFC 8032 test vector 2).
+-- ---------------------------------------------------------------------------------------------
+DO $apply_v4$
+DECLARE
+    m jsonb := current_setting('pm.manifest')::jsonb;
+    v_verifier text := m #>> '{names,verifier}';
+    v_registry text := m #>> '{names,key_registry}';
+    v_ledger text := m #>> '{names,command_ledger}';
+    v_runtime text := m #>> '{names,runtime}';
+    v_ok boolean;
+BEGIN
+    IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
+        RETURN;
+    END IF;
+
+    -- crypto preconditions (fail closed; nothing is granted on pgsodium) ------------------------
+    IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgsodium') THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: extension pgsodium (libsodium) is not installed in this database';
+    END IF;
+    -- pgsodium's DDL event trigger (pgsodium_trg_mask_update) reads this GUC; it exists only when pgsodium is preloaded and
+    -- must be 'off' so that no DDL in this database (Django migrations included) runs pgsodium mask regeneration
+    IF coalesce(current_setting('pgsodium.enable_event_trigger', true), '<unset>') <> 'off' THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: pgsodium must be preloaded with pgsodium.enable_event_trigger = off (found %)',
+            coalesce(current_setting('pgsodium.enable_event_trigger', true), '<unset>');
+    END IF;
+    IF to_regprocedure('pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)') IS NULL THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea) is missing';
+    END IF;
+    IF NOT has_schema_privilege(v_verifier, 'pgsodium', 'USAGE')
+       OR NOT has_function_privilege(v_verifier, 'pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: role % cannot execute pgsodium.crypto_sign_verify_detached (the Installer grants nothing on pgsodium)', v_verifier;
+    END IF;
+    -- RFC 8032 section 7.1, test 2: message 0x72
+    SELECT pgsodium.crypto_sign_verify_detached(
+               '\x92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00'::bytea,
+               '\x72'::bytea,
+               '\x3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c'::bytea)
+           AND NOT pgsodium.crypto_sign_verify_detached(
+               '\x92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c01'::bytea,
+               '\x72'::bytea,
+               '\x3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c'::bytea)
+      INTO v_ok;
+    IF v_ok IS NOT TRUE THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: the Ed25519 known-answer self-test failed';
+    END IF;
+
+    -- verifier: the minimum it needs on the domain tables (column-level; row locks need a column UPDATE privilege that
+    -- the verifier's code never uses to write) ----------------------------------------------------
+    EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', v_verifier);
+    EXECUTE format('GRANT INSERT (created_at, created_by_id, category_id, lifecycle_status) ON public.catalog_product TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (id) ON public.catalog_product TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (id, product_id, assignment_type) ON public.catalog_productcategoryassignment TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (id), UPDATE (id) ON public.catalog_category TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (id, is_active), UPDATE (id) ON public.accounts_user TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (id, user_id, role, scope_id, is_active), UPDATE (id) ON public.catalog_catalogroleassignment TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (id, scope_type, category_id) ON public.catalog_catalogscope TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (role, permission_id) ON public.catalog_catalogrolepermission TO %I', v_verifier);
+    EXECUTE format('GRANT SELECT (id, code) ON public.catalog_catalogpermission TO %I', v_verifier);
+    EXECUTE format('GRANT USAGE ON SCHEMA catalog_security TO %I', v_runtime);
+
+    -- key lookup: owned by the key registry (the verifier never reads the key tables) ------------
+    IF to_regprocedure('catalog_security.find_verification_key(text,boolean)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.find_verification_key(p_key_id text, p_lock boolean)
+            RETURNS TABLE (public_key bytea, status text, not_before timestamptz, not_after timestamptz,
+                           retired_at timestamptz, revoked_at timestamptz)
+            LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+            SET search_path = pg_catalog, catalog_security, pg_temp
+            AS $b_find_verification_key$
+BEGIN
+    IF p_key_id IS NULL THEN
+        RETURN;
+    END IF;
+    IF p_lock THEN
+        -- Global Lock Order L2: key row FOR SHARE (blocks a concurrent status transition until we finish)
+        RETURN QUERY
+        SELECT k.public_key, k.status, k.not_before, k.not_after, k.retired_at, k.revoked_at
+          FROM catalog_security.public_keys k WHERE k.key_id = p_key_id FOR SHARE;
+    ELSE
+        RETURN QUERY
+        SELECT k.public_key, k.status, k.not_before, k.not_after, k.retired_at, k.revoked_at
+          FROM catalog_security.public_keys k WHERE k.key_id = p_key_id;
+    END IF;
+END;
+$b_find_verification_key$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.find_verification_key(text,boolean) OWNER TO %I', v_registry);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.find_verification_key(text,boolean) FROM PUBLIC';
+    END IF;
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.find_verification_key(text,boolean) TO %I', v_verifier);
+
+    -- minimum ledger API EXECUTE for the verifier (the Runtime gets none) -------------------------
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea) TO %I', v_verifier);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.lock_command_and_nonce(uuid,uuid) TO %I', v_verifier);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamptz,timestamptz,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea) TO %I', v_verifier);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint) TO %I', v_verifier);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.find_command(uuid) TO %I', v_verifier);
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.find_nonce(uuid) TO %I', v_verifier);
+
+    -- canonical envelope parser (port of devtools/ed25519_envelope_proof/postgres_parser.sql; the Python codec in
+    -- catalog/security/envelope.py is the reference and is differential-tested) --------------------
+    IF to_regprocedure('catalog_security.parse_envelope(bytea)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.parse_envelope(p_data bytea)
+            RETURNS TABLE (key_id text, operation_code integer, issued_at_us bigint, expires_at_us bigint, command_id uuid,
+                           nonce uuid, actor_type integer, actor_id bigint, target_present boolean, target_type integer,
+                           target_id bigint, scope_type integer, scope_id bigint, payload_schema_version integer, payload bytea)
+            LANGUAGE plpgsql IMMUTABLE
+            SET search_path = pg_catalog, pg_temp
+            AS $b_parse_envelope$
+DECLARE
+    v_len integer;
+    v_pos integer := 8;
+    v_key_len integer;
+    v_i integer;
+    v_b integer;
+    v_acc bigint;
+    v_hex text;
+    v_payload_len bigint;
+    v_target_tag integer;
+BEGIN
+    IF p_data IS NULL THEN
+        RAISE EXCEPTION 'invalid signed command envelope: NULL' USING ERRCODE = '22023';
+    END IF;
+    v_len := octet_length(p_data);
+    -- smallest valid envelope: 8+2+1+2+1(key)+2+8+8+16+16+1+8+1+1+8+2+4+1(payload) = 90
+    IF v_len < 90 OR v_len > 1048768 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: size' USING ERRCODE = '22023';
+    END IF;
+    IF substring(p_data FROM 1 FOR 8) <> '\x504d43415453474e'::bytea THEN
+        RAISE EXCEPTION 'invalid signed command envelope: domain prefix' USING ERRCODE = '22023';
+    END IF;
+    IF get_byte(p_data, 8) * 256 + get_byte(p_data, 9) <> 1 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: version' USING ERRCODE = '22023';
+    END IF;
+    IF get_byte(p_data, 10) <> 1 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: algorithm' USING ERRCODE = '22023';
+    END IF;
+    v_key_len := get_byte(p_data, 11) * 256 + get_byte(p_data, 12);
+    v_pos := 13;
+    IF v_key_len < 1 OR v_key_len > 64 OR v_pos + v_key_len + 2 + 8 + 8 + 16 + 16 + 1 + 8 + 1 + 1 + 8 + 2 + 4 > v_len THEN
+        RAISE EXCEPTION 'invalid signed command envelope: key id length' USING ERRCODE = '22023';
+    END IF;
+    FOR v_i IN 0 .. v_key_len - 1 LOOP
+        v_b := get_byte(p_data, v_pos + v_i);
+        IF NOT ((v_b BETWEEN 48 AND 57) OR (v_b BETWEEN 65 AND 90) OR (v_b BETWEEN 97 AND 122)
+                OR (v_i > 0 AND v_b IN (45, 46, 95))) THEN
+            RAISE EXCEPTION 'invalid signed command envelope: key id encoding' USING ERRCODE = '22023';
+        END IF;
+    END LOOP;
+    key_id := convert_from(substring(p_data FROM v_pos + 1 FOR v_key_len), 'UTF8');
+    v_pos := v_pos + v_key_len;
+
+    operation_code := get_byte(p_data, v_pos) * 256 + get_byte(p_data, v_pos + 1);
+    v_pos := v_pos + 2;
+    IF operation_code NOT BETWEEN 1 AND 9 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: operation' USING ERRCODE = '22023';
+    END IF;
+
+    -- two u63 timestamps
+    FOR v_i IN 1 .. 2 LOOP
+        IF get_byte(p_data, v_pos) >= 128 THEN
+            RAISE EXCEPTION 'invalid signed command envelope: u63 range' USING ERRCODE = '22023';
+        END IF;
+        v_acc := 0;
+        FOR v_b IN 0 .. 7 LOOP
+            v_acc := v_acc * 256 + get_byte(p_data, v_pos + v_b);
+        END LOOP;
+        v_pos := v_pos + 8;
+        IF v_i = 1 THEN issued_at_us := v_acc; ELSE expires_at_us := v_acc; END IF;
+    END LOOP;
+    IF expires_at_us <= issued_at_us OR expires_at_us - issued_at_us > 300000000 OR issued_at_us < 1 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: validity interval' USING ERRCODE = '22023';
+    END IF;
+
+    v_hex := encode(substring(p_data FROM v_pos + 1 FOR 16), 'hex');
+    IF v_hex = repeat('0', 32) THEN
+        RAISE EXCEPTION 'invalid signed command envelope: zero command id' USING ERRCODE = '22023';
+    END IF;
+    command_id := v_hex::uuid;
+    v_pos := v_pos + 16;
+    v_hex := encode(substring(p_data FROM v_pos + 1 FOR 16), 'hex');
+    IF v_hex = repeat('0', 32) THEN
+        RAISE EXCEPTION 'invalid signed command envelope: zero nonce' USING ERRCODE = '22023';
+    END IF;
+    nonce := v_hex::uuid;
+    v_pos := v_pos + 16;
+
+    actor_type := get_byte(p_data, v_pos);
+    v_pos := v_pos + 1;
+    IF actor_type NOT IN (1, 2) THEN
+        RAISE EXCEPTION 'invalid signed command envelope: actor type' USING ERRCODE = '22023';
+    END IF;
+    IF get_byte(p_data, v_pos) >= 128 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: u63 range' USING ERRCODE = '22023';
+    END IF;
+    v_acc := 0;
+    FOR v_b IN 0 .. 7 LOOP v_acc := v_acc * 256 + get_byte(p_data, v_pos + v_b); END LOOP;
+    v_pos := v_pos + 8;
+    actor_id := v_acc;
+    IF actor_id < 1 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: actor id' USING ERRCODE = '22023';
+    END IF;
+
+    v_target_tag := get_byte(p_data, v_pos);
+    v_pos := v_pos + 1;
+    target_present := (v_target_tag = 1);
+    IF v_target_tag = 1 THEN
+        IF v_pos + 1 + 8 + 1 + 8 + 2 + 4 + 1 > v_len THEN
+            RAISE EXCEPTION 'invalid signed command envelope: truncated' USING ERRCODE = '22023';
+        END IF;
+        target_type := get_byte(p_data, v_pos);
+        v_pos := v_pos + 1;
+        IF target_type NOT BETWEEN 1 AND 10 THEN
+            RAISE EXCEPTION 'invalid signed command envelope: target type' USING ERRCODE = '22023';
+        END IF;
+        IF get_byte(p_data, v_pos) >= 128 THEN
+            RAISE EXCEPTION 'invalid signed command envelope: u63 range' USING ERRCODE = '22023';
+        END IF;
+        v_acc := 0;
+        FOR v_b IN 0 .. 7 LOOP v_acc := v_acc * 256 + get_byte(p_data, v_pos + v_b); END LOOP;
+        v_pos := v_pos + 8;
+        target_id := v_acc;
+        IF target_id < 1 THEN
+            RAISE EXCEPTION 'invalid signed command envelope: target id' USING ERRCODE = '22023';
+        END IF;
+    ELSIF v_target_tag <> 0 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: target tag' USING ERRCODE = '22023';
+    END IF;
+
+    IF v_pos + 1 + 8 + 2 + 4 + 1 > v_len THEN
+        RAISE EXCEPTION 'invalid signed command envelope: truncated' USING ERRCODE = '22023';
+    END IF;
+    scope_type := get_byte(p_data, v_pos);
+    v_pos := v_pos + 1;
+    IF scope_type NOT BETWEEN 1 AND 3 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: scope type' USING ERRCODE = '22023';
+    END IF;
+    IF get_byte(p_data, v_pos) >= 128 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: u63 range' USING ERRCODE = '22023';
+    END IF;
+    v_acc := 0;
+    FOR v_b IN 0 .. 7 LOOP v_acc := v_acc * 256 + get_byte(p_data, v_pos + v_b); END LOOP;
+    v_pos := v_pos + 8;
+    scope_id := v_acc;
+    IF scope_id < 1 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: scope id' USING ERRCODE = '22023';
+    END IF;
+
+    payload_schema_version := get_byte(p_data, v_pos) * 256 + get_byte(p_data, v_pos + 1);
+    v_pos := v_pos + 2;
+    IF payload_schema_version < 1 THEN
+        RAISE EXCEPTION 'invalid signed command envelope: payload schema' USING ERRCODE = '22023';
+    END IF;
+    v_payload_len := get_byte(p_data, v_pos)::bigint * 16777216 + get_byte(p_data, v_pos + 1)::bigint * 65536
+                   + get_byte(p_data, v_pos + 2)::bigint * 256 + get_byte(p_data, v_pos + 3)::bigint;
+    v_pos := v_pos + 4;
+    IF v_payload_len < 1 OR v_payload_len > 1048576 OR v_pos::bigint + v_payload_len <> v_len THEN
+        RAISE EXCEPTION 'invalid signed command envelope: payload length' USING ERRCODE = '22023';
+    END IF;
+    payload := substring(p_data FROM v_pos + 1 FOR v_payload_len::integer);
+    RETURN NEXT;
+END;
+$b_parse_envelope$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.parse_envelope(bytea) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.parse_envelope(bytea) FROM PUBLIC';
+    END IF;
+
+    -- Ed25519 verification wrapper: signature length, canonical S (< group order L) and libsodium's own checks ---------
+    IF to_regprocedure('catalog_security.ed25519_verify(bytea,bytea,bytea)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.ed25519_verify(p_signature bytea, p_message bytea, p_public_key bytea)
+            RETURNS boolean LANGUAGE plpgsql STABLE
+            SET search_path = pg_catalog, pg_temp
+            AS $b_ed25519_verify$
+DECLARE
+    v_s numeric := 0;
+    v_i integer;
+BEGIN
+    IF p_signature IS NULL OR octet_length(p_signature) <> 64 OR p_message IS NULL
+       OR p_public_key IS NULL OR octet_length(p_public_key) <> 32 THEN
+        RETURN false;
+    END IF;
+    -- reject a non-canonical scalar S (little-endian bytes 32..63 must encode a value < L); do not rely on the library
+    FOR v_i IN REVERSE 63 .. 32 LOOP
+        v_s := v_s * 256 + get_byte(p_signature, v_i);
+    END LOOP;
+    IF v_s >= 7237005577332262213973186563042994240857116359379907606001950938285454250989::numeric THEN
+        RETURN false;
+    END IF;
+    BEGIN
+        RETURN coalesce(pgsodium.crypto_sign_verify_detached(p_signature, p_message, p_public_key), false);
+    EXCEPTION WHEN others THEN
+        RETURN false;
+    END;
+END;
+$b_ed25519_verify$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.ed25519_verify(bytea,bytea,bytea) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.ed25519_verify(bytea,bytea,bytea) FROM PUBLIC';
+    END IF;
+
+    -- key eligibility (Frozen section 8): ACTIVE|RETIRING, not revoked, inside [not_before, not_after), issued <= now+30s,
+    -- not expired, and for RETIRING issued <= retired_at ----------------------------------------------------------------
+    IF to_regprocedure('catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.key_is_eligible(
+                p_status text, p_not_before timestamptz, p_not_after timestamptz, p_retired_at timestamptz,
+                p_revoked_at timestamptz, p_issued_at_us bigint, p_expires_at_us bigint)
+            RETURNS boolean LANGUAGE plpgsql VOLATILE
+            SET search_path = pg_catalog, pg_temp
+            AS $b_key_is_eligible$
+DECLARE
+    v_now timestamptz := clock_timestamp();
+    v_issued timestamptz := timestamptz 'epoch' + p_issued_at_us * interval '1 microsecond';
+    v_expires timestamptz := timestamptz 'epoch' + p_expires_at_us * interval '1 microsecond';
+BEGIN
+    RETURN p_status IN ('ACTIVE', 'RETIRING')
+       AND p_revoked_at IS NULL
+       AND v_issued <= v_now + interval '30 seconds'
+       AND v_issued >= p_not_before
+       AND v_expires > v_now
+       AND p_not_after > v_now
+       AND (p_status <> 'RETIRING' OR (p_retired_at IS NOT NULL AND v_issued <= p_retired_at));
+END;
+$b_key_is_eligible$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.key_is_eligible(text,timestamptz,timestamptz,timestamptz,timestamptz,bigint,bigint) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.key_is_eligible(text,timestamptz,timestamptz,timestamptz,timestamptz,bigint,bigint) FROM PUBLIC';
+    END IF;
+
+    -- verify_and_parse: parse -> key lookup (lock-free or FOR SHARE) -> eligibility -> Ed25519.  Every failure after a
+    -- structurally valid parse is the same generic 22000 (no oracle for key existence / status / signature) -------------
+    IF to_regprocedure('catalog_security.verify_and_parse(bytea,bytea,boolean)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.verify_and_parse(p_envelope bytea, p_signature bytea, p_lock_key boolean)
+            RETURNS TABLE (key_id text, operation_code integer, issued_at_us bigint, expires_at_us bigint, command_id uuid,
+                           nonce uuid, actor_type integer, actor_id bigint, target_present boolean, target_type integer,
+                           target_id bigint, scope_type integer, scope_id bigint, payload_schema_version integer, payload bytea)
+            LANGUAGE plpgsql VOLATILE
+            SET search_path = pg_catalog, pg_temp
+            AS $b_verify_and_parse$
+DECLARE
+    e record;
+    k record;
+BEGIN
+    SELECT * INTO e FROM catalog_security.parse_envelope(p_envelope);
+    SELECT * INTO k FROM catalog_security.find_verification_key(e.key_id, coalesce(p_lock_key, false));
+    IF NOT FOUND
+       OR NOT catalog_security.key_is_eligible(k.status, k.not_before, k.not_after, k.retired_at, k.revoked_at,
+                                               e.issued_at_us, e.expires_at_us)
+       OR NOT catalog_security.ed25519_verify(p_signature, p_envelope, k.public_key) THEN
+        RAISE EXCEPTION 'signed command verification failed' USING ERRCODE = '22000';
+    END IF;
+    RETURN QUERY SELECT e.key_id, e.operation_code, e.issued_at_us, e.expires_at_us, e.command_id, e.nonce,
+                        e.actor_type, e.actor_id, e.target_present, e.target_type, e.target_id, e.scope_type,
+                        e.scope_id, e.payload_schema_version, e.payload;
+END;
+$b_verify_and_parse$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.verify_and_parse(bytea,bytea,boolean) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.verify_and_parse(bytea,bytea,boolean) FROM PUBLIC';
+    END IF;
+
+    -- Global Lock Order L3 (Category FOR UPDATE) -> L4 (Actor FOR SHARE) -> L5 (every candidate Assignment, PK order,
+    -- FOR UPDATE), then the narrowest ACTIVE authority (ENTITY < CATEGORY < GLOBAL, PK tie-break) -------------------------
+    IF to_regprocedure('catalog_security.lock_and_select_authority(bigint,bigint)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.lock_and_select_authority(p_actor_id bigint, p_category_id bigint)
+            RETURNS TABLE (authority_scope_type integer, authority_scope_id bigint)
+            LANGUAGE plpgsql VOLATILE
+            SET search_path = pg_catalog, pg_temp
+            AS $b_lock_and_select_authority$
+DECLARE
+    r record;
+    v_active boolean;
+    v_rank integer;
+    v_best integer;
+    v_type integer;
+    v_scope bigint;
+BEGIN
+    PERFORM c.id FROM public.catalog_category c WHERE c.id = p_category_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Product target Category does not exist' USING ERRCODE = '23503';
+    END IF;
+    SELECT u.is_active INTO v_active FROM public.accounts_user u WHERE u.id = p_actor_id FOR SHARE;
+    IF NOT FOUND OR v_active IS NOT TRUE THEN
+        RAISE EXCEPTION 'not authorized' USING ERRCODE = '42501';
+    END IF;
+    FOR r IN
+        SELECT a.id AS assignment_id, a.is_active, s.id AS sid, s.scope_type AS stype
+          FROM public.catalog_catalogroleassignment a
+          JOIN public.catalog_catalogscope s ON s.id = a.scope_id
+          JOIN public.catalog_catalogrolepermission rp ON rp.role = a.role
+          JOIN public.catalog_catalogpermission p ON p.id = rp.permission_id AND p.code = 'catalog.edit_draft'
+         WHERE a.user_id = p_actor_id
+           AND (s.scope_type = 'GLOBAL' OR (s.scope_type IN ('CATEGORY', 'ENTITY') AND s.category_id = p_category_id))
+         ORDER BY a.id
+           FOR UPDATE OF a
+    LOOP
+        IF r.is_active THEN
+            v_rank := CASE r.stype WHEN 'ENTITY' THEN 1 WHEN 'CATEGORY' THEN 2 WHEN 'GLOBAL' THEN 3 END;
+            IF v_rank IS NOT NULL AND (v_best IS NULL OR v_rank < v_best) THEN
+                v_best := v_rank;
+                v_scope := r.sid;
+                v_type := CASE r.stype WHEN 'GLOBAL' THEN 1 WHEN 'CATEGORY' THEN 2 ELSE 3 END;
+            END IF;
+        END IF;
+    END LOOP;
+    IF v_best IS NULL THEN
+        RAISE EXCEPTION 'not authorized' USING ERRCODE = '42501';
+    END IF;
+    RETURN QUERY SELECT v_type, v_scope;
+END;
+$b_lock_and_select_authority$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.lock_and_select_authority(bigint,bigint) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.lock_and_select_authority(bigint,bigint) FROM PUBLIC';
+    END IF;
+
+    -- the single Runtime entry point ------------------------------------------------------------
+    IF to_regprocedure('catalog_security.consume_signed_command(bytea,bytea)') IS NULL THEN
+        EXECUTE $c$
+            CREATE FUNCTION catalog_security.consume_signed_command(p_envelope bytea, p_signature bytea)
+            RETURNS TABLE (result_entity_type text, result_entity_id bigint, result_history_id bigint, was_replay boolean)
+            LANGUAGE plpgsql VOLATILE SECURITY DEFINER
+            SET search_path = pg_catalog, pg_temp
+            AS $b_consume_signed_command$
+DECLARE
+    e record;
+    c record;
+    a record;
+    v_digest bytea;
+    v_recorded bytea;
+    v_product bigint;
+    v_history bigint;
+BEGIN
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'signed command execution requires READ COMMITTED' USING ERRCODE = '25000';
+    END IF;
+    IF p_envelope IS NULL OR p_signature IS NULL THEN
+        RAISE EXCEPTION 'invalid signed command input' USING ERRCODE = '22023';
+    END IF;
+
+    -- phase 1: lock-free key read + full verification (so unauthenticated bytes never reach a lock) ------------------
+    SELECT * INTO e FROM catalog_security.verify_and_parse(p_envelope, p_signature, false);
+    IF e.operation_code <> 9 OR e.actor_type <> 1 OR NOT e.target_present OR e.target_type <> 2
+       OR e.payload_schema_version <> 1 OR octet_length(e.payload) <> 16
+       OR e.payload = '\x00000000000000000000000000000000'::bytea THEN
+        RAISE EXCEPTION 'unsupported signed command shape' USING ERRCODE = '22023';
+    END IF;
+
+    -- L1: command + nonce advisory locks (ascending numeric order), BEFORE any row lock ------------------------------
+    PERFORM catalog_security.lock_command_and_nonce(e.command_id, e.nonce);
+
+    -- L2: re-read the key row FOR SHARE and re-verify (a transition committed meanwhile is honoured; one pending behind
+    -- us waits) ----------------------------------------------------------------------------------------------------
+    SELECT * INTO e FROM catalog_security.verify_and_parse(p_envelope, p_signature, true);
+
+    v_digest := catalog_security.compute_request_digest(1, e.operation_code, e.actor_type, e.actor_id,
+                                                        e.target_type, e.target_id, e.payload_schema_version, e.payload);
+
+    SELECT * INTO c FROM catalog_security.find_command(e.command_id);
+    IF FOUND THEN
+        -- replay path (RP-2): identity -> digest -> nonce -> CURRENT authorization on the ORIGINAL ledger Category;
+        -- no writes of any kind
+        IF c.actor_type IS DISTINCT FROM e.actor_type OR c.actor_id IS DISTINCT FROM e.actor_id THEN
+            RAISE EXCEPTION 'not authorized' USING ERRCODE = '42501';
+        END IF;
+        IF c.request_digest IS DISTINCT FROM v_digest THEN
+            RAISE EXCEPTION 'command_id conflicts with a different recorded request' USING ERRCODE = '23505';
+        END IF;
+        IF c.nonce IS DISTINCT FROM e.nonce THEN
+            RAISE EXCEPTION 'nonce does not match the recorded command' USING ERRCODE = '23505';
+        END IF;
+        IF c.outcome_status IS DISTINCT FROM 'SUCCEEDED' OR c.result_entity_id IS NULL OR c.result_history_id IS NULL THEN
+            RAISE EXCEPTION 'recorded command has no committed outcome' USING ERRCODE = 'XX000';
+        END IF;
+        SELECT * INTO a FROM catalog_security.lock_and_select_authority(c.actor_id, c.target_id);
+        IF a.authority_scope_type <> e.scope_type OR a.authority_scope_id <> e.scope_id THEN
+            RAISE EXCEPTION 'scope_mismatch: signed authority scope is not the current narrowest authority' USING ERRCODE = 'PM001';
+        END IF;
+        RETURN QUERY SELECT 'PRODUCT'::text, c.result_entity_id, c.result_history_id, true;
+        RETURN;
+    END IF;
+
+    IF catalog_security.find_nonce(e.nonce) IS NOT NULL THEN
+        RAISE EXCEPTION 'nonce was already used by another command' USING ERRCODE = '23505';
+    END IF;
+
+    -- L3..L5 -------------------------------------------------------------------------------------------------------
+    SELECT * INTO a FROM catalog_security.lock_and_select_authority(e.actor_id, e.target_id);
+    IF a.authority_scope_type <> e.scope_type OR a.authority_scope_id <> e.scope_id THEN
+        RAISE EXCEPTION 'scope_mismatch: signed authority scope is not the current narrowest authority' USING ERRCODE = 'PM001';
+    END IF;
+
+    -- L6: ledger, nonce, Product (+ INITIAL history via the writer trigger), outcome -- all in the caller's transaction --
+    v_recorded := catalog_security.record_command_attempt(
+        e.command_id, e.nonce, e.key_id, sha256(p_envelope),
+        timestamptz 'epoch' + e.issued_at_us * interval '1 microsecond',
+        timestamptz 'epoch' + e.expires_at_us * interval '1 microsecond',
+        e.scope_type, e.scope_id, 1, e.operation_code, e.actor_type, e.actor_id,
+        e.target_type, e.target_id, e.payload_schema_version, e.payload);
+
+    INSERT INTO public.catalog_product (created_at, created_by_id, category_id, lifecycle_status)
+    VALUES (clock_timestamp(), e.actor_id, e.target_id, 'ACTIVE')
+    RETURNING id INTO v_product;
+
+    SELECT h.id INTO v_history FROM public.catalog_productcategoryassignment h
+     WHERE h.product_id = v_product AND h.assignment_type = 'INITIAL';
+    IF v_history IS NULL THEN
+        RAISE EXCEPTION 'INITIAL Category history was not created' USING ERRCODE = '23514';
+    END IF;
+
+    PERFORM catalog_security.record_command_outcome(e.command_id, v_recorded, e.nonce, 3, v_product, v_history);
+    RETURN QUERY SELECT 'PRODUCT'::text, v_product, v_history, false;
+END;
+$b_consume_signed_command$
+        $c$;
+        EXECUTE format('ALTER FUNCTION catalog_security.consume_signed_command(bytea,bytea) OWNER TO %I', v_verifier);
+        EXECUTE 'REVOKE ALL ON FUNCTION catalog_security.consume_signed_command(bytea,bytea) FROM PUBLIC';
+    END IF;
+    EXECUTE format('GRANT EXECUTE ON FUNCTION catalog_security.consume_signed_command(bytea,bytea) TO %I', v_runtime);
+END
+$apply_v4$;
 
 DO $record$
 BEGIN

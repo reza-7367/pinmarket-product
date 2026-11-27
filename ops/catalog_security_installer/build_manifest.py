@@ -26,6 +26,9 @@ HIST_SIG = f"public.{HIST_FN}()"
 SEQ = "catalog_productcategoryassignment_id_seq"
 SP_KEYS = "search_path=pg_catalog, catalog_security, pg_temp"
 REG_SIG = "catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)"
+PARSED = ("TABLE(key_id text, operation_code integer, issued_at_us bigint, expires_at_us bigint, command_id uuid, nonce uuid, "
+          "actor_type integer, actor_id bigint, target_present boolean, target_type integer, target_id bigint, scope_type integer, "
+          "scope_id bigint, payload_schema_version integer, payload bytea)")
 TRN_SIG = "catalog_security.transition_key_status(text,text,text)"
 
 
@@ -47,6 +50,10 @@ def body_sha(name):
     return hashlib.sha256(m.group(1).encode("utf-8")).hexdigest()
 
 
+def ledger_acl():
+    return sorted([f"{LEDGER}=X/{LEDGER}", f"{VERIFIER}=X/{LEDGER}"])
+
+
 def sec_fn(name, args, returns, secdef, acl, search_path="search_path=pg_catalog, pg_temp", owner=VERIFIER, **extra):
     return {**extra, "schema": "catalog_security", "name": name, "args": args, "returns": returns, "language": "plpgsql",
             "owner": owner, "security_definer": secdef, "config": [search_path], "acl": acl,
@@ -63,7 +70,7 @@ def trig(name, fn, ttype, columns=(), deferred=None):
 def previous_sha():
     sys.path.insert(0, str(HERE.parents[1]))
     from ops.catalog_security_installer.installer import canonical_sha256
-    return canonical_sha256(json.loads((HERE / "manifest_v2.json").read_text(encoding="utf-8")))
+    return canonical_sha256(json.loads((HERE / "manifest_v3.json").read_text(encoding="utf-8")))
 
 
 # Catalog structure of the managed tables as deparsed by PostgreSQL (columns, constraints, non-constraint indexes).
@@ -98,20 +105,38 @@ def build():
                "bigint", True, sorted([f"{KEY_REGISTRY}=X/{KEY_REGISTRY}", f"{KEY_ADMIN}=X/{KEY_REGISTRY}"]), SP_KEYS, owner=KEY_REGISTRY),
         sec_fn("compute_request_digest",
                "p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea",
-               "bytea", False, [f"{LEDGER}=X/{LEDGER}"], owner=LEDGER, volatility="i", strict=False),
+               "bytea", False, ledger_acl(), owner=LEDGER, volatility="i", strict=False),
         sec_fn("command_ledger_insert_guard_fn", "", "trigger", False, [f"{LEDGER}=X/{LEDGER}"], owner=LEDGER),
         sec_fn("command_ledger_complete_fn", "", "trigger", True, [f"{LEDGER}=X/{LEDGER}"], SP_KEYS, owner=LEDGER),
-        sec_fn("lock_command_and_nonce", "p_command_id uuid, p_nonce uuid", "void", False, [f"{LEDGER}=X/{LEDGER}"], owner=LEDGER),
+        sec_fn("lock_command_and_nonce", "p_command_id uuid, p_nonce uuid", "void", False, ledger_acl(), owner=LEDGER),
         sec_fn("record_command_attempt",
                "p_command_id uuid, p_nonce uuid, p_key_id text, p_envelope_digest bytea, p_issued_at timestamp with time zone, p_expires_at timestamp with time zone, p_scope_type integer, p_scope_id bigint, p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea",
-               "bytea", True, [f"{LEDGER}=X/{LEDGER}"], SP_KEYS, owner=LEDGER, volatility="v", strict=False),
+               "bytea", True, ledger_acl(), SP_KEYS, owner=LEDGER, volatility="v", strict=False),
         sec_fn("record_command_outcome",
                "p_command_id uuid, p_request_digest bytea, p_nonce uuid, p_result_entity_type integer, p_result_entity_id bigint, p_result_history_id bigint",
-               "void", True, [f"{LEDGER}=X/{LEDGER}"], SP_KEYS, owner=LEDGER, volatility="v", strict=False),
+               "void", True, ledger_acl(), SP_KEYS, owner=LEDGER, volatility="v", strict=False),
         sec_fn("find_command", "p_command_id uuid",
                "TABLE(request_digest bytea, digest_version smallint, operation smallint, actor_type smallint, actor_id bigint, target_type smallint, target_id bigint, nonce uuid, outcome_status text, result_entity_type smallint, result_entity_id bigint, result_history_id bigint)",
-               True, [f"{LEDGER}=X/{LEDGER}"], SP_KEYS, owner=LEDGER, volatility="s", strict=False),
-        sec_fn("find_nonce", "p_nonce uuid", "uuid", True, [f"{LEDGER}=X/{LEDGER}"], SP_KEYS, owner=LEDGER, volatility="s", strict=False),
+               True, ledger_acl(), SP_KEYS, owner=LEDGER, volatility="s", strict=False),
+        sec_fn("find_nonce", "p_nonce uuid", "uuid", True, ledger_acl(), SP_KEYS, owner=LEDGER, volatility="s", strict=False),
+        sec_fn("find_verification_key", "p_key_id text, p_lock boolean",
+               "TABLE(public_key bytea, status text, not_before timestamp with time zone, not_after timestamp with time zone, retired_at timestamp with time zone, revoked_at timestamp with time zone)",
+               True, sorted([f"{KEY_REGISTRY}=X/{KEY_REGISTRY}", f"{VERIFIER}=X/{KEY_REGISTRY}"]), SP_KEYS, owner=KEY_REGISTRY,
+               volatility="v", strict=False),
+        sec_fn("parse_envelope", "p_data bytea", PARSED, False, [f"{VERIFIER}=X/{VERIFIER}"], volatility="i", strict=False),
+        sec_fn("ed25519_verify", "p_signature bytea, p_message bytea, p_public_key bytea", "boolean", False,
+               [f"{VERIFIER}=X/{VERIFIER}"], volatility="s", strict=False),
+        sec_fn("key_is_eligible",
+               "p_status text, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_retired_at timestamp with time zone, p_revoked_at timestamp with time zone, p_issued_at_us bigint, p_expires_at_us bigint",
+               "boolean", False, [f"{VERIFIER}=X/{VERIFIER}"], volatility="v", strict=False),
+        sec_fn("verify_and_parse", "p_envelope bytea, p_signature bytea, p_lock_key boolean", PARSED, False,
+               [f"{VERIFIER}=X/{VERIFIER}"], volatility="v", strict=False),
+        sec_fn("lock_and_select_authority", "p_actor_id bigint, p_category_id bigint",
+               "TABLE(authority_scope_type integer, authority_scope_id bigint)", False, [f"{VERIFIER}=X/{VERIFIER}"],
+               volatility="v", strict=False),
+        sec_fn("consume_signed_command", "p_envelope bytea, p_signature bytea",
+               "TABLE(result_entity_type text, result_entity_id bigint, result_history_id bigint, was_replay boolean)",
+               True, sorted([f"{VERIFIER}=X/{VERIFIER}", f"{RUNTIME}=X/{VERIFIER}"]), volatility="v", strict=False),
     ]
     P = "public."
     triggers = [
@@ -175,13 +200,41 @@ def build():
     deny_ledger = [{"kind": "table", "object": f"catalog_security.{t}", "privilege": "SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"}
                    for t in LEDGER_TABLES]
     deny_ledger_fns = [{"kind": "function", "object": f, "privilege": "EXECUTE"} for f in LEDGER_FNS]
+    OWN = lambda n: next(f for f in functions if f["name"] == n)
+    def tsig(n):
+        return f"catalog_security.{n}({TYPES[n]})"
+    TYPES = {"find_verification_key": "text,boolean", "parse_envelope": "bytea", "ed25519_verify": "bytea,bytea,bytea",
+             "key_is_eligible": "text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint",
+             "verify_and_parse": "bytea,bytea,boolean", "lock_and_select_authority": "bigint,bigint",
+             "consume_signed_command": "bytea,bytea"}
+    INTERNAL = ["find_verification_key", "parse_envelope", "ed25519_verify", "key_is_eligible", "verify_and_parse", "lock_and_select_authority"]
+    deny_internal = [{"kind": "function", "object": tsig(n), "privilege": "EXECUTE"} for n in INTERNAL]
+    deny_consume = [{"kind": "function", "object": tsig("consume_signed_command"), "privilege": "EXECUTE"}]
+    deny_internal_but_key = [d for d in deny_internal if "find_verification_key" not in d["object"]]
+    def exec_priv(n):
+        return f"function catalog_security.{n}({OWN(n)['args']}):EXECUTE"
+    ledger_priv = [f"function catalog_security.{n}({OWN(n)['args']}):EXECUTE" for n in
+                   ("compute_request_digest", "lock_command_and_nonce", "record_command_attempt", "record_command_outcome", "find_command", "find_nonce")]
+    VERIFIER_PRIVS = sorted([
+        "schema catalog_security:USAGE", "schema public:USAGE",
+        *[f"column public.catalog_product.{c}:INSERT" for c in ("created_at", "created_by_id", "category_id", "lifecycle_status")],
+        "column public.catalog_product.id:SELECT",
+        *[f"column public.catalog_productcategoryassignment.{c}:SELECT" for c in ("id", "product_id", "assignment_type")],
+        "column public.catalog_category.id:SELECT", "column public.catalog_category.id:UPDATE",
+        "column public.accounts_user.id:SELECT", "column public.accounts_user.is_active:SELECT", "column public.accounts_user.id:UPDATE",
+        *[f"column public.catalog_catalogroleassignment.{c}:SELECT" for c in ("id", "user_id", "role", "scope_id", "is_active")],
+        "column public.catalog_catalogroleassignment.id:UPDATE",
+        *[f"column public.catalog_catalogscope.{c}:SELECT" for c in ("id", "scope_type", "category_id")],
+        *[f"column public.catalog_catalogrolepermission.{c}:SELECT" for c in ("role", "permission_id")],
+        *[f"column public.catalog_catalogpermission.{c}:SELECT" for c in ("id", "code")],
+        exec_priv("find_verification_key"), *ledger_priv])
     deny_keys = deny_keys
     deny_key_fns = [{"kind": "function", "object": REG_SIG, "privilege": "EXECUTE"},
                     {"kind": "function", "object": TRN_SIG, "privilege": "EXECUTE"}]
     manifest = {
-        "installer_version": 3,
+        "installer_version": 4,
         "previous_manifest_sha256": previous_sha(),
-        "description": "F1 catalog_security Installer v3: v2 (roles, installer_state, history trigger-function conversion, signing-key registry owned by NOLOGIN pinmarket_key_registry) plus the semantic command / nonce / outcome ledgers (sole owner and writer = NOLOGIN role pinmarket_command_ledger; internal API with EXECUTE granted to nobody). No cryptographic verification, no verify/consume, no Runtime EXECUTE. Does NOT enable Product Create.",
+        "description": "F1 catalog_security Installer v4: v3 (roles, installer_state, key registry, semantic command / nonce / outcome ledgers) plus signed-command verification and execution (Stage 5): production verify_and_parse (canonical envelope parser + pgsodium Ed25519 + key eligibility), the single Runtime entry point consume_signed_command (owner = NOLOGIN pinmarket_verifier, SECURITY DEFINER), registry-owned find_verification_key, minimum verifier EXECUTE on the ledger API, column-level verifier privileges on the domain tables. The Runtime receives only EXECUTE on consume_signed_command. Does NOT enable Product Create (Feature Flag stays OFF) and does NOT revoke any Runtime INSERT privilege (D4).",
         "names": {"owner": OWNER, "migrator": MIGRATOR, "runtime": RUNTIME, "verifier": VERIFIER,
                   "writer": WRITER, "key_admin": KEY_ADMIN, "key_registry": KEY_REGISTRY, "command_ledger": LEDGER},
         "roles": [
@@ -192,17 +245,28 @@ def build():
             {"name": LEDGER, "login": False, "config": []},
             {"name": OPERATOR, "login": True, "optional": True, "config": []},
         ],
-        "event_triggers": [],
+        "event_triggers": ["pgsodium_trg_mask_update"],
         "memberships": [
             {"role": OWNER, "member": MIGRATOR, "admin": False, "inherit": False, "set": True, "required": True},
             {"role": KEY_ADMIN, "member": OPERATOR, "admin": False, "inherit": False, "set": True, "required": False},
         ],
         "required_migrations": [{"app": "catalog", "name": "0044_legacy_attribute_value_trigger_table_safe_guards"}],
-        "domain_tables": [{"name": "catalog_product"}, {"name": "catalog_productcategoryassignment"}],
+        "domain_tables": [
+            {"name": "catalog_product", "columns": ["id", "created_at", "created_by_id", "category_id", "lifecycle_status"]},
+            {"name": "catalog_productcategoryassignment", "columns": ["id", "product_id", "assignment_type"]},
+            {"name": "catalog_category", "columns": ["id"]},
+            {"name": "accounts_user", "columns": ["id", "is_active"]},
+            {"name": "catalog_catalogroleassignment", "columns": ["id", "user_id", "role", "scope_id", "is_active"], "no_owner_check": True},
+            {"name": "catalog_catalogscope", "columns": ["id", "scope_type", "category_id"], "no_owner_check": True},
+            {"name": "catalog_catalogrolepermission", "columns": ["role", "permission_id"], "no_owner_check": True},
+            {"name": "catalog_catalogpermission", "columns": ["id", "code"], "no_owner_check": True},
+        ],
+        "crypto": {"extension": "pgsodium", "function": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+                   "guc": "pgsodium.enable_event_trigger", "guc_value": "off"},
         "managed_trigger_function": {"schema": "public", "name": HIST_FN, "args": "", "body_sha256": hist["body_sha256"]},
         "schema": {
             "owner": KEY_REGISTRY,
-            "acl": sorted([f"{KEY_REGISTRY}=U/{KEY_REGISTRY}", f"{KEY_ADMIN}=U/{KEY_REGISTRY}", f"{VERIFIER}=U/{KEY_REGISTRY}", f"{LEDGER}=U/{KEY_REGISTRY}"]),
+            "acl": sorted([f"{KEY_REGISTRY}=U/{KEY_REGISTRY}", f"{KEY_ADMIN}=U/{KEY_REGISTRY}", f"{VERIFIER}=U/{KEY_REGISTRY}", f"{LEDGER}=U/{KEY_REGISTRY}", f"{RUNTIME}=U/{KEY_REGISTRY}"]),
             "relations": sorted(["installer_state", "installer_state_id_seq", "installer_state_pkey",
                                  "public_keys", "public_keys_pkey", "public_keys_public_key_key",
                                  "key_audit_log", "key_audit_log_audit_id_seq", "key_audit_log_pkey", "key_audit_log_key_id_idx",
@@ -219,23 +283,27 @@ def build():
         "triggers": triggers,
         "role_state": [
             {"role": MIGRATOR, "owned": [], "privileges": [],
-             "denied": [deny_sec_use, deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns},
+             "denied": [deny_sec_use, deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal + deny_consume},
             {"role": RUNTIME, "owned": [],
-             "denied": [deny_sec_use, deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns},
+             "required": ["schema catalog_security:USAGE", exec_priv("consume_signed_command")],
+             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal},
             {"role": VERIFIER, "owned": [
                 "function catalog_security.installer_state_guard_fn()",
                 "function catalog_security.append_only_guard_fn()",
                 "function catalog_security.public_keys_guard_fn()",
                 "function catalog_security.key_registry_insert_guard_fn()",
+                *[f"function {tsig(n)}" for n in INTERNAL if n != "find_verification_key"],
+                f"function {tsig('consume_signed_command')}",
                 "sequence catalog_security.installer_state_id_seq",
                 "table catalog_security.installer_state"],
-             "privileges": ["schema catalog_security:USAGE"],
-             "denied": [deny_sec_create, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns},
+             "privileges": VERIFIER_PRIVS,
+             "denied": [deny_sec_create, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger},
             {"role": KEY_REGISTRY, "owned": [
                 "schema catalog_security",
                 "function catalog_security.public_keys_audit_pairing_fn()",
                 f"function {REG_SIG}",
                 f"function {TRN_SIG}",
+                f"function {tsig('find_verification_key')}",
                 "sequence catalog_security.key_audit_log_audit_id_seq",
                 "table catalog_security.public_keys",
                 "table catalog_security.key_audit_log"],
@@ -252,14 +320,14 @@ def build():
              "privileges": ["schema public:USAGE", f"sequence public.{SEQ}:USAGE",
                             "table public.catalog_product:SELECT",
                             "table public.catalog_productcategoryassignment:INSERT"],
-             "denied": [deny_sec_use, deny_sec_create, deny_state, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + [
+             "denied": [deny_sec_use, deny_sec_create, deny_state, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal + deny_consume + [
                         {"kind": "table", "object": "public.catalog_product", "privilege": "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"},
                         {"kind": "table", "object": "public.catalog_productcategoryassignment", "privilege": "SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"}]},
             {"role": KEY_ADMIN, "owned": [],
              "privileges": sorted(["schema catalog_security:USAGE",
                                    "function catalog_security.register_public_key(p_key_id text, p_public_key bytea, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_reason text):EXECUTE",
                                    "function catalog_security.transition_key_status(p_key_id text, p_new_status text, p_reason text):EXECUTE"]),
-             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_ledger + deny_ledger_fns},
+             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_ledger + deny_ledger_fns + deny_internal + deny_consume},
         ],
     }
     manifest["files"] = {

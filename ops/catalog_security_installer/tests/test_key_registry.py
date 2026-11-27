@@ -387,8 +387,8 @@ class KeyRegistryDriftTests(RegistryCase):
     def test_table_privilege_granted_to_key_admin(self):
         self.assertDrift("GRANT UPDATE ON catalog_security.key_audit_log TO pinmarket_key_admin", "key_audit_log", "ACL drift")
 
-    def test_schema_usage_granted_to_runtime(self):
-        self.assertDrift("GRANT USAGE ON SCHEMA catalog_security TO pinmarket_runtime", "schema catalog_security: ACL expected", "must be denied")
+    def test_schema_usage_revoked_from_runtime(self):
+        self.assertDrift("REVOKE USAGE ON SCHEMA catalog_security FROM pinmarket_runtime", "schema catalog_security: ACL expected")
 
     def test_table_owner_drift(self):
         self.assertDrift("ALTER TABLE catalog_security.public_keys OWNER TO pinmarket_owner", "public_keys", "owner expected pinmarket_key_registry")
@@ -440,6 +440,8 @@ class UpgradeV1ToV2Tests(DbCase):
     def setUp(self):
         super().setUp()
         h.sh("DROP ROLE IF EXISTS pinmarket_command_ledger", check=False)   # a v1/v2 estate has no ledger role (cluster-global)
+        h.sh("DROP EXTENSION IF EXISTS pgsodium", self.db)                   # ... and no pgsodium (its DDL event trigger is not in the v1/v2 manifests)
+        self.addCleanup(h.sh, "CREATE EXTENSION IF NOT EXISTS pgsodium", self.db, check=False)
 
     def install(self, **kw):
         # the operator flow is `install --phase all` (roles first: creates pinmarket_key_registry, then the verified upgrade)
@@ -485,6 +487,7 @@ class UpgradeV1ToV2Tests(DbCase):
         self.install()
         other = h.fresh_db()
         self.addCleanup(h.drop_db, other)
+        h.sh("DROP EXTENSION IF EXISTS pgsodium", other)
         installer.install("objects", dsn=h.as_dsn(other), psql=h.PSQL, manifest_path=self.V2)
         # the upgraded database legitimately carries one more (append-only) state row, so compare without state
         self.assertEqual(h.q(h.SNAPSHOT_NOSTATE, other), h.q(h.SNAPSHOT_NOSTATE, self.db))
@@ -590,10 +593,10 @@ class KeyOwnershipBypassTests(RegistryCase):
     def test_verifier_owns_no_key_object_and_has_no_privilege_on_it(self):
         self.assertEqual(self.q("SELECT string_agg(c.relname, ',' ORDER BY c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                                 "WHERE n.nspname = 'catalog_security' AND pg_get_userbyid(c.relowner) = 'pinmarket_verifier' AND c.relkind IN ('r','S')"),
-                         "installer_state,installer_state_id_seq")
+                         "installer_state,installer_state_id_seq")   # (functions the verifier owns are not relations)
         self.assertEqual(self.q("SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
                                 "WHERE n.nspname = 'catalog_security' AND pg_get_userbyid(p.proowner) = 'pinmarket_key_registry'"),
-                         "public_keys_audit_pairing_fn,register_public_key,transition_key_status")
+                         "find_verification_key,public_keys_audit_pairing_fn,register_public_key,transition_key_status")
         for table in ("public_keys", "key_audit_log"):
             self.assertEqual(self.q(f"SELECT has_table_privilege('pinmarket_verifier', 'catalog_security.{table}', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')"), "f")
         for fn in ("register_public_key(text,bytea,timestamptz,timestamptz,text)", "transition_key_status(text,text,text)"):

@@ -19,6 +19,8 @@ from ops.catalog_security_installer.tests import harness as h
 from ops.catalog_security_installer.tests.test_installer import DbCase, PKG, _snap, needs_db
 from ops.catalog_security_installer.tests.test_key_registry import run, OPERATOR
 
+VERIFIER = "pinmarket_verifier"
+
 LEDGER = "pinmarket_command_ledger"
 C1, C2, C3 = ("c0000000-0000-0000-0000-00000000000%d" % i for i in (1, 2, 3))
 N1, N2, N3, N4 = ("a0000000-0000-0000-0000-00000000000%d" % i for i in (1, 2, 3, 4))
@@ -274,7 +276,7 @@ class LedgerApiSemanticsTests(LedgerCase):
 
     def test_no_unauthenticated_outcome_lookup_function_exists(self):
         self.assertEqual(self.q("SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'catalog_security'::regnamespace AND p.proname ~* 'get_command_outcome|get_outcome'"), "0")
-        self.assertEqual(self.q("SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p WHERE p.pronamespace = 'catalog_security'::regnamespace AND p.proname ~ '^(verify_and_parse|consume_signed_command|lock_product_create_authority)$'"), "")
+        self.assertEqual(self.q("SELECT string_agg(p.proname, ',' ORDER BY p.proname) FROM pg_proc p WHERE p.pronamespace = 'catalog_security'::regnamespace AND p.proname ~ '^(verify_and_parse|consume_signed_command|lock_product_create_authority)$'"), "consume_signed_command,verify_and_parse")   # Stage 5: no preflight coordinator any more
 
     def test_ledger_api_requires_read_committed(self):
         proc = self.run_sql("BEGIN ISOLATION LEVEL REPEATABLE READ;\n" + attempt(C1, N1) + "\nROLLBACK;")
@@ -315,8 +317,11 @@ class LedgerPrivilegeAndBypassTests(LedgerCase):
             for table in TABLES:
                 self.assertEqual(self.q(f"SELECT has_table_privilege('{who}', 'catalog_security.{table}', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')"), "f", (who, table))
             for fn in API:
-                self.assertEqual(self.q(f"SELECT has_function_privilege('{who}', 'catalog_security.{fn}', 'EXECUTE')"), "f", (who, fn))
-        self.assertEqual(self.q(f"SELECT has_schema_privilege('pinmarket_runtime', 'catalog_security', 'USAGE')::text"), "false")
+                # Stage 5: the ledger API EXECUTE belongs to the verifier (the owner of consume_signed_command) and to nobody else
+                self.assertEqual(self.q(f"SELECT has_function_privilege('{who}', 'catalog_security.{fn}', 'EXECUTE')"),
+                                 "t" if who == "pinmarket_verifier" else "f", (who, fn))
+        # the Runtime has schema USAGE only to reach consume_signed_command; it has no ledger table or ledger API privilege
+        self.assertEqual(self.q(f"SELECT has_schema_privilege('pinmarket_runtime', 'catalog_security', 'USAGE')::text"), "true")
         self.assertEqual(self.q("SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'catalog_security'::regnamespace AND has_function_privilege('public', p.oid, 'EXECUTE')"), "0")   # PUBLIC
         for table in TABLES:
             self.assertEqual(self.q(f"SELECT coalesce(relacl::text, 'owner-only') FROM pg_class WHERE oid = 'catalog_security.{table}'::regclass"), "owner-only")
@@ -330,7 +335,7 @@ class LedgerPrivilegeAndBypassTests(LedgerCase):
         for row in rows:
             name, owner, secdef, config, acl = row.split(":", 4)
             self.assertEqual(owner, LEDGER, name)
-            self.assertEqual(acl, "{%s=X/%s}" % (LEDGER, LEDGER), name)
+            self.assertEqual(acl, "{%s=X/%s,%s=X/%s}" % (LEDGER, LEDGER, VERIFIER, LEDGER), name)
             if name in ("record_command_attempt", "record_command_outcome", "find_command", "find_nonce"):
                 self.assertEqual(secdef, "true", name)
                 self.assertIn("search_path=pg_catalog, catalog_security, pg_temp", config, name)
@@ -348,8 +353,12 @@ class LedgerPrivilegeAndBypassTests(LedgerCase):
                       f"TRUNCATE catalog_security.{table};"]
         stmts += [self.FORGED, attempt(C3, N3), outcome(C1, N1, C1), f"SELECT catalog_security.find_command('{C1}');", f"SELECT catalog_security.find_nonce('{N1}');",
                   f"SELECT catalog_security.lock_command_and_nonce('{C1}', '{N1}');", "SELECT catalog_security.compute_request_digest(1, 9, 1, 42, 2, 7, 1, '\\x11');"]
+        api_stmts = {s for s in stmts if "catalog_security.find_" in s or "catalog_security.lock_command" in s or "compute_request_digest" in s
+                     or s == attempt(C3, N3) or s == outcome(C1, N1, C1)}
         for who in ("pinmarket_runtime", "pinmarket_migrator", "pinmarket_initial_history_writer", "pinmarket_key_admin", "pinmarket_verifier", "pinmarket_key_registry"):
             for stmt in stmts:
+                if who == "pinmarket_verifier" and stmt in api_stmts:
+                    continue    # Stage 5: the verifier legitimately holds EXECUTE on the ledger API (never on a table, never a forged unit)
                 self.assertFails(run(self.db, stmt, session_user=who), "42501", "permission denied")
         self.assertEqual(self.counts(), "1|1|1")
 
@@ -631,7 +640,7 @@ class LedgerInstallerTests(LedgerCase):
             self.install()
         self.assertEqual(_snap(self.db), before)
         self.assertEqual(self.counts(), "1|1|1")
-        self.assertEqual(self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"), "3")
+        self.assertEqual(self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"), "4")
 
     def assertDrift(self, mutation, *needles):
         self.sql(mutation)
@@ -695,6 +704,13 @@ class UpgradeV2ToV3Tests(DbCase):
     verified against the pinned v2 manifest BEFORE any DDL, v1/v2 objects are never re-applied, and ledgers appear
     exactly as in a fresh v3 install."""
 
+    V3 = V2.parent.parent / "installer_v3" / "manifest.json"   # since Stage 5 the v3 package is a frozen fixture; v4 is current
+
+    def setUp(self):
+        super().setUp()
+        h.sh("DROP EXTENSION IF EXISTS pgsodium", self.db)   # a v2/v3 estate has no pgsodium (its event trigger is not in those manifests)
+        self.addCleanup(h.sh, "CREATE EXTENSION IF NOT EXISTS pgsodium", self.db, check=False)
+
     def roles_phase(self):
         installer.install("roles", dsn=self.dsn, psql=h.PSQL)
 
@@ -704,12 +720,12 @@ class UpgradeV2ToV3Tests(DbCase):
         installer.install("objects", dsn=self.dsn, psql=h.PSQL, manifest_path=V2)
 
     def install_v3(self):
-        return installer.install("all", dsn=self.dsn, psql=h.PSQL)
+        return installer.install("all", dsn=self.dsn, psql=h.PSQL, manifest_path=self.V3)
 
     def test_pinned_previous_manifest_is_the_v2_package_byte_for_byte(self):
-        self.assertEqual(V2.read_bytes(), (PKG / "manifest_v2.json").read_bytes())
-        self.assertEqual(json.loads((PKG / "manifest.json").read_text())["previous_manifest_sha256"],
-                         installer.canonical_sha256(json.loads((PKG / "manifest_v2.json").read_text())))
+        self.assertEqual(V2.read_bytes(), (self.V3.parent / "manifest_v2.json").read_bytes())
+        self.assertEqual(json.loads(self.V3.read_text())["previous_manifest_sha256"],
+                         installer.canonical_sha256(json.loads((self.V3.parent / "manifest_v2.json").read_text())))
 
     def test_upgrade_adds_only_the_v3_objects_and_one_state_row(self):
         self.install_v2()
@@ -718,9 +734,9 @@ class UpgradeV2ToV3Tests(DbCase):
         old = self.q("SELECT string_agg(x, E'\\n' ORDER BY x) FROM (SELECT p.oid::regprocedure||'|'||pg_get_userbyid(proowner)||'|'||prosecdef||'|'||coalesce(proacl::text,'')||'|'||coalesce(proconfig::text,'')||'|'||md5(prosrc) x "
                      "FROM pg_proc p WHERE p.pronamespace IN ('catalog_security'::regnamespace) OR p.proname = 'catalog_product_category_initial_assignment_fn') s")
         old_tables = self.q("SELECT string_agg(c.relname||'|'||pg_get_userbyid(c.relowner)||'|'||coalesce(c.relacl::text,''), E'\\n' ORDER BY c.relname) FROM pg_class c WHERE c.relnamespace = 'catalog_security'::regnamespace AND c.relkind = 'r'")
-        self.expect(installer.EXIT_DRIFT, "VERIFY FAILED", installer.verify, dsn=self.dsn, psql=h.PSQL)   # v3 package against a v2 estate: not yet installed
+        self.expect(installer.EXIT_DRIFT, "VERIFY FAILED", installer.verify, dsn=self.dsn, psql=h.PSQL, manifest_path=self.V3)   # v3 package against a v2 estate: not yet installed
         self.install_v3()
-        installer.verify(dsn=self.dsn, psql=h.PSQL)
+        installer.verify(dsn=self.dsn, psql=h.PSQL, manifest_path=self.V3)
         self.assertEqual(self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"), "2,3")
         for line in old.splitlines():
             self.assertIn(line, self.q("SELECT string_agg(x, E'\\n' ORDER BY x) FROM (SELECT p.oid::regprocedure||'|'||pg_get_userbyid(proowner)||'|'||prosecdef||'|'||coalesce(proacl::text,'')||'|'||coalesce(proconfig::text,'')||'|'||md5(prosrc) x "
@@ -737,7 +753,8 @@ class UpgradeV2ToV3Tests(DbCase):
         self.install_v3()
         other = h.fresh_db()
         self.addCleanup(h.drop_db, other)
-        installer.install("objects", dsn=h.as_dsn(other), psql=h.PSQL)
+        h.sh("DROP EXTENSION IF EXISTS pgsodium", other)
+        installer.install("objects", dsn=h.as_dsn(other), psql=h.PSQL, manifest_path=self.V3)
         self.assertEqual(h.q(h.SNAPSHOT_NOSTATE, other), h.q(h.SNAPSHOT_NOSTATE, self.db))
 
     def test_upgrade_preserves_existing_key_registry_data(self):
@@ -782,15 +799,15 @@ class UpgradeV2ToV3Tests(DbCase):
 
     def test_no_jump_from_v1_and_tampered_previous_manifest_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest.json", Path(tmp) / "manifest.json")
-            prev = json.loads((PKG / "manifest_v2.json").read_text())
+            shutil.copytree(self.V3.parent / "sql", Path(tmp) / "sql")
+            shutil.copy(self.V3, Path(tmp) / "manifest.json")
+            prev = json.loads((self.V3.parent / "manifest_v2.json").read_text())
             prev["description"] = "tampered"
             (Path(tmp) / "manifest_v2.json").write_text(json.dumps(prev))
             self.expect(installer.EXIT_PRECONDITION, "does not match the checksum pinned", installer.install, "objects", dsn=self.dsn, psql=h.PSQL, manifest_path=Path(tmp) / "manifest.json")
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest.json", Path(tmp) / "manifest.json")
+            shutil.copytree(self.V3.parent / "sql", Path(tmp) / "sql")
+            shutil.copy(self.V3, Path(tmp) / "manifest.json")
             self.expect(installer.EXIT_PRECONDITION, "cannot read the previous-version manifest", installer.install, "objects", dsn=self.dsn, psql=h.PSQL, manifest_path=Path(tmp) / "manifest.json")
         # a v1 estate has no upgrade path to v3 (v1 -> v2 is done by the v2 package, which is frozen as a fixture)
         h.sh("DROP ROLE IF EXISTS pinmarket_command_ledger", check=False)
