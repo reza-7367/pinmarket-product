@@ -170,18 +170,20 @@ class RealSchemaContractTests(DbCase):
             "WHERE p.code = 'catalog.edit_draft'")), 1)
 
     # ---- explicit statement of what is still MISSING (must be updated by the step that adds each object) ----
-    def test_production_signed_command_objects_are_still_missing(self):
+    def test_signed_command_objects_exist_after_stage_5(self):
         self.install()
         tables = self.q("SELECT string_agg(relname, ',' ORDER BY relname) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
                         "WHERE n.nspname = 'catalog_security' AND c.relkind IN ('r','p','v','m','f')")
-        self.assertEqual(tables, "command_ledger,command_outcomes,installer_state,key_audit_log,nonce_ledger,public_keys", "key registry (step 3) and ledgers (step 4) exist; no signed-command API yet (step 5)")
+        self.assertEqual(tables, "command_ledger,command_outcomes,installer_state,key_audit_log,nonce_ledger,public_keys")
         funcs = self.q("SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
                        "WHERE n.nspname = 'catalog_security'")
-        self.assertEqual(funcs, "append_only_guard_fn,command_ledger_complete_fn,command_ledger_insert_guard_fn,compute_request_digest,find_command,find_nonce,installer_state_guard_fn,"
-                         "key_registry_insert_guard_fn,lock_command_and_nonce,public_keys_audit_pairing_fn,public_keys_guard_fn,record_command_attempt,record_command_outcome,register_public_key,transition_key_status",
-                         "verify_and_parse/consume_signed_command do not exist yet (step 5)")
-        self.assertEqual(self.q("SELECT count(*) FROM pg_extension WHERE extname = 'pgsodium'"), "0")
-        self.assertEqual(self.q("SELECT has_schema_privilege('pinmarket_runtime', 'catalog_security', 'USAGE')"), "f")
+        self.assertEqual(funcs, "append_only_guard_fn,command_ledger_complete_fn,command_ledger_insert_guard_fn,compute_request_digest,consume_signed_command,ed25519_verify,"
+                         "find_command,find_nonce,find_verification_key,installer_state_guard_fn,key_is_eligible,key_registry_insert_guard_fn,lock_and_select_authority,"
+                         "lock_command_and_nonce,parse_envelope,public_keys_audit_pairing_fn,public_keys_guard_fn,record_command_attempt,record_command_outcome,"
+                         "register_public_key,transition_key_status,verify_and_parse")
+        self.assertEqual(self.q("SELECT count(*) FROM pg_extension WHERE extname = 'pgsodium'"), "1")
+        # the Runtime reaches the schema only to execute the single entry point
+        self.assertEqual(self.q("SELECT has_schema_privilege('pinmarket_runtime', 'catalog_security', 'USAGE')"), "t")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ on:
       - feature/f1-provisioning-installer
     paths:
       - ".github/workflows/f1-provisioning-installer.yml"
+      - ".github/actions/pg18-pgsodium/**"
       - "ops/**"
       - "catalog/migrations/**"
       - "requirements.txt"
@@ -19,6 +20,7 @@ on:
       - main
     paths:
       - ".github/workflows/f1-provisioning-installer.yml"
+      - ".github/actions/pg18-pgsodium/**"
       - "ops/**"
       - "catalog/migrations/**"
       - "requirements.txt"
@@ -36,23 +38,8 @@ jobs:
     name: Installer tests on a synthetic schema (real migration function bodies)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    services:
-      postgres:
-        image: postgis/postgis:18-3.6
-        env:
-          POSTGRES_DB: postgres
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ci-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     env:
       PGHOST: 127.0.0.1
-      PGPORT: "5432"
       PGUSER: postgres
       PGPASSWORD: ci-only-password
       PGDATABASE: postgres
@@ -63,10 +50,21 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - name: PostgreSQL 18 + pgsodium (preloaded, event trigger off) on the runner
+        id: pg
+        uses: ./.github/actions/pg18-pgsodium
+        with:
+          postgis: "false"
+      - name: Export the cluster port
+        run: echo "PGPORT=${{ steps.pg.outputs.port }}" >> "$GITHUB_ENV"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Independent Ed25519 signer (the tests must never skip for lack of one)
+        run: |
+          python -m pip install --no-cache-dir 'PyNaCl==1.5.0'
+          python -c "import nacl; print('PyNaCl', nacl.__version__)"
       - name: Record environment
         run: |
           python --version
@@ -75,7 +73,7 @@ jobs:
       - name: Static tests (no database)
         run: python -m unittest -v ops.catalog_security_installer.tests.test_installer.StaticTests
       - name: Installer tests (fresh, re-install, verify, drift, fail-closed)
-        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers 2>&1 | tee installer-synthetic.log
+        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers ops.catalog_security_installer.tests.test_signed_command 2>&1 | tee installer-synthetic.log
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -89,23 +87,8 @@ jobs:
     name: Installer against the REAL Django-migrated schema
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    services:
-      postgres:
-        image: postgis/postgis:18-3.6
-        env:
-          POSTGRES_DB: postgres
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: ci-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 10
     env:
       PGHOST: 127.0.0.1
-      PGPORT: "5432"
       PGUSER: postgres
       PGPASSWORD: ci-only-password
       PGDATABASE: postgres
@@ -118,6 +101,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+      - name: PostgreSQL 18 + pgsodium (preloaded, event trigger off) on the runner
+        id: pg
+        uses: ./.github/actions/pg18-pgsodium
+        with:
+          postgis: "true"
+      - name: Export the cluster port
+        run: echo "PGPORT=${{ steps.pg.outputs.port }}" >> "$GITHUB_ENV"
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -142,6 +132,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "ALTER ROLE pinmarket_migrator PASSWORD 'ci-only-migrator'"
           psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pm_real_src OWNER pinmarket_owner"
           psql -v ON_ERROR_STOP=1 -d pm_real_src -c "CREATE EXTENSION IF NOT EXISTS postgis"
+          psql -v ON_ERROR_STOP=1 -d pm_real_src -c "CREATE EXTENSION IF NOT EXISTS pgsodium"
       - name: Phase 2 - real Django migrations as migrator -> owner
         env:
           DB_NAME: pm_real_src
@@ -181,7 +172,7 @@ jobs:
           PINMARKET_INSTALLER_TEMPLATE_DB: pm_real_src
         run: |
           set +e
-          python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_real_schema_contract ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers > installer-real.log 2>&1
+          python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_real_schema_contract ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers ops.catalog_security_installer.tests.test_real_schema_signed_command > installer-real.log 2>&1
           rc=$?
           tail -n 60 installer-real.log
           if [ "$rc" -ne 0 ]; then

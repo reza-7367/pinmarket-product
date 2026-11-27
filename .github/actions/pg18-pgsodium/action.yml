@@ -1,0 +1,100 @@
+name: PostgreSQL 18 + pgsodium (+ optional PostGIS 3.6) on the runner
+description: >
+  Disposable CI cluster that matches the production shape required by Installer v4: pgsodium preloaded with
+  pgsodium.enable_event_trigger = off (its DDL event trigger must be inert) and, optionally, PostGIS 3.6.x.
+  The pgsodium server-key script uses a fresh ephemeral key; nothing here is a project or production secret.
+inputs:
+  postgis:
+    description: "install PostGIS 3.6.x into the cluster ('true' or 'false')"
+    default: "false"
+  postgres-password:
+    description: "password set on the postgres role of the disposable cluster"
+    default: "ci-only-password"
+outputs:
+  port:
+    description: "TCP port of the PostgreSQL 18 cluster"
+    value: ${{ steps.start.outputs.port }}
+runs:
+  using: composite
+  steps:
+    - name: Install PostgreSQL 18, build libsodium 1.0.22 and pgsodium v3.1.11
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ca-certificates curl gnupg build-essential git pkg-config postgresql-common
+        # pgsodium v3.1.11 needs libsodium >= 1.0.21 (Ubuntu 24.04 ships an older one): pinned upstream release, SHA-256 checked
+        curl -fsSLo /tmp/libsodium-1.0.22.tar.gz https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz
+        echo "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349  /tmp/libsodium-1.0.22.tar.gz" | sha256sum --check -
+        tar -xzf /tmp/libsodium-1.0.22.tar.gz -C /tmp
+        (cd /tmp/libsodium-1.0.22 && ./configure --prefix=/usr/local --disable-static && make -j"$(nproc)" && sudo make install && sudo ldconfig)
+        pkg-config --modversion libsodium
+        sudo install -d /usr/share/postgresql-common/pgdg
+        curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+          | sudo gpg --dearmor --yes -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+        echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] http://apt.postgresql.org/pub/repos/apt noble-pgdg main" \
+          | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends postgresql-18 postgresql-server-dev-18 postgresql-client-18
+        git clone --depth 1 --branch v3.1.11 https://github.com/michelp/pgsodium.git /tmp/pgsodium
+        cd /tmp/pgsodium
+        test "$(git rev-parse HEAD)" = "a8b8a2739bab1f7a07445b1c911e2bd1abf67784"
+        make PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
+        sudo make install PG_CONFIG=/usr/lib/postgresql/18/bin/pg_config
+
+    - name: Start the cluster with pgsodium preloaded
+      id: start
+      shell: bash
+      env:
+        PG_PASSWORD: ${{ inputs.postgres-password }}
+      run: |
+        set -euo pipefail
+        if sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { found=1 } END { exit !found }'; then
+          sudo pg_ctlcluster 18 main start
+        else
+          sudo pg_createcluster 18 main --start
+        fi
+        PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+        sudo install -m 0755 /dev/stdin /usr/local/bin/pgsodium-ci-getkey <<'SH'
+        #!/bin/sh
+        exec /usr/bin/openssl rand -hex 32
+        SH
+        sudo -u postgres psql --host=/var/run/postgresql --port="$PORT" -v ON_ERROR_STOP=1 -d postgres <<'SQL'
+        ALTER SYSTEM SET shared_preload_libraries = 'pgsodium';
+        ALTER SYSTEM SET pgsodium.getkey_script = '/usr/local/bin/pgsodium-ci-getkey';
+        ALTER SYSTEM SET pgsodium.enable_event_trigger = 'off';
+        SQL
+        sudo pg_ctlcluster 18 main restart
+        PORT="$(sudo pg_lsclusters --no-header | awk '$1 == "18" && $2 == "main" { print $3 }')"
+        sudo -u postgres pg_isready --host=/var/run/postgresql --port="$PORT" --dbname=postgres
+        sudo -u postgres psql --host=/var/run/postgresql --port="$PORT" -v ON_ERROR_STOP=1 -d postgres \
+          -v pw="$PG_PASSWORD" <<'SQL'
+        ALTER ROLE postgres PASSWORD :'pw';
+        SHOW shared_preload_libraries;
+        SHOW pgsodium.enable_event_trigger;
+        SELECT version();
+        SQL
+        echo "port=$PORT" >> "$GITHUB_OUTPUT"
+
+    - name: Install PostGIS 3.6.x
+      if: inputs.postgis == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update
+        CAND="$(apt-cache madison postgresql-18-postgis-3 | awk '{print $3}' | grep -E '^3\.6\.' | sort -V | tail -1 || true)"
+        if [ -n "$CAND" ]; then
+          sudo apt-get install -y --no-install-recommends "postgresql-18-postgis-3=$CAND" "postgresql-18-postgis-3-scripts=$CAND"
+        else
+          echo "No 3.6.x PostGIS package for PostgreSQL 18 in PGDG; building the latest 3.6.x release from source."
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool xsltproc \
+            libgeos-dev libproj-dev libgdal-dev libjson-c-dev libxml2-dev libprotobuf-c-dev protobuf-c-compiler libpcre2-dev
+          TAG="$(git ls-remote --tags --refs https://github.com/postgis/postgis.git '3.6.*' | awk -F/ '{print $3}' | grep -E '^3\.6\.[0-9]+$' | sort -V | tail -1)"
+          test -n "$TAG"
+          curl -fsSLo /tmp/postgis.tar.gz "https://download.osgeo.org/postgis/source/postgis-${TAG}.tar.gz"
+          tar -xzf /tmp/postgis.tar.gz -C /tmp
+          cd "/tmp/postgis-${TAG}"
+          ./configure --with-pgconfig=/usr/lib/postgresql/18/bin/pg_config
+          make -j"$(nproc)"
+          sudo make install
+        fi
