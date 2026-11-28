@@ -5,6 +5,10 @@
 \set QUIET on
 BEGIN;
 SET TRANSACTION READ ONLY;
+-- optional:  psql -v require_pgsodium_hardened=1 ...  turns the pgsodium PUBLIC exposure from a WARNING into a violation
+\if :{?require_pgsodium_hardened}
+SELECT set_config('pm.census_require_hardened', 'on', true) \gset
+\endif
 \pset pager off
 \echo '== 1. managed roles'
 SELECT rolname, rolcanlogin AS login, rolsuper AS super, rolcreatedb AS createdb, rolcreaterole AS createrole,
@@ -87,7 +91,9 @@ BEGIN
   -- pgsodium: the extension itself grants USAGE on its schema and EXECUTE on its functions to PUBLIC. That is NOT an Installer grant and is
   -- reported as a WARNING (Staging finding B3), not hidden and not silently accepted. An explicit grant to Runtime (while PUBLIC has none) is a violation.
   IF to_regnamespace('pgsodium') IS NOT NULL AND has_schema_privilege('pinmarket_runtime', 'pgsodium', 'USAGE') THEN
-    IF has_schema_privilege('public', 'pgsodium', 'USAGE') THEN
+    IF has_schema_privilege('public', 'pgsodium', 'USAGE') AND coalesce(current_setting('pm.census_require_hardened', true), '') = 'on' THEN
+      v := array_append(v, 'pgsodium is PUBLIC-accessible and hardening is required (run pgsodium_hardening_v1.sql)');
+    ELSIF has_schema_privilege('public', 'pgsodium', 'USAGE') THEN
       RAISE WARNING 'pgsodium schema USAGE is granted to PUBLIC by the extension; Runtime can reach pgsodium through PUBLIC (finding B3: decide on a reviewed DBA hardening step)';
     ELSE
       v := array_append(v, 'Runtime has an explicit USAGE grant on pgsodium');
@@ -99,6 +105,12 @@ BEGIN
            WHERE n.nspname = 'catalog_security' AND x.grantee = 0 AND x.privilege_type = 'EXECUTE' LOOP
     v := v || ('PUBLIC can EXECUTE '||r.proname);
   END LOOP;
+  IF to_regnamespace('pgsodium') IS NOT NULL AND coalesce(current_setting('pm.census_require_hardened', true), '') = 'on' THEN
+    FOR r IN SELECT p.proname FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) x
+             WHERE p.pronamespace = 'pgsodium'::regnamespace AND x.grantee = 0 AND x.privilege_type = 'EXECUTE' LOOP
+      v := array_append(v, 'PUBLIC can EXECUTE pgsodium.'||r.proname);
+    END LOOP;
+  END IF;
   -- SECURITY DEFINER functions: pinned search_path, NOLOGIN non-superuser owner
   FOR r IN SELECT p.oid::regprocedure AS f, p.proconfig, pg_get_userbyid(p.proowner) AS o, ro.rolcanlogin, ro.rolsuper
            FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_roles ro ON ro.oid = p.proowner

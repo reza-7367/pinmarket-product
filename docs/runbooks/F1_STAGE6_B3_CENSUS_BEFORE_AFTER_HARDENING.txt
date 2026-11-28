@@ -1,0 +1,251 @@
+# B3 rehearsal evidence: privilege census BEFORE and AFTER pgsodium_hardening_v1.sql on a DISPOSABLE PG16 database (synthetic schema, Installer v4). Not Staging evidence.
+
+##### BEFORE hardening (default census)  (exit=0)
+ effective privileges
+                                                                                                what                                                                                                | granted 
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------
+ ANY privilege on catalog_security.command_ledger                                                                                                                                                   | f
+ ANY privilege on catalog_security.command_outcomes                                                                                                                                                 | f
+ ANY privilege on catalog_security.installer_state                                                                                                                                                  | f
+ ANY privilege on catalog_security.key_audit_log                                                                                                                                                    | f
+ ANY privilege on catalog_security.nonce_ledger                                                                                                                                                     | f
+ ANY privilege on catalog_security.public_keys                                                                                                                                                      | f
+ EXECUTE catalog_security.append_only_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.command_ledger_complete_fn()                                                                                                                                              | f
+ EXECUTE catalog_security.command_ledger_insert_guard_fn()                                                                                                                                          | f
+ EXECUTE catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)                                                                                       | f
+ EXECUTE catalog_security.consume_signed_command(bytea,bytea)                                                                                                                                       | t
+ EXECUTE catalog_security.ed25519_verify(bytea,bytea,bytea)                                                                                                                                         | f
+ EXECUTE catalog_security.find_command(uuid)                                                                                                                                                        | f
+ EXECUTE catalog_security.find_nonce(uuid)                                                                                                                                                          | f
+ EXECUTE catalog_security.find_verification_key(text,boolean)                                                                                                                                       | f
+ EXECUTE catalog_security.installer_state_guard_fn()                                                                                                                                                | f
+ EXECUTE catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)                                   | f
+ EXECUTE catalog_security.key_registry_insert_guard_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.lock_and_select_authority(bigint,bigint)                                                                                                                                  | f
+ EXECUTE catalog_security.lock_command_and_nonce(uuid,uuid)                                                                                                                                         | f
+ EXECUTE catalog_security.parse_envelope(bytea)                                                                                                                                                     | f
+ EXECUTE catalog_security.public_keys_audit_pairing_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.public_keys_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea) | f
+ EXECUTE catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)                                                                                                             | f
+ EXECUTE catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)                                                                                    | f
+ EXECUTE catalog_security.transition_key_status(text,text,text)                                                                                                                                     | f
+ EXECUTE catalog_security.verify_and_parse(bytea,bytea,boolean)                                                                                                                                     | f
+ schema CREATE catalog_security                                                                                                                                                                     | f
+ schema CREATE public                                                                                                                                                                               | f
+ schema USAGE catalog_security                                                                                                                                                                      | t
+(31 rows)
+
+== 7b. pgsodium exposure (informational)
+ pgsodium_present | public_has_usage | runtime_has_usage | verifier_has_usage 
+------------------+------------------+-------------------+--------------------
+ t                | t                | t                 | t
+(1 row)
+
+== 8. D4 state (informational; Runtime INSERT revocation is a SEPARATE final gate and is NOT done)
+ product_table_exists | runtime_has_direct_insert 
+----------------------+---------------------------
+ t                    | f
+(1 row)
+
+== 9. ASSERTIONS
+
+--- stderr ---
+psql:ops/catalog_security_installer/staging/privilege_census.sql:136: WARNING:  pgsodium schema USAGE is granted to PUBLIC by the extension; Runtime can reach pgsodium through PUBLIC (finding B3: decide on a reviewed DBA hardening step)
+psql:ops/catalog_security_installer/staging/privilege_census.sql:136: NOTICE:  PRIVILEGE CENSUS PASSED
+
+##### BEFORE hardening (strict: -v require_pgsodium_hardened=1)  (exit=3)
+ effective privileges
+                                                                                                what                                                                                                | granted 
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------
+ ANY privilege on catalog_security.command_ledger                                                                                                                                                   | f
+ ANY privilege on catalog_security.command_outcomes                                                                                                                                                 | f
+ ANY privilege on catalog_security.installer_state                                                                                                                                                  | f
+ ANY privilege on catalog_security.key_audit_log                                                                                                                                                    | f
+ ANY privilege on catalog_security.nonce_ledger                                                                                                                                                     | f
+ ANY privilege on catalog_security.public_keys                                                                                                                                                      | f
+ EXECUTE catalog_security.append_only_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.command_ledger_complete_fn()                                                                                                                                              | f
+ EXECUTE catalog_security.command_ledger_insert_guard_fn()                                                                                                                                          | f
+ EXECUTE catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)                                                                                       | f
+ EXECUTE catalog_security.consume_signed_command(bytea,bytea)                                                                                                                                       | t
+ EXECUTE catalog_security.ed25519_verify(bytea,bytea,bytea)                                                                                                                                         | f
+ EXECUTE catalog_security.find_command(uuid)                                                                                                                                                        | f
+ EXECUTE catalog_security.find_nonce(uuid)                                                                                                                                                          | f
+ EXECUTE catalog_security.find_verification_key(text,boolean)                                                                                                                                       | f
+ EXECUTE catalog_security.installer_state_guard_fn()                                                                                                                                                | f
+ EXECUTE catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)                                   | f
+ EXECUTE catalog_security.key_registry_insert_guard_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.lock_and_select_authority(bigint,bigint)                                                                                                                                  | f
+ EXECUTE catalog_security.lock_command_and_nonce(uuid,uuid)                                                                                                                                         | f
+ EXECUTE catalog_security.parse_envelope(bytea)                                                                                                                                                     | f
+ EXECUTE catalog_security.public_keys_audit_pairing_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.public_keys_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea) | f
+ EXECUTE catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)                                                                                                             | f
+ EXECUTE catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)                                                                                    | f
+ EXECUTE catalog_security.transition_key_status(text,text,text)                                                                                                                                     | f
+ EXECUTE catalog_security.verify_and_parse(bytea,bytea,boolean)                                                                                                                                     | f
+ schema CREATE catalog_security                                                                                                                                                                     | f
+ schema CREATE public                                                                                                                                                                               | f
+ schema USAGE catalog_security                                                                                                                                                                      | t
+(31 rows)
+
+== 7b. pgsodium exposure (informational)
+ pgsodium_present | public_has_usage | runtime_has_usage | verifier_has_usage 
+------------------+------------------+-------------------+--------------------
+ t                | t                | t                 | t
+(1 row)
+
+== 8. D4 state (informational; Runtime INSERT revocation is a SEPARATE final gate and is NOT done)
+ product_table_exists | runtime_has_direct_insert 
+----------------------+---------------------------
+ t                    | f
+(1 row)
+
+== 9. ASSERTIONS
+
+--- stderr ---
+psql:ops/catalog_security_installer/staging/privilege_census.sql:136: ERROR:  PRIVILEGE CENSUS FAILED (76 violation(s)):
+  - pgsodium is PUBLIC-accessible and hardening is required (run pgsodium_hardening_v1.sql)
+  - PUBLIC can EXECUTE pgsodium.create_key
+  - PUBLIC can EXECUTE pgsodium.create_mask_view
+  - PUBLIC can EXECUTE pgsodium.create_mask_view
+  - PUBLIC can EXECUTE pgsodium.crypto_aead_det_noncegen
+  - PUBLIC can EXECUTE pgsodium.crypto_auth_hmacsha512_keygen
+  - PUBLIC can EXECUTE pgsodium.crypto_box_new_seed
+  - PUBLIC can EXECUTE pgsodium.crypto_box_seal
+  - PUBLIC can EXECUTE pgsodium.crypto_box_seal_open
+  - PUBLIC can EXECUTE pgsodium.crypto_cmp
+  - PUBLIC can EXECUTE pgsodium.crypto_generichash
+  - PUBLIC can EXECUTE pgsodium.crypto_hash_sha256
+  - PUBLIC can EXECUTE pgsodium.crypto_hash_sha512
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_bin2ip
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_decrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_decrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_encrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_encrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_ip2bin
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_keygen
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_nd_decrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_nd_encrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_nd_keygen
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_nd_tweakgen
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_ndx_decrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_ndx_encrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_ndx_keygen
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_ndx_tweakgen
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_pfx_decrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_pfx_decrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_pfx_encrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_pfx_encrypt
+  - PUBLIC can EXECUTE pgsodium.crypto_ipcrypt_pfx_keygen
+  - PUBLIC can EXECUTE pgsodium.crypto_kx_client_session_keys
+  - PUBLIC can EXECUTE pgsodium.crypto_kx_server_session_keys
+  - PUBLIC can EXECUTE pgsodium.crypto_pwhash
+  - PUBLIC can EXECUTE pgsodium.crypto_pwhash_saltgen
+  - PUBLIC can EXECUTE pgsodium.crypto_pwhash_str
+  - PUBLIC can EXECUTE pgsodium.crypto_pwhash_str_verify
+  - PUBLIC can EXECUTE pgsodium.crypto_secretstream_keygen
+  - PUBLIC can EXECUTE pgsodium.crypto_shorthash
+  - PUBLIC can EXECUTE pgsodium.crypto_sign
+  - PUBLIC can EXECUTE pgsodium.crypto_sign_detached
+  - PUBLIC can EXECUTE pgsodium.crypto_sign_new_seed
+  - PUBLIC can EXECUTE pgsodium.crypto_sign_open
+  - PUBLIC can EXECUTE pgsodium.crypto_sign_seed_new_keypair
+  - PUBLIC can EXECUTE pgsodium.crypto_sign_update_agg
+  - PUBLIC can EXECUTE pgsodium.crypto_sign_update_agg
+  - PUBLIC can EXECUTE pgsodium.crypto_sign_verify_detached
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20_keygen
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20_noncegen
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20_xor
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20_xor
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20_xor_ic
+  - PUBLIC can EXECUTE pgsodium.crypto_stream_xchacha20_xor_ic
+  - PUBLIC can EXECUTE pgsodium.decrypted_columns
+  - PUBLIC can EXECUTE pgsodium.disable_security_label_trigger
+  - PUBLIC can EXECUTE pgsodium.enable_security_label_trigger
+  - PUBLIC can EXECUTE pgsodium.encrypted_column
+  - PUBLIC can EXECUTE pgsodium.encrypted_columns
+  - PUBLIC can EXECUTE pgsodium.get_key_by_id
+  - PUBLIC can EXECUTE pgsodium.get_key_by_name
+  - PUBLIC can EXECUTE pgsodium.get_named_keys
+  - PUBLIC can EXECUTE pgsodium.has_mask
+  - PUBLIC can EXECUTE pgsodium.key_encrypt_secret_raw_key
+  - PUBLIC can EXECUTE pgsodium.mask_columns
+  - PUBLIC can EXECUTE pgsodium.mask_role
+  - PUBLIC can EXECUTE pgsodium.quote_assoc
+  - PUBLIC can EXECUTE pgsodium.sodium_base642bin
+  - PUBLIC can EXECUTE pgsodium.sodium_bin2base64
+  - PUBLIC can EXECUTE pgsodium.trg_mask_update
+  - PUBLIC can EXECUTE pgsodium.update_mask
+  - PUBLIC can EXECUTE pgsodium.update_masks
+  - PUBLIC can EXECUTE pgsodium.version
+CONTEXT:  PL/pgSQL function inline_code_block line 76 at RAISE
+
+##### APPLY pgsodium_hardening_v1.sql (disposable DB) exit=0
+BEGIN
+DO
+REVOKE
+REVOKE
+GRANT
+GRANT
+DO
+COMMIT
+
+##### AFTER hardening (strict)  (exit=0)
+ effective privileges
+                                                                                                what                                                                                                | granted 
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------
+ ANY privilege on catalog_security.command_ledger                                                                                                                                                   | f
+ ANY privilege on catalog_security.command_outcomes                                                                                                                                                 | f
+ ANY privilege on catalog_security.installer_state                                                                                                                                                  | f
+ ANY privilege on catalog_security.key_audit_log                                                                                                                                                    | f
+ ANY privilege on catalog_security.nonce_ledger                                                                                                                                                     | f
+ ANY privilege on catalog_security.public_keys                                                                                                                                                      | f
+ EXECUTE catalog_security.append_only_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.command_ledger_complete_fn()                                                                                                                                              | f
+ EXECUTE catalog_security.command_ledger_insert_guard_fn()                                                                                                                                          | f
+ EXECUTE catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)                                                                                       | f
+ EXECUTE catalog_security.consume_signed_command(bytea,bytea)                                                                                                                                       | t
+ EXECUTE catalog_security.ed25519_verify(bytea,bytea,bytea)                                                                                                                                         | f
+ EXECUTE catalog_security.find_command(uuid)                                                                                                                                                        | f
+ EXECUTE catalog_security.find_nonce(uuid)                                                                                                                                                          | f
+ EXECUTE catalog_security.find_verification_key(text,boolean)                                                                                                                                       | f
+ EXECUTE catalog_security.installer_state_guard_fn()                                                                                                                                                | f
+ EXECUTE catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)                                   | f
+ EXECUTE catalog_security.key_registry_insert_guard_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.lock_and_select_authority(bigint,bigint)                                                                                                                                  | f
+ EXECUTE catalog_security.lock_command_and_nonce(uuid,uuid)                                                                                                                                         | f
+ EXECUTE catalog_security.parse_envelope(bytea)                                                                                                                                                     | f
+ EXECUTE catalog_security.public_keys_audit_pairing_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.public_keys_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea) | f
+ EXECUTE catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)                                                                                                             | f
+ EXECUTE catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)                                                                                    | f
+ EXECUTE catalog_security.transition_key_status(text,text,text)                                                                                                                                     | f
+ EXECUTE catalog_security.verify_and_parse(bytea,bytea,boolean)                                                                                                                                     | f
+ schema CREATE catalog_security                                                                                                                                                                     | f
+ schema CREATE public                                                                                                                                                                               | f
+ schema USAGE catalog_security                                                                                                                                                                      | t
+(31 rows)
+
+== 7b. pgsodium exposure (informational)
+ pgsodium_present | public_has_usage | runtime_has_usage | verifier_has_usage 
+------------------+------------------+-------------------+--------------------
+ t                | f                | f                 | t
+(1 row)
+
+== 8. D4 state (informational; Runtime INSERT revocation is a SEPARATE final gate and is NOT done)
+ product_table_exists | runtime_has_direct_insert 
+----------------------+---------------------------
+ t                    | f
+(1 row)
+
+== 9. ASSERTIONS
+
+--- stderr ---
+psql:ops/catalog_security_installer/staging/privilege_census.sql:136: NOTICE:  PRIVILEGE CENSUS PASSED
