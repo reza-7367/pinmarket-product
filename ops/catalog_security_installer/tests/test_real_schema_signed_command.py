@@ -132,7 +132,8 @@ class RealSchemaSignedCommandTests(DbCase):
         self.assertEqual(self.q("SELECT encode(envelope_digest,'hex') FROM catalog_security.nonce_ledger"), hashlib.sha256(env).hexdigest())
 
     def test_replay_returns_the_recorded_result_without_a_write_and_reauthorizes_on_the_ledger_category(self):
-        env, sig = self.signed()
+        scope = self.authority()   # captured before the revocation below removes it
+        env, sig = self.signed(scope=scope)
         first = self.ok(self.consume(env, sig)).split("|")
         before = (self.state(), _snap(self.db))
         again = self.ok(self.consume(env, sig)).split("|")
@@ -143,9 +144,9 @@ class RealSchemaSignedCommandTests(DbCase):
         self.fails(self.consume(env, sig), "42501", "not authorized")
         self.assertEqual(self.state(), "1|1|1|1|1")
         # RP-2 order: identity -> digest -> nonce -> authorization, so conflicts are reported even though authority is gone
-        env2, sig2 = self.signed(command=decode(env).command_id, nonce=decode(env).nonce, payload=uuid.uuid4().bytes)
+        env2, sig2 = self.signed(command=decode(env).command_id, nonce=decode(env).nonce, payload=uuid.uuid4().bytes, scope=scope)
         self.fails(self.consume(env2, sig2), "23505", "conflicts with a different recorded request")
-        env3, sig3 = self.signed(command=decode(env).command_id, payload=decode(env).payload)
+        env3, sig3 = self.signed(command=decode(env).command_id, payload=decode(env).payload, scope=scope)
         self.fails(self.consume(env3, sig3), "23505", "nonce does not match")
         self.assertEqual(self.state(), "1|1|1|1|1")
 
