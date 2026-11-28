@@ -6,7 +6,8 @@
 | Evidence | Result |
 |---|---|
 | PG16 full installer suite (`unittest discover`, synthetic schema, local) | 303 tests, OK, 24 skipped (all skips are real-schema/Django-only tests that need the PG18 CI job) |
-| PG18 CI run 46121050885 | `synthetic-schema` 281 OK/2 skipped; `real-migrated-database` 240 OK/15 skipped; `django-tests` 14 + 2 OK, 0 skipped |
+| PG18 CI run 46125673543 (commit 1e412c2, adds the census tests) | `synthetic-schema` 288 OK/2 skipped; `real-migrated-database` 247 OK/15 skipped; `django-tests` 14 + 2 OK, 0 skipped |
+| PG18 CI run 46121050885 (reference commit 32f2508) | `synthetic-schema` 281 OK/2 skipped; `real-migrated-database` 240 OK/15 skipped; `django-tests` 14 + 2 OK, 0 skipped |
 | Privilege census (new, read-only) | Passes on a clean v4 install; see `F1_STAGE6_PRIVILEGE_CENSUS_SAMPLE_OUTPUT.txt`; negative tests prove it fails on injected drift |
 
 ## 2. Documents produced in Stage 6
@@ -24,7 +25,7 @@
 ## 4. Staging blockers (single maintained list)
 | ID | Blocker / open item | Blocks | Needed to clear |
 |---|---|---|---|
-| B1 | The project's Full Suite workflow (`catalog-postgres-tests.yml`) only triggers on other branches; it had never run on this branch. A manual full-scope dispatch for 32f2508 was started (run 46124417303) — **result not yet known at the time of writing** | Staging start | Green full-suite run on the exact commit |
+| B1 | **Cleared for 32f2508.** The project's Full Suite workflow (`catalog-postgres-tests.yml`) does not trigger on this branch automatically; a manual full-scope dispatch (run 46124417303, job `django-postgres-tests`) finished **success**. It must be repeated on the final deployable commit | Staging start | Repeat on the exact commit to be deployed |
 | B2 | pgsodium availability on the Staging platform (preload + `pgsodium.enable_event_trigger=off`) is unconfirmed; the design made it conditional on managed-PostgreSQL compatibility | Staging start | DBA/provider confirmation, then checklist P0.1/P0.2 |
 | B3 | pgsodium PUBLIC exposure (section 3, F-1) | Production; decision needed for Staging | Owner decision: accept with WARNING, or approve the hardening rehearsal |
 | B4 | Runtime/application table-grant provisioning exists only as a devtools proof pattern, not as a versioned operations script | Staging step 10 | Approved provisioning script/runbook entry (no new privileges beyond what legacy ORM needs) |
