@@ -120,7 +120,9 @@ class SignedProductCreateAdapterTests(TestCase):
                                 ("22023", SignedCommandRejected), ("25000", SignedCommandRejected)):
             with self.subTest(state=state):
                 error = DatabaseError("x")
-                error.__cause__ = SimpleNamespace(sqlstate=state)
+                cause = Exception("driver error")
+                cause.sqlstate = state
+                error.__cause__ = cause
                 cursor = self._cursor(mock_connection, error=error)
                 with self.assertRaises(expected):
                     create_product_signed(category_id=10, actor=self.actor)
