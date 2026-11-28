@@ -172,6 +172,56 @@ def _select_narrowest_permission_assignment(assignments, permission_code, obj, p
     return min(ranked, key=lambda item: (item[0], item[1]))[2]
 
 
+_SCOPE_TYPE_CODES = {
+    CatalogScopeType.GLOBAL: 1,
+    CatalogScopeType.CATEGORY: 2,
+    CatalogScopeType.ENTITY: 3,
+}
+
+
+def resolve_product_create_authority(actor, category_id):
+    """Read-only, lock-free hint: (scope_type_code, scope_id) of the narrowest edit_draft authority.
+
+    It only tells the signer which Scope to claim. It is NOT an authorization decision: the
+    database function ``consume_signed_command`` re-evaluates authority under the Global Lock
+    Order and rejects a stale claim (PM001) or a missing authority (42501).
+    """
+    if not getattr(actor, "is_authenticated", False) or not getattr(actor, "is_active", False) \
+            or not getattr(actor, "pk", None):
+        return None
+    permission_roles = {
+        "catalog.edit_draft": set(
+            CatalogRolePermission.objects.filter(permission__code="catalog.edit_draft")
+            .values_list("role", flat=True)
+        )
+    }
+    if not permission_roles["catalog.edit_draft"]:
+        return None
+    from catalog.models import Category
+
+    category = Category(pk=category_id)
+    entity_field, entity_id, scope_category_id = _catalog_object_scope(category)
+    if entity_field is None or entity_id is None:
+        return None
+    scope_match = (
+        Q(scope__scope_type=CatalogScopeType.GLOBAL)
+        | Q(scope__scope_type=CatalogScopeType.ENTITY, **{f"scope__{entity_field}_id": entity_id})
+        | Q(scope__scope_type=CatalogScopeType.CATEGORY, scope__category_id=scope_category_id)
+    )
+    candidates = list(
+        CatalogRoleAssignment.objects.select_related("scope")
+        .filter(user_id=actor.pk, is_active=True, role__in=permission_roles["catalog.edit_draft"])
+        .filter(scope_match)
+        .order_by("pk")
+    )
+    selected = _select_narrowest_permission_assignment(
+        candidates, "catalog.edit_draft", category, permission_roles
+    )
+    if selected is None:
+        return None
+    return _SCOPE_TYPE_CODES[selected.scope.scope_type], selected.scope_id
+
+
 def require_catalog_permissions(actor, checks):
     """Lock all Assignment candidates once in PK order, then resolve every check fail-closed."""
     if not getattr(actor, "is_authenticated", False) or not getattr(actor, "is_active", False):

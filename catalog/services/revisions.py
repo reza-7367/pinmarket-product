@@ -207,11 +207,13 @@ def create_attribute_definition_revision(
 
 
 @transaction.atomic
-def create_product(*, category_id, actor=None):
+def create_product(*, category_id, actor=None, command_id=None):
     if settings.CATALOG_SIGNED_PRODUCT_CREATE_ENABLED:
         from catalog.services.signed_product_create import create_product_signed
 
-        return create_product_signed(category_id=category_id, actor=actor)
+        if command_id is None:
+            return create_product_signed(category_id=category_id, actor=actor)
+        return create_product_signed(category_id=category_id, actor=actor, command_id=command_id)
 
     category = Category.objects.select_for_update().get(pk=category_id)
     actor = require_catalog_permission(actor, "catalog.edit_draft", obj=category)

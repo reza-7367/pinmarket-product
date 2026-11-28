@@ -1,10 +1,22 @@
-"""Django adapter for the signed Product-create PostgreSQL boundary."""
+"""Django adapter for the signed Product-create PostgreSQL boundary (F1 Stage 5).
+
+The Runtime database role may execute exactly one function, ``catalog_security.consume_signed_command``.
+Everything security-relevant (signature, key, window, replay, authorization under the Global Lock Order,
+Product + initial history + ledger + outcome) happens inside that function in one atomic statement.
+
+The adapter therefore:
+  * takes NO locks and calls NO other database function;
+  * reads the actor's authority only as a hint for the Scope claim (re-evaluated by the database);
+  * keeps ``command_id`` stable: the caller supplies it, and nonce and payload correlation id are derived
+    from it, so a retry with the same ``command_id`` is a semantic replay (RP-2) and never a second Product;
+  * never retries on its own.
+"""
 from __future__ import annotations
 
-import secrets
+import hashlib
 import uuid
 
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import DatabaseError, connection
 
 from catalog.models import Product
@@ -12,14 +24,39 @@ from catalog.security.product_create import sign_product_create_command
 from catalog.security.signing import Ed25519CommandSigner
 
 
-def create_product_signed(*, category_id: int, actor) -> Product:
-    """Create a Product through the fixed verifier API in the caller's transaction.
+class SignedCommandRejected(DatabaseError):
+    """The database refused the signed command (verification, conflict or scope claim). Not retried."""
 
-    The caller must already be inside transaction.atomic(). The preflight
-    coordinator acquires the command and nonce advisory locks before Category
-    -> Actor -> first qualifying Assignment locks. The signed consume function
-    acquires the same pair before replay reservation and repeats authorization,
-    preventing lock-order inversion for captured or nonce-colliding commands.
+    def __init__(self, sqlstate, message):
+        super().__init__(message)
+        self.sqlstate = sqlstate
+
+
+def _derive(label: bytes, command_id: uuid.UUID) -> bytes:
+    return hashlib.sha256(b"PMCMD1:" + label + b":" + command_id.bytes).digest()[:16]
+
+
+def derived_nonce(command_id: uuid.UUID) -> bytes:
+    value = _derive(b"nonce", command_id)
+    return value if any(value) else b"\x01" + value[1:]
+
+
+def derived_correlation_id(command_id: uuid.UUID) -> uuid.UUID:
+    value = _derive(b"correlation", command_id)
+    return uuid.UUID(bytes=value if any(value) else b"\x01" + value[1:])
+
+
+def _sqlstate(exc):
+    cause = getattr(exc, "__cause__", None)
+    return getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
+
+
+def create_product_signed(*, category_id: int, actor, command_id: uuid.UUID | None = None) -> Product:
+    """Create a Product through ``consume_signed_command`` in the caller's transaction.
+
+    ``command_id`` is the idempotency identity. Pass the same value to retry a request whose outcome is
+    unknown: the database returns the recorded Product (after re-authorizing the actor) instead of creating
+    another. When omitted, a fresh identity is generated, i.e. the call is not retry-safe.
     """
     if not connection.in_atomic_block:
         raise RuntimeError("signed Product creation requires an outer transaction.atomic()")
@@ -30,25 +67,15 @@ def create_product_signed(*, category_id: int, actor) -> Product:
         or not getattr(actor, "pk", None)
     ):
         raise PermissionDenied("An authenticated active Actor is required")
+    if command_id is None:
+        command_id = uuid.uuid4()
+    if not isinstance(command_id, uuid.UUID) or command_id.int == 0:
+        raise ValidationError("command_id must be a non-zero UUID")
 
-    # Generate the idempotency identity before locking so both the preflight
-    # coordinator and consume API acquire the same advisory lock first.
-    command_id = uuid.uuid4()
-    nonce = secrets.token_bytes(16)
-    while not any(nonce):
-        nonce = secrets.token_bytes(16)
+    from catalog.services.authorization import resolve_product_create_authority
 
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT authority_scope_type, authority_scope_id
-            FROM catalog_security.lock_product_create_authority(%s, %s, %s, %s)
-            """,
-            [actor.pk, category_id, command_id, nonce],
-        )
-        authority = cursor.fetchone()
-
-    if not authority or authority[0] is None or authority[1] is None:
+    authority = resolve_product_create_authority(actor, category_id)
+    if authority is None:
         raise PermissionDenied("Actor has no current Product-create authority for this Category")
 
     signer = Ed25519CommandSigner.from_settings()
@@ -56,21 +83,30 @@ def create_product_signed(*, category_id: int, actor) -> Product:
         signer=signer,
         actor_id=actor.pk,
         category_id=category_id,
-        authority_scope_type=int(authority[0]),
+        authority_scope_type=authority[0],
         authority_scope_id=authority[1],
         command_id=command_id,
-        nonce=nonce,
+        nonce=derived_nonce(command_id),
+        correlation_id=derived_correlation_id(command_id),
     )
 
-    with connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT result_entity_type, result_entity_id, result_history_id
-            FROM catalog_security.consume_signed_command(%s, %s)
-            """,
-            [envelope, signature],
-        )
-        result = cursor.fetchone()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT result_entity_type, result_entity_id, result_history_id
+                FROM catalog_security.consume_signed_command(%s, %s)
+                """,
+                [envelope, signature],
+            )
+            result = cursor.fetchone()
+    except DatabaseError as exc:
+        state = _sqlstate(exc)
+        if state == "42501":
+            raise PermissionDenied("Actor has no current Product-create authority for this Category") from exc
+        if state in ("22000", "22023", "23505", "PM001", "23503", "25000"):
+            raise SignedCommandRejected(state, "signed Product-create command was rejected") from exc
+        raise
 
     if (
         not result
