@@ -246,6 +246,14 @@ jobs:
           psql -v ON_ERROR_STOP=1 -d pinmarket_django_ci -c "CREATE EXTENSION IF NOT EXISTS postgis"
           python manage.py check
           python manage.py test catalog.test_governance.RevokeCatalogRoleLockOrderTests catalog.test_signed_product_create_service --verbosity 2 2>&1 | tee django-tests.log
+      - name: Project signer vs independent signer (needs Django; must not skip here)
+        env:
+          PINMARKET_INSTALLER_TEST_DESTRUCTIVE: "1"
+          PINMARKET_INSTALLER_FIXTURE: synthetic
+        run: |
+          set -o pipefail
+          python -m unittest -v ops.catalog_security_installer.tests.test_signed_command.SignatureAndKeyTests.test_independent_signer_matches_the_projects_own_signer_when_available 2>&1 | tee signer-parity.log
+          if grep -q "skipped" signer-parity.log; then echo "::error::signer parity test was skipped"; exit 1; fi
       - name: Django adapter end-to-end against the REAL installed schema, as the Runtime role
         env:
           PINMARKET_INSTALLER_TEST_DESTRUCTIVE: "1"
