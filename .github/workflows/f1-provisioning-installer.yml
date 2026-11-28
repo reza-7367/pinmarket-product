@@ -12,7 +12,7 @@ on:
       - ".github/workflows/f1-provisioning-installer.yml"
       - ".github/actions/pg18-pgsodium/**"
       - "ops/**"
-      - "catalog/migrations/**"
+      - "catalog/**"
       - "requirements.txt"
   pull_request:
     # intended integration target of this workstream; both PostgreSQL 18 jobs below must pass for a PR
@@ -22,7 +22,7 @@ on:
       - ".github/workflows/f1-provisioning-installer.yml"
       - ".github/actions/pg18-pgsodium/**"
       - "ops/**"
-      - "catalog/migrations/**"
+      - "catalog/**"
       - "requirements.txt"
   workflow_dispatch:
 
