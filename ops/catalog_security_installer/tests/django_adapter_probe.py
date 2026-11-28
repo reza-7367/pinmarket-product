@@ -44,6 +44,18 @@ def count(sql):
         return cur.fetchone()[0]
 
 
+def observe(sql):
+    """Test OBSERVER only: read a table the Runtime role is deliberately NOT granted (the adapter never touches it). The connection's session user is the
+    CI superuser; we step out of the Runtime identity for this one read and step back in. The production provisioning script is not widened for this."""
+    with connection.cursor() as cur:
+        cur.execute("RESET SESSION AUTHORIZATION")
+        try:
+            cur.execute(sql)
+            return cur.fetchone()[0]
+        finally:
+            cur.execute("SET SESSION AUTHORIZATION pinmarket_runtime")
+
+
 def main(mode):
     assert settings.CATALOG_SIGNED_PRODUCT_CREATE_ENABLED is False, "Feature Flag must stay OFF"
     from django.contrib.auth import get_user_model
@@ -109,7 +121,7 @@ def main(mode):
     first = call(category_id=category_id, actor=user, command_id=cid)
     replay = call(category_id=category_id, actor=user, command_id=cid)
     out["first"], out["replay"] = first, replay
-    out["history_rows"] = count(f"SELECT count(*) FROM catalog_productcategoryassignment WHERE product_id = {first.get('product_id', 0)} AND assignment_type='INITIAL'")
+    out["history_rows"] = observe(f"SELECT count(*) FROM catalog_productcategoryassignment WHERE product_id = {first.get('product_id', 0)} AND assignment_type='INITIAL'")
     out["products_after_replay"] = count("SELECT count(*) FROM catalog_product")
 
     out["fresh_a"] = call(category_id=category_id, actor=user)
