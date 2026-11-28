@@ -50,9 +50,12 @@ class RealDjangoAdapterTests(DbCase):
                             "SELECT catalog_security.transition_key_status('k1', 'ACTIVE', 'django adapter test');",
                    session_user=OPERATOR, role=KEY_ADMIN)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        # documented Runtime provisioning (read access only); no INSERT is granted on catalog_product
-        self.sql("GRANT USAGE ON SCHEMA public TO pinmarket_runtime; GRANT SELECT ON ALL TABLES IN SCHEMA public TO pinmarket_runtime;"
-                 "REVOKE INSERT ON public.catalog_product FROM pinmarket_runtime")
+        # B4: the VERSIONED operations procedure (staging/provision_runtime_v1.sql) -- exactly 7 SELECT grants, no DML, nothing revoked
+        proc = subprocess.run([h.PSQL, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", self.db, "-f",
+                               str(REPO / "ops" / "catalog_security_installer" / "staging" / "provision_runtime_v1.sql")],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.sql("REVOKE INSERT ON public.catalog_product FROM pinmarket_runtime")  # the proof also removes any legacy direct INSERT
 
     def test_adapter_end_to_end_as_runtime(self):
         out = self.probe("scenarios", **self.ids)
