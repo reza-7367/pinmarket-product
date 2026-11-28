@@ -139,7 +139,7 @@ jobs:
           DB_USER: pinmarket_migrator
           DB_PASSWORD: ci-only-migrator
           DB_HOST: 127.0.0.1
-          DB_PORT: "5432"
+          DB_PORT: ${{ steps.pg.outputs.port }}
         run: python ops/catalog_security_installer/tests/ci_migrate.py
       - name: Phase 3 - Installer CLI on a copy of the migrated database (install, verify, re-install, verify)
         run: |
