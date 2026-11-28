@@ -41,6 +41,7 @@ Use only when the database state itself must return to before step 7 (e.g. the I
 1. Flag OFF (R-1); stop application writers.
 2. Restore the backup/PITR marker recorded in checklist step 2 **into a new database**, never over the failing one.
 3. On the restored database run `installer verify` (it must report the pre-install state) and the legacy smoke test.
+   **Drill finding F-B (Stage 6, proven on a disposable PG16 copy by `test_stage6_drills.py`):** `pg_dump -Fc` / `pg_restore` round-trips the schema, data, roles' ownership and the ledgers, but `pg_restore` flattens nested ANDs in CHECK expressions, so Installer v4 `verify` reports *textual* "constraint definitions drift" on exactly four tables (parenthesisation only, semantics identical). Until a later Installer version compares constraints normalised, treat precisely that drift on a restored copy as expected, **review the verify output line by line**, and fail on anything else. This is a finding for an owner decision; the Installer was not changed.
 4. Repoint the application; keep the failed database for forensics.
 **Limits:** everything written after the marker is lost, including any ledger rows and Products created after it; cluster-global roles are **not** part of a database restore — they must be inspected (`privilege_census.sql` section 1/2) and reconciled by the DBA; the Installer will not repair them.
 
@@ -48,7 +49,7 @@ Use only when the database state itself must return to before step 7 (e.g. the I
 Re-run the checklist from step 1 on the restored or fresh database. Never re-use a revoked key id; register a new key.
 
 ## 4. Rehearsal requirement (Staging acceptance 4)
-Execute R-1, R-2 (on a throw-away key) and R-3 (on a restored copy) once, record durations and observations. R-3 must show the restored copy passing `installer verify` and the legacy smoke test.
+Execute R-1, R-2 (on a throw-away key) and R-3 (on a restored copy) once, record durations and observations. R-3 must show the restored copy passing `installer verify` (apart from the known F-B CHECK-parenthesisation drift) and the legacy smoke test. Mechanism rehearsed on a disposable copy in Stage 6; real Staging drill still to be done.
 
 ## 5. Recovery limitations to state in the change record
 * No automatic downgrade; the only path back is restore.

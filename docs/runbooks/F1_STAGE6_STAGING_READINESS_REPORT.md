@@ -45,3 +45,18 @@
 3. Rehearse B9 on a restored copy.
 4. Obtain explicit written approval for each **[APPROVAL]** step in the checklist.
 Staging remains **not started**; the Feature Flag is OFF and D4 is untouched.
+
+## 6. Addendum — architecture decisions batch (2026-11-28)
+Decisions received: B3 hardening approved for **rehearsal only** (no revoke on real Staging; a WARNING alone is not acceptance); B5 needs a Phase-1 review; B8 stays a blocker (inventory first, flag OFF).
+| ID | Status after this batch |
+|---|---|
+| B3 | **Rehearsal proven on a disposable PG16 DB** (`staging/pgsodium_hardening_v1.sql`, evidence `F1_STAGE6_B3_CENSUS_BEFORE_AFTER_HARDENING.txt`): strict census 76 violations before -> 0 after; Runtime denied pgsodium (`42501`); signed path works with no extra privilege; no hidden PUBLIC dependency. **New finding F-A:** the hardened state is flagged by Installer v4 `verify` (closed-world; sees the verifier's two pgsodium grants). Applying hardening in Staging/Production needs an Installer v5 with an exact allow-list (owner decision). Not applied to any real DB. **Open.** |
+| B4 | Versioned, idempotent, fail-closed `staging/provision_runtime_v1.sql` (7 SELECT grants, no DML, revokes nothing); wired into the real-schema Django e2e. |
+| B5 | `F1_STAGE6_B5_KEY_CUSTODY_SECURITY_REVIEW.md` written; needs owner sign-off and decisions O-1..O-5. **Open.** |
+| B8 | `F1_STAGE6_B8_COMMAND_ID_CALLER_INVENTORY.md`: no production callers; gaps G1-G5; nothing implemented. **Open (flag stays OFF).** |
+| B9 | Restore drill and key-revocation drill proven on disposable copies (`test_stage6_drills.py`); **new finding F-B** (restore -> textual CHECK drift in `verify`). Real Staging drill not performed. |
+| B2, B11 | `staging/server_preflight.sql` (read-only) written and proven as a mechanism. The **real Staging** version / preload / event-trigger setting is **unknown and unproven** until the preflight is run there. **Open.** |
+| B10 | `staging/clock_check.py` (read-only skew check, exit 3 over the limit). Real Staging hosts **unproven**. **Open.** |
+| B1 | Re-run on the final commit; see the final report for the run id. |
+| B6, B7, B12, B13 | unchanged, open. |
+No real Staging was touched. Feature Flag OFF, D4 not executed, no Runtime INSERT revocation, Frozen v4.1 / Amendment 001 unchanged.
