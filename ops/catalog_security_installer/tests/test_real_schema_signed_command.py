@@ -66,7 +66,8 @@ class RealSchemaSignedCommandTests(DbCase):
     def signed(self, **kw):
         kw.setdefault("actor", self.user)
         kw.setdefault("target", ("CATEGORY", self.category))
-        kw.setdefault("scope", self.authority())
+        if "scope" not in kw:
+            kw["scope"] = self.authority()
         env = envelope_bytes(**kw)
         return env, self.sign(env)
 
