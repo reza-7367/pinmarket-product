@@ -1,0 +1,97 @@
+"""Stage 5 acceptance: the REAL Django adapter (catalog.services.signed_product_create) against the REAL installed schema,
+connected as the Runtime role (pinmarket_runtime). CI-only (needs Django, GDAL, PostGIS, pgsodium); skipped everywhere else.
+
+Environment provisioning done by this test mirrors the documented Runtime grants (devtools/postgres_privilege_proof):
+USAGE on schema public and SELECT on public tables. Runtime gets NO INSERT on catalog_product here; the Product therefore can
+only have been created by consume_signed_command.
+"""
+import json
+import os
+import subprocess
+import sys
+import unittest
+import uuid
+
+from ops.catalog_security_installer.tests import harness as h
+from ops.catalog_security_installer.tests.test_installer import DbCase, REPO, needs_db, real_only
+from ops.catalog_security_installer.tests.test_key_registry import run, OPERATOR
+from ops.catalog_security_installer.tests.test_signed_command import KEY_ADMIN, SEED, hx, make_signer
+
+PROBE = str(REPO / "ops" / "catalog_security_installer" / "tests" / "django_adapter_probe.py")
+
+
+@needs_db
+@real_only
+@unittest.skipIf(make_signer is None, "no Ed25519 signer available")
+class RealDjangoAdapterTests(DbCase):
+    def probe(self, mode, runtime=True, **extra):
+        env = dict(os.environ)
+        env.update({"DB_NAME": self.db, "DB_USER": "postgres", "DB_PASSWORD": os.environ.get("PGPASSWORD", ""),
+                    "DB_HOST": os.environ.get("PGHOST", "localhost"), "DB_PORT": os.environ.get("PGPORT", "5432"),
+                    "CATALOG_SIGNED_PRODUCT_CREATE_ENABLED": "0", "CATALOG_SIGNING_KEY_ID": "k1",
+                    "CATALOG_SIGNING_PRIVATE_KEY_HEX": SEED.hex()})
+        env.update({k: str(v) for k, v in extra.items()})
+        proc = subprocess.run([sys.executable, PROBE, mode], capture_output=True, text=True, env=env, cwd=str(REPO))
+        self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
+        return json.loads(proc.stdout.strip().splitlines()[-1])
+
+    def setUp(self):
+        super().setUp()
+        seeded = self.probe("seed")
+        self.assertTrue(seeded["ok"], seeded)
+        self.ids = {"PROBE_USER_ID": seeded["user_id"], "PROBE_OUTSIDER_ID": seeded["outsider_id"],
+                    "PROBE_CATEGORY_ID": seeded["category_id"]}
+        self.install()
+        self.verify()
+        self.pub, self.sign = make_signer(SEED)
+        self.sql(f"CREATE ROLE {OPERATOR} LOGIN; GRANT {KEY_ADMIN} TO {OPERATOR} WITH ADMIN FALSE, INHERIT FALSE, SET TRUE")
+        self.addCleanup(lambda: h.sh(f"DROP ROLE IF EXISTS {OPERATOR}", check=False))
+        proc = run(self.db, f"SELECT catalog_security.register_public_key('k1', {hx(self.pub)}, now() - interval '1 hour', now() + interval '1 day', 'django adapter test');"
+                            "SELECT catalog_security.transition_key_status('k1', 'ACTIVE', 'django adapter test');",
+                   session_user=OPERATOR, role=KEY_ADMIN)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        # documented Runtime provisioning (read access only); no INSERT is granted on catalog_product
+        self.sql("GRANT USAGE ON SCHEMA public TO pinmarket_runtime; GRANT SELECT ON ALL TABLES IN SCHEMA public TO pinmarket_runtime;"
+                 "REVOKE INSERT ON public.catalog_product FROM pinmarket_runtime")
+
+    def test_adapter_end_to_end_as_runtime(self):
+        out = self.probe("scenarios", **self.ids)
+        self.assertEqual(out["identity"], ["pinmarket_runtime", "pinmarket_runtime"])
+        self.assertEqual(out["runtime_has_insert"], 0, "Runtime must have no direct INSERT on catalog_product in this proof")
+        first, replay = out["first"], out["replay"]
+        self.assertTrue(first["ok"], first)
+        # caller-supplied command_id: the retry returns the SAME Product and creates nothing new
+        self.assertEqual(replay, first)
+        self.assertEqual(out["products_after_replay"], out["products_before"] + 1)
+        self.assertEqual(out["history_rows"], 1)
+        # no command_id => a fresh identity per call => distinct Products
+        self.assertTrue(out["fresh_a"]["ok"] and out["fresh_b"]["ok"], out)
+        self.assertNotEqual(out["fresh_a"]["product_id"], out["fresh_b"]["product_id"])
+        # authorization
+        self.assertEqual(out["outsider"], {"ok": False, "error": "PermissionDenied"})
+        self.assertEqual(out["missing_category"]["ok"], False)
+        # scope claim is re-decided by the database (PM001), signature/key failures are generic (22000)
+        self.assertEqual(out["wrong_scope"], {"ok": False, "error": "SignedCommandRejected", "sqlstate": "PM001"})
+        self.assertEqual(out["unknown_key"], {"ok": False, "error": "SignedCommandRejected", "sqlstate": "22000"})
+        # create_product routes to the adapter (flag overridden in-process only) and is idempotent per command_id
+        self.assertEqual(out["routed"][0], out["routed"][1])
+        self.assertEqual(out["no_atomic"], "RuntimeError")
+
+    def test_replay_after_revocation_is_reauthorized_by_the_database(self):
+        cid = uuid.uuid4()
+        first = self.probe("call", PROBE_COMMAND_ID=cid, **self.ids)
+        self.assertTrue(first["ok"], first)
+        self.assertEqual(self.probe("call", PROBE_COMMAND_ID=cid, **self.ids), first)
+        kind = self.q(
+            "SELECT s.scope_type||':'||s.id FROM catalog_catalogroleassignment a JOIN catalog_catalogscope s ON s.id=a.scope_id "
+            f"WHERE a.user_id={self.ids['PROBE_USER_ID']} AND a.is_active ORDER BY a.id LIMIT 1")
+        code = {"GLOBAL": 1, "CATEGORY": 2, "ENTITY": 3}[kind.split(":")[0]]
+        self.sql(f"UPDATE catalog_catalogroleassignment SET is_active=false, revoked_at=now(), revoked_by_id={self.ids['PROBE_USER_ID']} "
+                 f"WHERE user_id={self.ids['PROBE_USER_ID']}")
+        # bypass the adapter's own read-only hint so the DATABASE answers: 42501 -> PermissionDenied, no result leaked
+        denied = self.probe("call", PROBE_COMMAND_ID=cid, PROBE_FORCE_SCOPE=f"{code}:{kind.split(':')[1]}", **self.ids)
+        self.assertEqual(denied, {"ok": False, "error": "PermissionDenied"})
+
+
+if __name__ == "__main__":
+    unittest.main()

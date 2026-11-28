@@ -189,3 +189,84 @@ jobs:
           path: installer-real.log
           if-no-files-found: ignore
           retention-days: 7
+
+  django-tests:
+    name: Django tests (PostgreSQL 18 + pgsodium + Django + GDAL/GEOS/PROJ)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: ci-only-password
+      PGDATABASE: postgres
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: "ci-only-not-a-production-secret"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      PAYMENT_SIMULATION: "1"
+    steps:
+      - name: Check out tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: PostgreSQL 18 + pgsodium (preloaded, event trigger off) + PostGIS on the runner
+        id: pg
+        uses: ./.github/actions/pg18-pgsodium
+        with:
+          postgis: "true"
+      - name: Export the cluster port
+        run: echo "PGPORT=${{ steps.pg.outputs.port }}" >> "$GITHUB_ENV"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install GDAL/GEOS/PROJ (required by django.contrib.gis)
+        run: sudo apt-get update && sudo apt-get install -y gdal-bin libgdal-dev libgeos-dev libproj-dev
+      - name: Install dependencies (plus the independent Ed25519 signer used by the installer suite)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt 'PyNaCl==1.5.0'
+      - name: Record environment
+        run: |
+          python --version
+          python -m django --version
+          python -c "from django.contrib.gis import gdal, geos; print('GDAL', gdal.gdal_version().decode(), 'GEOS', geos.geos_version().decode())"
+          psql -tAc "SELECT version()"
+      - name: Django tests - P3 lock order (two real connections) and the signed Product-create adapter
+        env:
+          DB_NAME: pinmarket_django_ci
+          DB_USER: postgres
+          DB_PASSWORD: ci-only-password
+          DB_HOST: 127.0.0.1
+          DB_PORT: ${{ steps.pg.outputs.port }}
+        run: |
+          set -o pipefail
+          psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pinmarket_django_ci"
+          psql -v ON_ERROR_STOP=1 -d pinmarket_django_ci -c "CREATE EXTENSION IF NOT EXISTS postgis"
+          python manage.py check
+          python manage.py test catalog.test_governance.RevokeCatalogRoleLockOrderTests catalog.test_signed_product_create_service --verbosity 2 2>&1 | tee django-tests.log
+      - name: Django adapter end-to-end against the REAL installed schema, as the Runtime role
+        env:
+          PINMARKET_INSTALLER_TEST_DESTRUCTIVE: "1"
+          PINMARKET_INSTALLER_FIXTURE: real
+          PINMARKET_INSTALLER_TEMPLATE_DB: pm_real_src
+        run: |
+          set -o pipefail
+          python -m ops.catalog_security_installer install --phase roles
+          psql -v ON_ERROR_STOP=1 -c "ALTER ROLE pinmarket_migrator PASSWORD 'ci-only-migrator'"
+          psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pm_real_src OWNER pinmarket_owner"
+          psql -v ON_ERROR_STOP=1 -d pm_real_src -c "CREATE EXTENSION IF NOT EXISTS postgis"
+          psql -v ON_ERROR_STOP=1 -d pm_real_src -c "CREATE EXTENSION IF NOT EXISTS pgsodium"
+          DB_NAME=pm_real_src DB_USER=pinmarket_migrator DB_PASSWORD=ci-only-migrator DB_HOST=127.0.0.1 DB_PORT=${{ steps.pg.outputs.port }} python ops/catalog_security_installer/tests/ci_migrate.py
+          python -m unittest -v ops.catalog_security_installer.tests.test_real_schema_django_adapter 2>&1 | tee django-adapter-e2e.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: django-tests-log
+          path: |
+            django-tests.log
+            django-adapter-e2e.log
+          if-no-files-found: ignore
+          retention-days: 7
