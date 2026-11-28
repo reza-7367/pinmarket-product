@@ -40,3 +40,4 @@ private_media/
 # F1 catalog_security Installer SQL is source code (design G-23): keep it tracked
 !ops/catalog_security_installer/sql/*.sql
 !ops/catalog_security_installer/tests/fixtures/**/*.sql
+!ops/catalog_security_installer/staging/*.sql
