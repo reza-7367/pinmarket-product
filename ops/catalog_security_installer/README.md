@@ -83,3 +83,8 @@ Upgrade v1→v2 is automatic on `install`: the installed state must equal the pi
 ## Installer v3 (Stage 4): command / nonce / outcome ledgers
 v3 adds `catalog_security.command_ledger`, `nonce_ledger`, `command_outcomes` and their API (`compute_request_digest`, `lock_command_and_nonce`, `record_command_attempt`, `record_command_outcome`, `find_command`, `find_nonce`), all owned by the new NOLOGIN role `pinmarket_command_ledger`; no role is granted EXECUTE yet. Contract: `docs/design/F1_STAGE4_COMMAND_LEDGER_CONTRACT.md`.
 Upgrade v2→v3 is automatic on `install --phase all`: the installed state must equal the pinned `manifest_v2.json` and is verified first; any drift aborts before DDL. `manifest_v1.json` and `manifest_v2.json` must never be edited. Ledger tables are never dropped, recreated or cleaned up by the installer.
+
+## Installer v4 (Stage 5): signed command execution
+v4 adds `find_verification_key` (key registry owner), `parse_envelope`, `ed25519_verify`, `key_is_eligible`, `verify_and_parse`, `lock_and_select_authority` and the single Runtime entry point `consume_signed_command` (all verifier-owned, the last SECURITY DEFINER). Runtime receives `USAGE` on `catalog_security` and `EXECUTE` on `consume_signed_command` only. Requires pgsodium (preloaded, `pgsodium.enable_event_trigger = off`); the Installer checks this and an RFC 8032 known-answer test and fails closed. Contract: `docs/design/F1_STAGE5_SIGNED_COMMAND_EXECUTION_CONTRACT.md`.
+Upgrade v3->v4 is automatic on `install`: the installed state must equal the pinned `manifest_v3.json` and is verified first. `manifest_v1.json`, `manifest_v2.json` and `manifest_v3.json` must never be edited.
+Stage 6 readiness: `docs/runbooks/F1_STAGE6_*.md` and the read-only `staging/privilege_census.sql`.

@@ -1,0 +1,139 @@
+# Sample output of privilege_census.sql on a DISPOSABLE PG16 database with a clean Installer v4 install over the SYNTHETIC schema (not Staging evidence).
+# Commit 32f2508 + Stage 6 census script. Section 8 shows runtime_has_direct_insert=f only because the synthetic schema carries no Runtime table grants.
+
+== 1. managed roles
+             rolname              | login | super | createdb | createrole | repl | bypassrls 
+----------------------------------+-------+-------+----------+------------+------+-----------
+ pinmarket_command_ledger         | f     | f     | f        | f          | f    | f
+ pinmarket_initial_history_writer | f     | f     | f        | f          | f    | f
+ pinmarket_key_admin              | f     | f     | f        | f          | f    | f
+ pinmarket_key_registry           | f     | f     | f        | f          | f    | f
+ pinmarket_migrator               | t     | f     | f        | f          | f    | f
+ pinmarket_owner                  | f     | f     | f        | f          | f    | f
+ pinmarket_runtime                | t     | f     | f        | f          | f    | f
+ pinmarket_verifier               | f     | f     | f        | f          | f    | f
+(8 rows)
+
+== 2. memberships involving managed roles
+      group      |       member       | admin_option | inherit_option | set_option 
+-----------------+--------------------+--------------+----------------+------------
+ pinmarket_owner | pinmarket_migrator | f            | f              | t
+(1 row)
+
+== 3. catalog_security schema
+     nspname      |         owner          |                                                                                                                 nspacl                                                                                                                  
+------------------+------------------------+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ catalog_security | pinmarket_key_registry | {pinmarket_key_registry=U/pinmarket_key_registry,pinmarket_verifier=U/pinmarket_key_registry,pinmarket_key_admin=U/pinmarket_key_registry,pinmarket_command_ledger=U/pinmarket_key_registry,pinmarket_runtime=U/pinmarket_key_registry}
+(1 row)
+
+== 4. catalog_security tables (owner, ACL)
+          relname           |          owner           | relacl 
+----------------------------+--------------------------+--------
+ command_ledger             | pinmarket_command_ledger | 
+ command_outcomes           | pinmarket_command_ledger | 
+ installer_state            | pinmarket_verifier       | 
+ installer_state_id_seq     | pinmarket_verifier       | 
+ key_audit_log              | pinmarket_key_registry   | 
+ key_audit_log_audit_id_seq | pinmarket_key_registry   | 
+ nonce_ledger               | pinmarket_command_ledger | 
+ public_keys                | pinmarket_key_registry   | 
+(8 rows)
+
+== 5. functions: owner, SECURITY DEFINER, search_path, ACL
+                                                                                                                                                                                                           function                                                                                                                                                                                                           |              owner               | secdef |                       proconfig                       |                                               proacl                                                
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+----------------------------------+--------+-------------------------------------------------------+-----------------------------------------------------------------------------------------------------
+ catalog_security.append_only_guard_fn()                                                                                                                                                                                                                                                                                                                                                                                      | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.command_ledger_complete_fn()                                                                                                                                                                                                                                                                                                                                                                                | pinmarket_command_ledger         | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_command_ledger=X/pinmarket_command_ledger}
+ catalog_security.command_ledger_insert_guard_fn()                                                                                                                                                                                                                                                                                                                                                                            | pinmarket_command_ledger         | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_command_ledger=X/pinmarket_command_ledger}
+ catalog_security.compute_request_digest(p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea)                                                                                                                                                                                                | pinmarket_command_ledger         | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_command_ledger=X/pinmarket_command_ledger,pinmarket_verifier=X/pinmarket_command_ledger}
+ catalog_security.consume_signed_command(p_envelope bytea, p_signature bytea)                                                                                                                                                                                                                                                                                                                                                 | pinmarket_verifier               | t      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier,pinmarket_runtime=X/pinmarket_verifier}
+ catalog_security.ed25519_verify(p_signature bytea, p_message bytea, p_public_key bytea)                                                                                                                                                                                                                                                                                                                                      | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.find_command(p_command_id uuid)                                                                                                                                                                                                                                                                                                                                                                             | pinmarket_command_ledger         | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_command_ledger=X/pinmarket_command_ledger,pinmarket_verifier=X/pinmarket_command_ledger}
+ catalog_security.find_nonce(p_nonce uuid)                                                                                                                                                                                                                                                                                                                                                                                    | pinmarket_command_ledger         | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_command_ledger=X/pinmarket_command_ledger,pinmarket_verifier=X/pinmarket_command_ledger}
+ catalog_security.find_verification_key(p_key_id text, p_lock boolean)                                                                                                                                                                                                                                                                                                                                                        | pinmarket_key_registry           | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_key_registry=X/pinmarket_key_registry,pinmarket_verifier=X/pinmarket_key_registry}
+ catalog_security.installer_state_guard_fn()                                                                                                                                                                                                                                                                                                                                                                                  | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.key_is_eligible(p_status text, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_retired_at timestamp with time zone, p_revoked_at timestamp with time zone, p_issued_at_us bigint, p_expires_at_us bigint)                                                                                                                                                                    | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.key_registry_insert_guard_fn()                                                                                                                                                                                                                                                                                                                                                                              | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.lock_and_select_authority(p_actor_id bigint, p_category_id bigint)                                                                                                                                                                                                                                                                                                                                          | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.lock_command_and_nonce(p_command_id uuid, p_nonce uuid)                                                                                                                                                                                                                                                                                                                                                     | pinmarket_command_ledger         | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_command_ledger=X/pinmarket_command_ledger,pinmarket_verifier=X/pinmarket_command_ledger}
+ catalog_security.parse_envelope(p_data bytea)                                                                                                                                                                                                                                                                                                                                                                                | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.public_keys_audit_pairing_fn()                                                                                                                                                                                                                                                                                                                                                                              | pinmarket_key_registry           | t      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_key_registry=X/pinmarket_key_registry}
+ catalog_security.public_keys_guard_fn()                                                                                                                                                                                                                                                                                                                                                                                      | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ catalog_security.record_command_attempt(p_command_id uuid, p_nonce uuid, p_key_id text, p_envelope_digest bytea, p_issued_at timestamp with time zone, p_expires_at timestamp with time zone, p_scope_type integer, p_scope_id bigint, p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea) | pinmarket_command_ledger         | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_command_ledger=X/pinmarket_command_ledger,pinmarket_verifier=X/pinmarket_command_ledger}
+ catalog_security.record_command_outcome(p_command_id uuid, p_request_digest bytea, p_nonce uuid, p_result_entity_type integer, p_result_entity_id bigint, p_result_history_id bigint)                                                                                                                                                                                                                                        | pinmarket_command_ledger         | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_command_ledger=X/pinmarket_command_ledger,pinmarket_verifier=X/pinmarket_command_ledger}
+ catalog_security.register_public_key(p_key_id text, p_public_key bytea, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_reason text)                                                                                                                                                                                                                                                          | pinmarket_key_registry           | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_key_registry=X/pinmarket_key_registry,pinmarket_key_admin=X/pinmarket_key_registry}
+ catalog_security.transition_key_status(p_key_id text, p_new_status text, p_reason text)                                                                                                                                                                                                                                                                                                                                      | pinmarket_key_registry           | t      | {"search_path=pg_catalog, catalog_security, pg_temp"} | {pinmarket_key_registry=X/pinmarket_key_registry,pinmarket_key_admin=X/pinmarket_key_registry}
+ catalog_security.verify_and_parse(p_envelope bytea, p_signature bytea, p_lock_key boolean)                                                                                                                                                                                                                                                                                                                                   | pinmarket_verifier               | f      | {"search_path=pg_catalog, pg_temp"}                   | {pinmarket_verifier=X/pinmarket_verifier}
+ public.catalog_product_category_initial_assignment_fn()                                                                                                                                                                                                                                                                                                                                                                      | pinmarket_initial_history_writer | t      | {"search_path=pg_catalog, public, pg_temp"}           | {pinmarket_initial_history_writer=X/pinmarket_initial_history_writer}
+(23 rows)
+
+== 6. EXECUTE on catalog_security functions, by grantee (PUBLIC shown as 0)
+        proname         |       grantee       
+------------------------+---------------------
+ compute_request_digest | pinmarket_verifier
+ consume_signed_command | pinmarket_runtime
+ find_command           | pinmarket_verifier
+ find_nonce             | pinmarket_verifier
+ find_verification_key  | pinmarket_verifier
+ lock_command_and_nonce | pinmarket_verifier
+ record_command_attempt | pinmarket_verifier
+ record_command_outcome | pinmarket_verifier
+ register_public_key    | pinmarket_key_admin
+ transition_key_status  | pinmarket_key_admin
+(10 rows)
+
+== 7. Runtime effective privileges
+                                                                                                what                                                                                                | granted 
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+---------
+ ANY privilege on catalog_security.command_ledger                                                                                                                                                   | f
+ ANY privilege on catalog_security.command_outcomes                                                                                                                                                 | f
+ ANY privilege on catalog_security.installer_state                                                                                                                                                  | f
+ ANY privilege on catalog_security.key_audit_log                                                                                                                                                    | f
+ ANY privilege on catalog_security.nonce_ledger                                                                                                                                                     | f
+ ANY privilege on catalog_security.public_keys                                                                                                                                                      | f
+ EXECUTE catalog_security.append_only_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.command_ledger_complete_fn()                                                                                                                                              | f
+ EXECUTE catalog_security.command_ledger_insert_guard_fn()                                                                                                                                          | f
+ EXECUTE catalog_security.compute_request_digest(integer,integer,integer,bigint,integer,bigint,integer,bytea)                                                                                       | f
+ EXECUTE catalog_security.consume_signed_command(bytea,bytea)                                                                                                                                       | t
+ EXECUTE catalog_security.ed25519_verify(bytea,bytea,bytea)                                                                                                                                         | f
+ EXECUTE catalog_security.find_command(uuid)                                                                                                                                                        | f
+ EXECUTE catalog_security.find_nonce(uuid)                                                                                                                                                          | f
+ EXECUTE catalog_security.find_verification_key(text,boolean)                                                                                                                                       | f
+ EXECUTE catalog_security.installer_state_guard_fn()                                                                                                                                                | f
+ EXECUTE catalog_security.key_is_eligible(text,timestamp with time zone,timestamp with time zone,timestamp with time zone,timestamp with time zone,bigint,bigint)                                   | f
+ EXECUTE catalog_security.key_registry_insert_guard_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.lock_and_select_authority(bigint,bigint)                                                                                                                                  | f
+ EXECUTE catalog_security.lock_command_and_nonce(uuid,uuid)                                                                                                                                         | f
+ EXECUTE catalog_security.parse_envelope(bytea)                                                                                                                                                     | f
+ EXECUTE catalog_security.public_keys_audit_pairing_fn()                                                                                                                                            | f
+ EXECUTE catalog_security.public_keys_guard_fn()                                                                                                                                                    | f
+ EXECUTE catalog_security.record_command_attempt(uuid,uuid,text,bytea,timestamp with time zone,timestamp with time zone,integer,bigint,integer,integer,integer,bigint,integer,bigint,integer,bytea) | f
+ EXECUTE catalog_security.record_command_outcome(uuid,bytea,uuid,integer,bigint,bigint)                                                                                                             | f
+ EXECUTE catalog_security.register_public_key(text,bytea,timestamp with time zone,timestamp with time zone,text)                                                                                    | f
+ EXECUTE catalog_security.transition_key_status(text,text,text)                                                                                                                                     | f
+ EXECUTE catalog_security.verify_and_parse(bytea,bytea,boolean)                                                                                                                                     | f
+ schema CREATE catalog_security                                                                                                                                                                     | f
+ schema CREATE public                                                                                                                                                                               | f
+ schema USAGE catalog_security                                                                                                                                                                      | t
+(31 rows)
+
+== 7b. pgsodium exposure (informational)
+ pgsodium_present | public_has_usage | runtime_has_usage | verifier_has_usage 
+------------------+------------------+-------------------+--------------------
+ t                | t                | t                 | t
+(1 row)
+
+== 8. D4 state (informational; Runtime INSERT revocation is a SEPARATE final gate and is NOT done)
+ product_table_exists | runtime_has_direct_insert 
+----------------------+---------------------------
+ t                    | f
+(1 row)
+
+== 9. ASSERTIONS
+
+--- stderr ---
+psql:ops/catalog_security_installer/staging/privilege_census.sql:124: WARNING:  pgsodium schema USAGE is granted to PUBLIC by the extension; Runtime can reach pgsodium through PUBLIC (finding B3: decide on a reviewed DBA hardening step)
+psql:ops/catalog_security_installer/staging/privilege_census.sql:124: NOTICE:  PRIVILEGE CENSUS PASSED
+
+exit=0

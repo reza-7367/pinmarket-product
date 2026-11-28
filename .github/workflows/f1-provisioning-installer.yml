@@ -73,7 +73,7 @@ jobs:
       - name: Static tests (no database)
         run: python -m unittest -v ops.catalog_security_installer.tests.test_installer.StaticTests
       - name: Installer tests (fresh, re-install, verify, drift, fail-closed)
-        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers ops.catalog_security_installer.tests.test_signed_command 2>&1 | tee installer-synthetic.log
+        run: python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers ops.catalog_security_installer.tests.test_signed_command ops.catalog_security_installer.tests.test_stage6_census 2>&1 | tee installer-synthetic.log
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -172,7 +172,7 @@ jobs:
           PINMARKET_INSTALLER_TEMPLATE_DB: pm_real_src
         run: |
           set +e
-          python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_real_schema_contract ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers ops.catalog_security_installer.tests.test_real_schema_signed_command > installer-real.log 2>&1
+          python -m unittest -v ops.catalog_security_installer.tests.test_installer ops.catalog_security_installer.tests.test_real_schema_contract ops.catalog_security_installer.tests.test_key_registry ops.catalog_security_installer.tests.test_command_ledgers ops.catalog_security_installer.tests.test_real_schema_signed_command ops.catalog_security_installer.tests.test_stage6_census > installer-real.log 2>&1
           rc=$?
           tail -n 60 installer-real.log
           if [ "$rc" -ne 0 ]; then
