@@ -29,6 +29,14 @@ DECLARE
     v_state_version int;
     v_state_sha text;
     nm_verifier text := m #>> '{names,verifier}';
+    ce jsonb;
+    ca jsonb;
+    k2 jsonb;
+    v_accepted text[] := ARRAY[]::text[];
+    ea jsonb;
+    fc jsonb;
+    fr record;
+    v_c text[] := ARRAY[]::text[];
 BEGIN
     IF coalesce(current_setting('pm.verify_skip', true), '0') = '1' THEN
         RETURN;
@@ -243,7 +251,23 @@ BEGIN
         k := (SELECT coalesce(jsonb_agg(jsonb_build_object('name', c.conname::text, 'type', c.contype::text, 'def', pg_get_constraintdef(c.oid))
                     ORDER BY c.conname::text COLLATE "C"), '[]'::jsonb)
                 FROM pg_constraint c WHERE c.conrelid = rid AND c.contype IN ('p', 'u', 'c', 'f'));
-        IF k IS DISTINCT FROM (j -> 'constraints') THEN
+        -- v5 (F-B): the ONLY tolerated difference is an exact, versioned, reviewed alternative deparsing (pg_restore re-parenthesises nested AND).
+        -- A constraint is accepted only if: same name, type 'c', its actual definition is literally listed as equivalent for that (table, name),
+        -- and the canonical definition of the allow-list entry is literally the one this manifest expects.  Anything else stays drift.
+        k2 := '[]'::jsonb;
+        FOR ce IN SELECT x FROM jsonb_array_elements(k) x LOOP
+            ca := (SELECT a FROM jsonb_array_elements(coalesce(current_setting('pm.manifest')::jsonb -> 'restore_equivalent_constraints', '[]'::jsonb)) a
+                    WHERE a ->> 'table' = j ->> 'name' AND a ->> 'name' = ce ->> 'name' AND ce ->> 'type' = 'c'
+                      AND ce ->> 'def' <> a ->> 'def' AND (a -> 'equivalent_defs') ? (ce ->> 'def')
+                      AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'constraints') x2 WHERE x2 ->> 'name' = ce ->> 'name' AND x2 ->> 'def' = a ->> 'def')
+                    LIMIT 1);
+            IF ca IS NOT NULL THEN
+                v_accepted := v_accepted || format('%s.%s', j ->> 'name', ce ->> 'name');
+                ce := jsonb_set(ce, '{def}', to_jsonb(ca ->> 'def'));
+            END IF;
+            k2 := k2 || jsonb_build_array(ce);
+        END LOOP;
+        IF k2 IS DISTINCT FROM (j -> 'constraints') THEN
             v := v || format('table %s: constraint definitions drift expected %s got %s', j ->> 'name', j -> 'constraints', k);
         END IF;
         k := (SELECT coalesce(jsonb_agg(jsonb_build_object('name', ic.relname::text, 'def', pg_get_indexdef(i.indexrelid))
@@ -324,7 +348,7 @@ BEGIN
               FROM pg_namespace ns, aclexplode(ns.nspacl) a
              WHERE a.grantee = rid AND a.grantee <> ns.nspowner AND ns.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
             UNION ALL
-            SELECT format('function %s.%s(%s):%s', ns.nspname, p.proname, pg_get_function_identity_arguments(p.oid), a.privilege_type)
+            SELECT format('function %s.%s(%s):%s', ns.nspname, p.proname, CASE WHEN ns.nspname = 'pgsodium' THEN oidvectortypes(p.proargtypes) ELSE pg_get_function_identity_arguments(p.oid) END, a.privilege_type)
               FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace, aclexplode(p.proacl) a
              WHERE a.grantee = rid AND a.grantee <> p.proowner AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
             UNION ALL
@@ -379,6 +403,61 @@ BEGIN
     -- PUBLIC: schema / table / function ACLs are compared exactly above; the
     -- effective `denied` checks (has_*_privilege) also account for PUBLIC grants.
 
+    ------------------------------------------------------ v5 (F-A): exact extension ACL (pgsodium)
+    IF m ? 'extension_acl' THEN
+        ea := m -> 'extension_acl';
+        IF to_regnamespace(ea ->> 'schema') IS NULL THEN
+            v := v || format('extension_acl: schema %s is missing', ea ->> 'schema');
+        ELSE
+            -- schema: every non-owner grantee (PUBLIC included) must be exactly the manifest's list
+            SELECT coalesce(array_agg(x ORDER BY x COLLATE "C"), ARRAY[]::text[]) INTO got_a FROM (
+                SELECT format('%s:%s', CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END, a.privilege_type) AS x
+                  FROM pg_namespace ns, aclexplode(coalesce(ns.nspacl, acldefault('n', ns.nspowner))) a
+                 WHERE ns.nspname = ea ->> 'schema' AND a.grantee <> ns.nspowner) s;
+            SELECT coalesce(array_agg(format('%s:%s', e ->> 'role', e ->> 'privilege') ORDER BY format('%s:%s', e ->> 'role', e ->> 'privilege') COLLATE "C"), ARRAY[]::text[])
+              INTO exp_a FROM jsonb_array_elements(ea -> 'schema_grants') e;
+            IF got_a IS DISTINCT FROM exp_a THEN
+                v := v || format('extension_acl: schema %s privileges expected %s got %s', ea ->> 'schema', exp_a, got_a);
+            END IF;
+            -- functions (ALL of them, so a function added by ALTER EXTENSION ... UPDATE is covered): only the owner, the extension's own roles,
+            -- superusers, and the verifier on exactly the manifest's function(s); PUBLIC never
+            FOR r IN
+                SELECT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee, count(*) AS n,
+                       (array_agg(p.proname::text ORDER BY p.proname::text COLLATE "C"))[1:3] AS sample
+                  FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                 WHERE p.pronamespace = to_regnamespace(ea ->> 'schema') AND a.grantee <> p.proowner
+                   AND NOT (a.grantee <> 0 AND (
+                        pg_get_userbyid(a.grantee) IN (SELECT jsonb_array_elements_text(ea -> 'extension_roles'))
+                        OR EXISTS (SELECT 1 FROM pg_roles sr WHERE sr.oid = a.grantee AND sr.rolsuper)
+                        OR (a.privilege_type = 'EXECUTE' AND EXISTS (
+                              SELECT 1 FROM jsonb_array_elements(ea -> 'function_grants') fg
+                               WHERE fg ->> 'role' = pg_get_userbyid(a.grantee) AND fg ->> 'privilege' = 'EXECUTE'
+                                 AND to_regprocedure(fg ->> 'function') = p.oid))))
+                 GROUP BY 1
+            LOOP
+                v := v || format('extension_acl: %s functions in schema %s grant an unexpected privilege to %s (e.g. %s)', r.n, ea ->> 'schema', r.grantee, r.sample);
+            END LOOP;
+            -- relations (tables / views / sequences): PUBLIC never; others only the extension's own roles / superusers
+            FOR r IN
+                SELECT CASE a.grantee WHEN 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END AS grantee, count(*) AS n,
+                       (array_agg(c.relname::text ORDER BY c.relname::text COLLATE "C"))[1:3] AS sample
+                  FROM pg_class c, aclexplode(coalesce(c.relacl, acldefault((CASE c.relkind WHEN 'S' THEN 's' ELSE 'r' END)::"char", c.relowner))) a
+                 WHERE c.relnamespace = to_regnamespace(ea ->> 'schema') AND c.relkind IN ('r', 'v', 'm', 'S', 'f', 'p') AND a.grantee <> c.relowner
+                   AND NOT (a.grantee <> 0 AND (
+                        pg_get_userbyid(a.grantee) IN (SELECT jsonb_array_elements_text(ea -> 'extension_roles'))
+                        OR EXISTS (SELECT 1 FROM pg_roles sr WHERE sr.oid = a.grantee AND sr.rolsuper)))
+                 GROUP BY 1
+            LOOP
+                v := v || format('extension_acl: %s relations in schema %s grant an unexpected privilege to %s (e.g. %s)', r.n, ea ->> 'schema', r.grantee, r.sample);
+            END LOOP;
+            -- default privileges that would hand future objects to PUBLIC
+            IF EXISTS (SELECT 1 FROM pg_default_acl d, aclexplode(d.defaclacl) a
+                        WHERE d.defaclnamespace = to_regnamespace(ea ->> 'schema') AND a.grantee = 0) THEN
+                v := v || format('extension_acl: a default privilege in schema %s grants to PUBLIC', ea ->> 'schema');
+            END IF;
+        END IF;
+    END IF;
+
     ------------------------------------------------------ cryptography (pgsodium)
     IF m ? 'crypto' THEN
         IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = m #>> '{crypto,extension}') THEN
@@ -393,6 +472,36 @@ BEGIN
                OR NOT has_function_privilege(m #>> '{names,verifier}', m #>> '{crypto,function}', 'EXECUTE') THEN
                 v := v || format('crypto: role %s cannot execute %s', m #>> '{names,verifier}', m #>> '{crypto,function}');
             END IF;
+            -- v5 (O-7.2): identity = schema + name + argument TYPES in order (never argument names); plus the security properties
+            fc := m #> '{crypto,function_contract}';
+            IF fc IS NOT NULL THEN
+                SELECT p.prokind AS kind, p.prorettype::regtype::text AS rt, p.proretset AS retset, p.prosecdef AS secdef, l.lanname AS lang,
+                       coalesce(p.proconfig, ARRAY[]::text[]) AS config, pg_get_userbyid(p.proowner) AS owner_name, ro.rolsuper AS owner_super,
+                       EXISTS (SELECT 1 FROM pg_depend d JOIN pg_extension e ON e.oid = d.refobjid
+                                WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.refclassid = 'pg_extension'::regclass
+                                  AND d.deptype = 'e' AND e.extname = fc ->> 'extension') AS ext_member
+                  INTO fr
+                  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace JOIN pg_language l ON l.oid = p.prolang JOIN pg_roles ro ON ro.oid = p.proowner
+                 WHERE n.nspname = fc ->> 'schema' AND p.proname = fc ->> 'name'
+                   AND oidvectortypes(p.proargtypes) = array_to_string(ARRAY(SELECT jsonb_array_elements_text(fc -> 'arg_types')), ', ');
+                IF NOT FOUND THEN
+                    v_c := v_c || format('crypto: function %s.%s(%s) not found with exactly these argument types', fc ->> 'schema', fc ->> 'name',
+                                         array_to_string(ARRAY(SELECT jsonb_array_elements_text(fc -> 'arg_types')), ', '));
+                ELSE
+                    IF fr.kind <> fc ->> 'kind' THEN v_c := v_c || format('crypto: function kind expected %s got %s', fc ->> 'kind', fr.kind); END IF;
+                    IF fr.lang <> fc ->> 'language' THEN v_c := v_c || format('crypto: function language expected %s got %s', fc ->> 'language', fr.lang); END IF;
+                    IF fr.rt <> fc ->> 'return_type' THEN v_c := v_c || format('crypto: function return type expected %s got %s', fc ->> 'return_type', fr.rt); END IF;
+                    IF fr.retset <> (fc ->> 'returns_set')::boolean THEN v_c := v_c || 'crypto: function returns-set property differs'::text; END IF;
+                    IF fr.secdef <> (fc ->> 'security_definer')::boolean THEN v_c := v_c || format('crypto: function security_definer expected %s got %s', fc ->> 'security_definer', fr.secdef); END IF;
+                    IF to_jsonb(fr.config) <> fc -> 'config' THEN v_c := v_c || format('crypto: function config (search_path / GUC overrides) expected %s got %s', fc -> 'config', to_jsonb(fr.config)); END IF;
+                    IF (fc ->> 'owner_must_be_superuser')::boolean AND NOT fr.owner_super THEN v_c := v_c || format('crypto: function owner %s is not a superuser', fr.owner_name); END IF;
+                    IF NOT fr.ext_member THEN v_c := v_c || format('crypto: function is not a member of extension %s', fc ->> 'extension'); END IF;
+                END IF;
+                IF array_length(v_c, 1) > 0 THEN
+                    v := v || v_c;
+                END IF;
+            END IF;
+            IF array_length(v_c, 1) IS NULL THEN   -- the function is only ever CALLED once its signature and properties are proven (a look-alike is never executed)
             IF NOT (pgsodium.crypto_sign_verify_detached(
                        '\x92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00'::bytea,
                        '\x72'::bytea, '\x3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c'::bytea)
@@ -400,6 +509,7 @@ BEGIN
                        '\x92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c01'::bytea,
                        '\x72'::bytea, '\x3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c'::bytea)) THEN
                 v := v || 'crypto: the Ed25519 known-answer self-test failed'::text;
+            END IF;
             END IF;
         END IF;
     END IF;
@@ -418,6 +528,9 @@ BEGIN
         END IF;
     END IF;
 
+    IF array_length(v_accepted, 1) > 0 AND array_length(v, 1) IS NULL THEN
+        RAISE NOTICE 'VERIFY NOTE: % CHECK constraint(s) accepted in their approved restore-normalised form: %', array_length(v_accepted, 1), v_accepted;
+    END IF;
     IF array_length(v, 1) > 0 THEN
         RAISE EXCEPTION USING
             MESSAGE = format('VERIFY FAILED (%s violation(s))', array_length(v, 1)),

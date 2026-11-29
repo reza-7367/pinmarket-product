@@ -640,7 +640,7 @@ class LedgerInstallerTests(LedgerCase):
             self.install()
         self.assertEqual(_snap(self.db), before)
         self.assertEqual(self.counts(), "1|1|1")
-        self.assertEqual(self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"), "4")
+        self.assertEqual(self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"), "5")
 
     def assertDrift(self, mutation, *needles):
         self.sql(mutation)

@@ -2,10 +2,27 @@
   "crypto": {
     "extension": "pgsodium",
     "function": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+    "function_contract": {
+      "arg_types": [
+        "bytea",
+        "bytea",
+        "bytea"
+      ],
+      "config": [],
+      "extension": "pgsodium",
+      "kind": "f",
+      "language": "c",
+      "name": "crypto_sign_verify_detached",
+      "owner_must_be_superuser": true,
+      "return_type": "boolean",
+      "returns_set": false,
+      "schema": "pgsodium",
+      "security_definer": false
+    },
     "guc": "pgsodium.enable_event_trigger",
     "guc_value": "off"
   },
-  "description": "F1 catalog_security Installer v4: v3 (roles, installer_state, key registry, semantic command / nonce / outcome ledgers) plus signed-command verification and execution (Stage 5): production verify_and_parse (canonical envelope parser + pgsodium Ed25519 + key eligibility), the single Runtime entry point consume_signed_command (owner = NOLOGIN pinmarket_verifier, SECURITY DEFINER), registry-owned find_verification_key, minimum verifier EXECUTE on the ledger API, column-level verifier privileges on the domain tables. The Runtime receives only EXECUTE on consume_signed_command. Does NOT enable Product Create (Feature Flag stays OFF) and does NOT revoke any Runtime INSERT privilege (D4).",
+  "description": "F1 catalog_security Installer v5: v4 (roles, key registry, ledgers, signed-command verification and execution; Feature Flag stays OFF, D4 not executed) plus (F-A) the pgsodium hardening as part of the contract: PUBLIC has no USAGE on schema pgsodium and no EXECUTE on any pgsodium function, the verifier alone holds USAGE on the schema and EXECUTE on crypto_sign_verify_detached(bytea,bytea,bytea), the Runtime has no pgsodium access, and any other ACL (including one re-issued by ALTER EXTENSION pgsodium UPDATE) is drift; and (F-B) an exact, versioned allow-list of the only five CHECK definitions that pg_restore re-parenthesises (associativity of AND), every other constraint difference stays drift.",
   "domain_tables": [
     {
       "columns": [
@@ -78,10 +95,35 @@
   "event_triggers": [
     "pgsodium_trg_mask_update"
   ],
+  "extension_acl": {
+    "extension": "pgsodium",
+    "extension_roles": [
+      "pgsodium_keyholder",
+      "pgsodium_keyiduser",
+      "pgsodium_keymaker"
+    ],
+    "function_grants": [
+      {
+        "function": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+        "privilege": "EXECUTE",
+        "role": "pinmarket_verifier"
+      }
+    ],
+    "public_function_execute": [],
+    "public_relation_privileges": [],
+    "public_schema_privileges": [],
+    "schema": "pgsodium",
+    "schema_grants": [
+      {
+        "privilege": "USAGE",
+        "role": "pinmarket_verifier"
+      }
+    ]
+  },
   "files": {
     "sql/010_roles.sql": "978ea3e7ef222362cfa5196bb4044885a3a710eeac30041a7248a6e6f84c44c0",
-    "sql/020_objects.sql": "a65192e2038d2729e5d1be2eb0d8ca11f280e6630fa3dd635d42864850cc4f43",
-    "sql/900_verify.sql": "c59831ae50ee79c2eeb50cd9ef4243665e043a43496e8e29f0302ba3b9222ae0"
+    "sql/020_objects.sql": "06f36baefefa3e26a9aa15b27e5f276a6f24dc2aed6cb55faf8ac771a0486340",
+    "sql/900_verify.sql": "9d8401041af55b28966af4f527b97a433ce88acf5422ec5af9cb86660dc945a2"
   },
   "functions": [
     {
@@ -559,7 +601,7 @@
       "volatility": "v"
     }
   ],
-  "installer_version": 4,
+  "installer_version": 5,
   "managed_trigger_function": {
     "args": "",
     "body_sha256": "0910282b243c72abf82cbdfd73d3997dfc9b01187008daa37d7a5457789c131c",
@@ -594,16 +636,68 @@
     "verifier": "pinmarket_verifier",
     "writer": "pinmarket_initial_history_writer"
   },
-  "previous_manifest_sha256": "2b4b865a5aebfc35de56fe4405177947f95414e7cf56f17ce681268c54536f6d",
+  "previous_manifest_sha256": "cb51382a93fddc8ed15c5ef838f27667015b361753814811d65a5a68b814623b",
   "required_migrations": [
     {
       "app": "catalog",
       "name": "0044_legacy_attribute_value_trigger_table_safe_guards"
     }
   ],
+  "restore_equivalent_constraints": [
+    {
+      "def": "CHECK ((((payload_schema_version >= 1) AND (payload_schema_version <= 65535)) AND ((octet_length(payload) >= 1) AND (octet_length(payload) <= 1048576))))",
+      "equivalent_defs": [
+        "CHECK (((payload_schema_version >= 1) AND (payload_schema_version <= 65535) AND ((octet_length(payload) >= 1) AND (octet_length(payload) <= 1048576))))"
+      ],
+      "name": "command_ledger_payload_check",
+      "table": "catalog_security.command_ledger"
+    },
+    {
+      "def": "CHECK ((((target_type IS NULL) AND (target_id IS NULL)) OR (((target_type >= 1) AND (target_type <= 255)) AND (target_id >= 1))))",
+      "equivalent_defs": [
+        "CHECK ((((target_type IS NULL) AND (target_id IS NULL)) OR ((target_type >= 1) AND (target_type <= 255) AND (target_id >= 1))))"
+      ],
+      "name": "command_ledger_target_check",
+      "table": "catalog_security.command_ledger"
+    },
+    {
+      "def": "CHECK ((((result_entity_type >= 1) AND (result_entity_type <= 255)) AND (result_entity_id >= 1) AND (result_history_id >= 1)))",
+      "equivalent_defs": [
+        "CHECK (((result_entity_type >= 1) AND (result_entity_type <= 255) AND (result_entity_id >= 1) AND (result_history_id >= 1)))"
+      ],
+      "name": "command_outcomes_result_check",
+      "table": "catalog_security.command_outcomes"
+    },
+    {
+      "def": "CHECK ((((char_length(reason) >= 1) AND (char_length(reason) <= 500)) AND (btrim(reason) <> ''::text)))",
+      "equivalent_defs": [
+        "CHECK (((char_length(reason) >= 1) AND (char_length(reason) <= 500) AND (btrim(reason) <> ''::text)))"
+      ],
+      "name": "key_audit_log_reason_check",
+      "table": "catalog_security.key_audit_log"
+    },
+    {
+      "def": "CHECK ((((scope_type >= 1) AND (scope_type <= 3)) AND (scope_id >= 0)))",
+      "equivalent_defs": [
+        "CHECK (((scope_type >= 1) AND (scope_type <= 3) AND (scope_id >= 0)))"
+      ],
+      "name": "nonce_ledger_scope_check",
+      "table": "catalog_security.nonce_ledger"
+    }
+  ],
   "role_state": [
     {
       "denied": [
+        {
+          "kind": "schema",
+          "object": "pgsodium",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "function",
+          "object": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
         {
           "kind": "schema",
           "object": "catalog_security",
@@ -736,6 +830,16 @@
     },
     {
       "denied": [
+        {
+          "kind": "schema",
+          "object": "pgsodium",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "function",
+          "object": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
         {
           "kind": "schema",
           "object": "catalog_security",
@@ -960,13 +1064,25 @@
         "function catalog_security.lock_command_and_nonce(p_command_id uuid, p_nonce uuid):EXECUTE",
         "function catalog_security.record_command_attempt(p_command_id uuid, p_nonce uuid, p_key_id text, p_envelope_digest bytea, p_issued_at timestamp with time zone, p_expires_at timestamp with time zone, p_scope_type integer, p_scope_id bigint, p_digest_version integer, p_operation integer, p_actor_type integer, p_actor_id bigint, p_target_type integer, p_target_id bigint, p_payload_schema_version integer, p_payload bytea):EXECUTE",
         "function catalog_security.record_command_outcome(p_command_id uuid, p_request_digest bytea, p_nonce uuid, p_result_entity_type integer, p_result_entity_id bigint, p_result_history_id bigint):EXECUTE",
+        "function pgsodium.crypto_sign_verify_detached(bytea, bytea, bytea):EXECUTE",
         "schema catalog_security:USAGE",
+        "schema pgsodium:USAGE",
         "schema public:USAGE"
       ],
       "role": "pinmarket_verifier"
     },
     {
       "denied": [
+        {
+          "kind": "schema",
+          "object": "pgsodium",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "function",
+          "object": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
         {
           "kind": "schema",
           "object": "catalog_security",
@@ -1050,6 +1166,16 @@
       "denied": [
         {
           "kind": "schema",
+          "object": "pgsodium",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "function",
+          "object": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
+        {
+          "kind": "schema",
           "object": "catalog_security",
           "privilege": "CREATE"
         },
@@ -1109,6 +1235,16 @@
     },
     {
       "denied": [
+        {
+          "kind": "schema",
+          "object": "pgsodium",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "function",
+          "object": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
         {
           "kind": "schema",
           "object": "catalog_security",
@@ -1253,6 +1389,16 @@
     },
     {
       "denied": [
+        {
+          "kind": "schema",
+          "object": "pgsodium",
+          "privilege": "USAGE"
+        },
+        {
+          "kind": "function",
+          "object": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
+          "privilege": "EXECUTE"
+        },
         {
           "kind": "schema",
           "object": "catalog_security",

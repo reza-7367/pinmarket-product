@@ -720,7 +720,8 @@ class InstallerV4Tests(DbCase):
         self.assertEqual(h.q("SELECT count(*) FROM pg_namespace WHERE nspname = 'catalog_security'", other), "0")
 
     def test_verifier_losing_pgsodium_execute_is_drift(self):
-        self.sql("REVOKE EXECUTE ON FUNCTION pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea) FROM PUBLIC")
+        # since v5 the verifier holds an explicit grant (F-A); losing it is drift (privilege census AND the crypto prerequisite)
+        self.sql("REVOKE EXECUTE ON FUNCTION pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea) FROM pinmarket_verifier")
         err = self.expect(installer.EXIT_DRIFT, "VERIFY FAILED", self.verify)
         self.assertIn("cannot execute pgsodium.crypto_sign_verify_detached", str(err))
 
@@ -775,11 +776,18 @@ class InstallerV4Tests(DbCase):
 
 
 V3 = h.PKG / "tests" / "fixtures" / "installer_v3" / "manifest.json"
+V4_PKG = h.PKG / "tests" / "fixtures" / "installer_v4" / "manifest.json"
 
 
 @needs_db
 class UpgradeV3ToV4Tests(DbCase):
-    """A genuine v3 estate (frozen v3 package, no pgsodium) is upgraded in place by the v4 package."""
+    """A genuine v3 estate (frozen v3 package, no pgsodium) is upgraded in place by the FROZEN v4 package (since Stage 7 the current package is v5)."""
+
+    def install(self, **kw):
+        return installer.install("objects", dsn=self.dsn, psql=h.PSQL, manifest_path=V4_PKG, **kw)
+
+    def verify(self):
+        return installer.verify(dsn=self.dsn, psql=h.PSQL, manifest_path=V4_PKG)
 
     def setUp(self):
         super().setUp()
@@ -794,7 +802,8 @@ class UpgradeV3ToV4Tests(DbCase):
 
     def test_pinned_previous_manifest_is_the_v3_package_byte_for_byte(self):
         self.assertEqual(V3.read_bytes(), (h.PKG / "manifest_v3.json").read_bytes())
-        self.assertEqual(__import__("json").loads((h.PKG / "manifest.json").read_text())["previous_manifest_sha256"],
+        self.assertEqual(V3.read_bytes(), (V4_PKG.parent / "manifest_v3.json").read_bytes())
+        self.assertEqual(__import__("json").loads(V4_PKG.read_text())["previous_manifest_sha256"],
                          installer.canonical_sha256(__import__("json").loads(V3.read_text())))
 
     def test_upgrade_adds_only_v4_objects_and_matches_a_fresh_install(self):
@@ -808,14 +817,14 @@ class UpgradeV3ToV4Tests(DbCase):
         self.prepare_v4_prereq()
         before_state = self.q("SELECT count(*) FROM catalog_security.installer_state")
         self.install()
-        installer.verify(dsn=self.dsn, psql=h.PSQL)
+        self.verify()
         self.assertEqual(self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"), "1,2,3,4" if before_state == "4" else self.q("SELECT string_agg(installer_version::text, ',' ORDER BY id) FROM catalog_security.installer_state"))
         for line in old.splitlines():
             self.assertIn(line, self.q("SELECT string_agg(x, E'\\n' ORDER BY x) FROM (SELECT p.oid::regprocedure||'|'||pg_get_userbyid(proowner)||'|'||prosecdef||'|'||coalesce(proconfig::text,'')||'|'||md5(prosrc) x "
                                        "FROM pg_proc p WHERE p.pronamespace = 'catalog_security'::regnamespace OR p.proname = 'catalog_product_category_initial_assignment_fn') s"))
         other = h.fresh_db()
         self.addCleanup(h.drop_db, other)
-        installer.install("objects", dsn=h.as_dsn(other), psql=h.PSQL)
+        installer.install("objects", dsn=h.as_dsn(other), psql=h.PSQL, manifest_path=V4_PKG)
         self.assertEqual(h.q(h.SNAPSHOT_NOSTATE, other), h.q(h.SNAPSHOT_NOSTATE, self.db))
         snap = _snap(self.db)
         self.install()

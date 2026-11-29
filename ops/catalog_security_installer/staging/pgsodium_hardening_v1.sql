@@ -1,3 +1,6 @@
+-- SUPERSEDED (Stage 7): the hardening is now part of the Installer v5 contract (sql/020_objects.sql apply_v5, manifest `extension_acl`).
+-- Do NOT run this script against a database that the Installer manages: a v4 estate hardened by hand is reported as drift and the v5 upgrade fails closed.
+-- Kept only as the Stage 6 rehearsal evidence.
 -- F1 Stage 6 / B3: pgsodium hardening, version 1.  REHEARSAL ARTIFACT - NOT part of the Installer, NOT applied to any real database.
 --
 -- Problem: the pgsodium extension grants USAGE on schema pgsodium and EXECUTE on its functions to PUBLIC, so every role (incl. pinmarket_runtime)

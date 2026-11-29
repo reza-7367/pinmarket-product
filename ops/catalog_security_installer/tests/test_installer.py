@@ -38,7 +38,7 @@ class StaticTests(unittest.TestCase):
     def test_package_checksums_and_manifest_sha(self):
         manifest, sha, _ = installer.load_package()
         self.assertEqual(len(sha), 64)
-        self.assertEqual(manifest["installer_version"], 4)
+        self.assertEqual(manifest["installer_version"], 5)
 
     def test_manifest_function_hashes_match_migration_source(self):
         manifest = json.loads((PKG / "manifest.json").read_text())
@@ -125,7 +125,7 @@ class FreshInstallTests(DbCase):
         self.verify()
         row = self.q(f"SELECT prosecdef, pg_get_userbyid(proowner), proconfig::text, proacl::text FROM pg_proc WHERE oid = '{FN}'::regprocedure")
         self.assertEqual(row, 't|pinmarket_initial_history_writer|{"search_path=pg_catalog, public, pg_temp"}|{pinmarket_initial_history_writer=X/pinmarket_initial_history_writer}')
-        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|4")
+        self.assertEqual(self.q("SELECT count(*), min(installer_version) FROM catalog_security.installer_state"), "1|5")
         self.assertEqual(self.q("SELECT pg_get_userbyid(nspowner), nspacl::text FROM pg_namespace WHERE nspname='catalog_security'"),
                          "pinmarket_key_registry|{pinmarket_key_registry=U/pinmarket_key_registry,pinmarket_verifier=U/pinmarket_key_registry,pinmarket_key_admin=U/pinmarket_key_registry,pinmarket_command_ledger=U/pinmarket_key_registry,pinmarket_runtime=U/pinmarket_key_registry}")
         writer = self.q("""SELECT string_agg(has_table_privilege('pinmarket_initial_history_writer', t, p)::text, ',')
@@ -278,7 +278,7 @@ class ReinstallTests(DbCase):
         before = _snap(self.db)
         with tempfile.TemporaryDirectory() as tmp:
             shutil.copytree(PKG / "sql", Path(tmp) / "sql")
-            shutil.copy(PKG / "manifest_v3.json", Path(tmp) / "manifest_v3.json")
+            shutil.copy(PKG / "manifest_v4.json", Path(tmp) / "manifest_v4.json")
             m = json.loads((PKG / "manifest.json").read_text())
             m["description"] = "tampered"
             (Path(tmp) / "manifest.json").write_text(json.dumps(m))

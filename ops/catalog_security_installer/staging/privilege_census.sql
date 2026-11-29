@@ -1,4 +1,5 @@
--- F1 Stage 6: READ-ONLY privilege census for an Installer-v4 database.
+-- F1 Stage 6/7: READ-ONLY privilege census for an Installer-v4 / v5 database.  From installed version 5 on, the pgsodium hardening is part of the
+-- Installer contract, so the pgsodium PUBLIC exposure is ALWAYS a violation (strict mode is switched on automatically).
 -- Usage:  psql -X -v ON_ERROR_STOP=1 -d <db> -f privilege_census.sql      (as a superuser or any role that can read the catalogs)
 -- Prints the census, then asserts the invariants below; any violation aborts with a full list and exit code 3.
 -- It changes NOTHING (SET TRANSACTION READ ONLY, no DML/DDL). It does not replace `installer verify`; it is an independent second view.
@@ -9,6 +10,15 @@ SET TRANSACTION READ ONLY;
 \if :{?require_pgsodium_hardened}
 SELECT set_config('pm.census_require_hardened', 'on', true) \gset
 \endif
+DO $strict$
+DECLARE v int;
+BEGIN
+  IF to_regclass('catalog_security.installer_state') IS NOT NULL THEN
+    EXECUTE 'SELECT max(installer_version) FROM catalog_security.installer_state' INTO v;
+    IF coalesce(v, 0) >= 5 THEN PERFORM set_config('pm.census_require_hardened', 'on', true); END IF;
+  END IF;
+END
+$strict$;
 \pset pager off
 \echo '== 1. managed roles'
 SELECT rolname, rolcanlogin AS login, rolsuper AS super, rolcreatedb AS createdb, rolcreaterole AS createrole,

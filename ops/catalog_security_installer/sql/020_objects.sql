@@ -13,6 +13,7 @@ SELECT set_config('pm.manifest', :'manifest', false) AS pm_ignored \gset
 SELECT set_config('pm.manifest_sha', :'manifest_sha', false) AS pm_ignored \gset
 SELECT set_config('pm.manifest_prev_sha', :'manifest_prev_sha', false) AS pm_ignored \gset
 SELECT set_config('pm.mode', 'apply', false) AS pm_ignored \gset
+SELECT set_config('pm.from_version', '0', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_manifest_sha', '', false) AS pm_ignored \gset
 SELECT set_config('pm.verify_skip', '1', false) AS pm_ignored \gset
@@ -48,6 +49,7 @@ BEGIN
     IF to_regclass('catalog_security.installer_state') IS NOT NULL THEN
         EXECUTE 'SELECT installer_version, manifest_sha256 FROM catalog_security.installer_state ORDER BY id DESC LIMIT 1'
            INTO v_state_version, v_state_sha;
+        PERFORM set_config('pm.from_version', coalesce(v_state_version, 0)::text, false);   -- v5: lets later blocks skip what an earlier version already applied
         IF v_state_version IS NOT NULL THEN
             IF v_state_version > v_manifest_version THEN
                 RAISE EXCEPTION 'PRECONDITION FAILED: installed version % is newer than this package (%)', v_state_version, v_manifest_version;
@@ -930,6 +932,48 @@ END
 $apply_v3$;
 
 -- ---------------------------------------------------------------------------------------------
+-- v5 (F-A): pgsodium hardening is part of the Installer contract (docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md).
+--   * PUBLIC loses USAGE/CREATE on schema pgsodium and EXECUTE on every function in it;
+--   * the verifier receives exactly USAGE on the schema and EXECUTE on crypto_sign_verify_detached(bytea,bytea,bytea);
+--   * the extension's own roles (pgsodium_key*) and everything else the extension granted explicitly are NOT touched;
+--   * nothing is granted to the Runtime or any other role.
+-- Runs in 'apply' and 'upgrade' mode, BEFORE apply_v4 (whose precondition needs the verifier's effective privilege), in the
+-- Installer's single transaction: any failure rolls back everything.  Idempotent (REVOKE / GRANT are).  `verify` compares the
+-- resulting ACLs exactly (manifest `extension_acl`) and never repairs.
+-- ---------------------------------------------------------------------------------------------
+DO $apply_v5$
+DECLARE
+    m jsonb := current_setting('pm.manifest')::jsonb;
+    ea jsonb := m -> 'extension_acl';
+    v_verifier text := m #>> '{names,verifier}';
+    v_schema text := ea ->> 'schema';
+    g jsonb;
+BEGIN
+    IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
+        RETURN;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = ea ->> 'extension') OR to_regnamespace(v_schema) IS NULL THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: extension % (libsodium) is not installed in this database', ea ->> 'extension';
+    END IF;
+    IF coalesce(current_setting('pgsodium.enable_event_trigger', true), '<unset>') <> 'off' THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: pgsodium must be preloaded with pgsodium.enable_event_trigger = off (found %)',
+            coalesce(current_setting('pgsodium.enable_event_trigger', true), '<unset>');
+    END IF;
+    IF to_regprocedure(m #>> '{crypto,function}') IS NULL THEN
+        RAISE EXCEPTION 'PRECONDITION FAILED: % is missing', m #>> '{crypto,function}';
+    END IF;
+    EXECUTE format('REVOKE USAGE, CREATE ON SCHEMA %I FROM PUBLIC', v_schema);
+    EXECUTE format('REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA %I FROM PUBLIC', v_schema);
+    FOR g IN SELECT jsonb_array_elements(ea -> 'schema_grants') LOOP
+        EXECUTE format('GRANT %s ON SCHEMA %I TO %I', g ->> 'privilege', v_schema, g ->> 'role');
+    END LOOP;
+    FOR g IN SELECT jsonb_array_elements(ea -> 'function_grants') LOOP
+        EXECUTE format('GRANT %s ON FUNCTION %s TO %I', g ->> 'privilege', g ->> 'function', g ->> 'role');
+    END LOOP;
+END
+$apply_v5$;
+
+-- ---------------------------------------------------------------------------------------------
 -- v4 objects: signed-command verification and execution (Stage 5).
 -- Contract: docs/design/F1_STAGE5_SIGNED_COMMAND_EXECUTION_CONTRACT.md.
 --   * ONE Runtime entry point: catalog_security.consume_signed_command (owner = NOLOGIN verifier, SECURITY DEFINER).
@@ -951,8 +995,11 @@ BEGIN
     IF current_setting('pm.mode') NOT IN ('apply', 'upgrade') THEN
         RETURN;
     END IF;
+    IF current_setting('pm.mode') = 'upgrade' AND current_setting('pm.from_version')::int >= 4 THEN
+        RETURN;   -- v5: an installed v4 estate is verified against the pinned v4 manifest and its v4 objects are never re-applied
+    END IF;
 
-    -- crypto preconditions (fail closed; nothing is granted on pgsodium) ------------------------
+    -- crypto preconditions (fail closed; since v5 the preceding apply_v5 block has already granted the verifier its two pgsodium privileges) -----
     IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgsodium') THEN
         RAISE EXCEPTION 'PRECONDITION FAILED: extension pgsodium (libsodium) is not installed in this database';
     END IF;

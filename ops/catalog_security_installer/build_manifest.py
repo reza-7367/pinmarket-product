@@ -66,11 +66,41 @@ def trig(name, fn, ttype, columns=(), deferred=None):
         t.update({"deferrable": deferred, "initdeferred": deferred})
     return t
 
+# F-B: pg_restore re-parses CHECK expressions and flattens nested ANDs (pure associativity).  These are the ONLY accepted alternative
+# deparsings, each paired with the exact canonical definition and nothing else; they were extracted from a real pg_dump/pg_restore round trip
+# (PostgreSQL 16) and are reviewed literals - never produced by a normaliser.  tests/test_installer_v5.py proves each pair differs only by AND associativity.
+RESTORE_EQUIVALENTS = [
+    {'table': 'catalog_security.command_ledger', 'name': 'command_ledger_payload_check', 'def': 'CHECK ((((payload_schema_version >= 1) AND (payload_schema_version <= 65535)) AND ((octet_length(payload) >= 1) AND (octet_length(payload) <= 1048576))))', 'equivalent_defs': ['CHECK (((payload_schema_version >= 1) AND (payload_schema_version <= 65535) AND ((octet_length(payload) >= 1) AND (octet_length(payload) <= 1048576))))']},
+    {'table': 'catalog_security.command_ledger', 'name': 'command_ledger_target_check', 'def': 'CHECK ((((target_type IS NULL) AND (target_id IS NULL)) OR (((target_type >= 1) AND (target_type <= 255)) AND (target_id >= 1))))', 'equivalent_defs': ['CHECK ((((target_type IS NULL) AND (target_id IS NULL)) OR ((target_type >= 1) AND (target_type <= 255) AND (target_id >= 1))))']},
+    {'table': 'catalog_security.command_outcomes', 'name': 'command_outcomes_result_check', 'def': 'CHECK ((((result_entity_type >= 1) AND (result_entity_type <= 255)) AND (result_entity_id >= 1) AND (result_history_id >= 1)))', 'equivalent_defs': ['CHECK (((result_entity_type >= 1) AND (result_entity_type <= 255) AND (result_entity_id >= 1) AND (result_history_id >= 1)))']},
+    {'table': 'catalog_security.key_audit_log', 'name': 'key_audit_log_reason_check', 'def': "CHECK ((((char_length(reason) >= 1) AND (char_length(reason) <= 500)) AND (btrim(reason) <> ''::text)))", 'equivalent_defs': ["CHECK (((char_length(reason) >= 1) AND (char_length(reason) <= 500) AND (btrim(reason) <> ''::text)))"]},
+    {'table': 'catalog_security.nonce_ledger', 'name': 'nonce_ledger_scope_check', 'def': 'CHECK ((((scope_type >= 1) AND (scope_type <= 3)) AND (scope_id >= 0)))', 'equivalent_defs': ['CHECK (((scope_type >= 1) AND (scope_type <= 3) AND (scope_id >= 0)))']},
+]
+PGSODIUM_FN = "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)"
+PGSODIUM_FN_ID = "pgsodium.crypto_sign_verify_detached(bytea, bytea, bytea)"   # TYPE-ONLY rendering (oidvectortypes): argument names are NOT part of the identity (O-7.2)
+# Security contract of the single pgsodium function the verifier may use (O-7.2).  Identity = schema + name + argument types in order; argument NAMES are ignored.
+CRYPTO_FUNCTION_CONTRACT = {
+    "schema": "pgsodium", "name": "crypto_sign_verify_detached", "arg_types": ["bytea", "bytea", "bytea"],
+    "return_type": "boolean", "returns_set": False, "kind": "f", "language": "c",
+    "security_definer": False, "config": [],            # invoker rights, no function-level search_path/GUC override
+    "owner_must_be_superuser": True, "extension": "pgsodium",   # owned by a superuser and a member of the extension (not a look-alike)
+}
+EXTENSION_ACL = {
+    "extension": "pgsodium",
+    "schema": "pgsodium",
+    "public_schema_privileges": [],                       # PUBLIC: no USAGE, no CREATE
+    "public_function_execute": [],                        # PUBLIC: EXECUTE on NO pgsodium function (dynamic scan: also catches functions added by an update)
+    "public_relation_privileges": [],                     # PUBLIC: nothing on tables / views / sequences
+    "schema_grants": [{"role": VERIFIER, "privilege": "USAGE"}],
+    "function_grants": [{"role": VERIFIER, "function": PGSODIUM_FN, "privilege": "EXECUTE"}],
+    "extension_roles": ["pgsodium_keyholder", "pgsodium_keyiduser", "pgsodium_keymaker"],   # keep the grants the extension itself gave them; never touched
+}
+
 
 def previous_sha():
     sys.path.insert(0, str(HERE.parents[1]))
     from ops.catalog_security_installer.installer import canonical_sha256
-    return canonical_sha256(json.loads((HERE / "manifest_v3.json").read_text(encoding="utf-8")))
+    return canonical_sha256(json.loads((HERE / "manifest_v4.json").read_text(encoding="utf-8")))
 
 
 # Catalog structure of the managed tables as deparsed by PostgreSQL (columns, constraints, non-constraint indexes).
@@ -227,14 +257,16 @@ def build():
         *[f"column public.catalog_catalogscope.{c}:SELECT" for c in ("id", "scope_type", "category_id")],
         *[f"column public.catalog_catalogrolepermission.{c}:SELECT" for c in ("role", "permission_id")],
         *[f"column public.catalog_catalogpermission.{c}:SELECT" for c in ("id", "code")],
-        exec_priv("find_verification_key"), *ledger_priv])
+        exec_priv("find_verification_key"), *ledger_priv,
+        "schema pgsodium:USAGE", f"function {PGSODIUM_FN_ID}:EXECUTE"])
     deny_keys = deny_keys
+    deny_pgsodium = [{"kind": "schema", "object": "pgsodium", "privilege": "USAGE"}, {"kind": "function", "object": PGSODIUM_FN, "privilege": "EXECUTE"}]
     deny_key_fns = [{"kind": "function", "object": REG_SIG, "privilege": "EXECUTE"},
                     {"kind": "function", "object": TRN_SIG, "privilege": "EXECUTE"}]
     manifest = {
-        "installer_version": 4,
+        "installer_version": 5,
         "previous_manifest_sha256": previous_sha(),
-        "description": "F1 catalog_security Installer v4: v3 (roles, installer_state, key registry, semantic command / nonce / outcome ledgers) plus signed-command verification and execution (Stage 5): production verify_and_parse (canonical envelope parser + pgsodium Ed25519 + key eligibility), the single Runtime entry point consume_signed_command (owner = NOLOGIN pinmarket_verifier, SECURITY DEFINER), registry-owned find_verification_key, minimum verifier EXECUTE on the ledger API, column-level verifier privileges on the domain tables. The Runtime receives only EXECUTE on consume_signed_command. Does NOT enable Product Create (Feature Flag stays OFF) and does NOT revoke any Runtime INSERT privilege (D4).",
+        "description": "F1 catalog_security Installer v5: v4 (roles, key registry, ledgers, signed-command verification and execution; Feature Flag stays OFF, D4 not executed) plus (F-A) the pgsodium hardening as part of the contract: PUBLIC has no USAGE on schema pgsodium and no EXECUTE on any pgsodium function, the verifier alone holds USAGE on the schema and EXECUTE on crypto_sign_verify_detached(bytea,bytea,bytea), the Runtime has no pgsodium access, and any other ACL (including one re-issued by ALTER EXTENSION pgsodium UPDATE) is drift; and (F-B) an exact, versioned allow-list of the only five CHECK definitions that pg_restore re-parenthesises (associativity of AND), every other constraint difference stays drift.",
         "names": {"owner": OWNER, "migrator": MIGRATOR, "runtime": RUNTIME, "verifier": VERIFIER,
                   "writer": WRITER, "key_admin": KEY_ADMIN, "key_registry": KEY_REGISTRY, "command_ledger": LEDGER},
         "roles": [
@@ -246,6 +278,8 @@ def build():
             {"name": OPERATOR, "login": True, "optional": True, "config": []},
         ],
         "event_triggers": ["pgsodium_trg_mask_update"],
+        "extension_acl": EXTENSION_ACL,
+        "restore_equivalent_constraints": RESTORE_EQUIVALENTS,
         "memberships": [
             {"role": OWNER, "member": MIGRATOR, "admin": False, "inherit": False, "set": True, "required": True},
             {"role": KEY_ADMIN, "member": OPERATOR, "admin": False, "inherit": False, "set": True, "required": False},
@@ -262,7 +296,7 @@ def build():
             {"name": "catalog_catalogpermission", "columns": ["id", "code"], "no_owner_check": True},
         ],
         "crypto": {"extension": "pgsodium", "function": "pgsodium.crypto_sign_verify_detached(bytea,bytea,bytea)",
-                   "guc": "pgsodium.enable_event_trigger", "guc_value": "off"},
+                   "guc": "pgsodium.enable_event_trigger", "guc_value": "off", "function_contract": CRYPTO_FUNCTION_CONTRACT},
         "managed_trigger_function": {"schema": "public", "name": HIST_FN, "args": "", "body_sha256": hist["body_sha256"]},
         "schema": {
             "owner": KEY_REGISTRY,
@@ -283,10 +317,10 @@ def build():
         "triggers": triggers,
         "role_state": [
             {"role": MIGRATOR, "owned": [], "privileges": [],
-             "denied": [deny_sec_use, deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal + deny_consume},
+             "denied": deny_pgsodium + [deny_sec_use, deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal + deny_consume},
             {"role": RUNTIME, "owned": [],
              "required": ["schema catalog_security:USAGE", exec_priv("consume_signed_command")],
-             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal},
+             "denied": deny_pgsodium + [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal},
             {"role": VERIFIER, "owned": [
                 "function catalog_security.installer_state_guard_fn()",
                 "function catalog_security.append_only_guard_fn()",
@@ -308,28 +342,32 @@ def build():
                 "table catalog_security.public_keys",
                 "table catalog_security.key_audit_log"],
              "privileges": [],   # schema USAGE is the owner's own
-             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_ledger + deny_ledger_fns},
+             "denied": deny_pgsodium + [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_ledger + deny_ledger_fns},
             {"role": LEDGER, "owned": [
                 *[f"function {f}" for f in LEDGER_FNS],
                 "function catalog_security.command_ledger_insert_guard_fn()",
                 "function catalog_security.command_ledger_complete_fn()",
                 "table catalog_security.command_ledger", "table catalog_security.nonce_ledger", "table catalog_security.command_outcomes"],
              "privileges": ["schema catalog_security:USAGE"],
-             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns},
+             "denied": deny_pgsodium + [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_key_fns},
             {"role": WRITER, "owned": [f"function {HIST_SIG}"],
              "privileges": ["schema public:USAGE", f"sequence public.{SEQ}:USAGE",
                             "table public.catalog_product:SELECT",
                             "table public.catalog_productcategoryassignment:INSERT"],
-             "denied": [deny_sec_use, deny_sec_create, deny_state, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal + deny_consume + [
+             "denied": deny_pgsodium + [deny_sec_use, deny_sec_create, deny_state, deny_pub_create] + deny_keys + deny_key_fns + deny_ledger + deny_ledger_fns + deny_internal + deny_consume + [
                         {"kind": "table", "object": "public.catalog_product", "privilege": "INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"},
                         {"kind": "table", "object": "public.catalog_productcategoryassignment", "privilege": "SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER"}]},
             {"role": KEY_ADMIN, "owned": [],
              "privileges": sorted(["schema catalog_security:USAGE",
                                    "function catalog_security.register_public_key(p_key_id text, p_public_key bytea, p_not_before timestamp with time zone, p_not_after timestamp with time zone, p_reason text):EXECUTE",
                                    "function catalog_security.transition_key_status(p_key_id text, p_new_status text, p_reason text):EXECUTE"]),
-             "denied": [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_ledger + deny_ledger_fns + deny_internal + deny_consume},
+             "denied": deny_pgsodium + [deny_sec_create, deny_state, deny_hist_fn, deny_pub_create] + deny_keys + deny_ledger + deny_ledger_fns + deny_internal + deny_consume},
         ],
     }
+    for eq in RESTORE_EQUIVALENTS:   # each allow-list entry must pair with the exact canonical definition recorded for that constraint
+        td = next(t for t in manifest["table_defs"] if t["name"] == eq["table"])
+        canon = next(c for c in td["constraints"] if c["name"] == eq["name"])
+        assert canon["type"] == "c" and canon["def"] == eq["def"], (eq["table"], eq["name"])
     manifest["files"] = {
         f"sql/{p.name}": hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((HERE / "sql").glob("*.sql"))
     }

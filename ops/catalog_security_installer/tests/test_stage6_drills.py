@@ -46,23 +46,10 @@ class RestoreDrillTests(SignedCase):
             self.dump(self.db, dump)
             restored = self.restore_into_new_db(dump)
         from ops.catalog_security_installer import installer
-        # FINDING (R-3 limit): pg_restore re-parses CHECK expressions, which flattens nested ANDs, so Installer v4 `verify` (a TEXTUAL comparison of
-        # constraint definitions) reports drift on a restored copy. Prove the drift is ONLY that normalization, nothing else. Fixing it needs an
-        # Installer change (normalised comparison, new manifest version): an owner decision, NOT made here. `verify` is never "made to pass" by hand.
-        import re
-        from ops.catalog_security_installer import installer
-        from ops.catalog_security_installer.installer import InstallerError
-        with self.assertRaises(InstallerError) as ctx:
-            installer.verify(dsn=h.as_dsn(restored), psql=h.PSQL)
-        message = str(ctx.exception)
-        self.assertIn("(4 violation(s))", message)
-        lines = [l for l in message.splitlines() if "constraint definitions drift" in l]
-        self.assertEqual(len(lines), 4, message[:500])
-        for line in lines:
-            exp = line.split(" expected ", 1)[1].split(" got ", 1)[0]
-            got = line.split(" got ", 1)[1]
-            squash = lambda t: re.sub(r"[()\s]", "", t)
-            self.assertEqual(squash(exp), squash(got), "restore drift is more than parenthesisation of CHECK expressions")
+        # F-B (resolved in Installer v5): pg_restore re-parenthesises five CHECK definitions; v5 `verify` accepts exactly those approved forms
+        # (and reports them) while every other difference remains drift - see test_installer_v5.RestoreV5Tests for the negative proofs.
+        _, proc = installer.verify(dsn=h.as_dsn(restored), psql=h.PSQL)
+        self.assertIn("VERIFY NOTE: 5 CHECK constraint(s) accepted", proc.stderr)
         q = lambda sql: subprocess.run([h.PSQL, "-X", "-q", "-At", "-d", restored, "-c", sql], capture_output=True, text=True).stdout.strip()
         self.assertEqual(q("SELECT (SELECT count(*) FROM catalog_product)||'|'||(SELECT count(*) FROM catalog_security.command_ledger)||'|'"
                            "||(SELECT count(*) FROM catalog_security.nonce_ledger)||'|'||(SELECT count(*) FROM catalog_security.command_outcomes)"), "1|1|1|1")
