@@ -188,6 +188,18 @@ Integration notes (no earlier decision is changed or deleted):
 
 ---
 
+## A12. F1 Signed Product Create — Installer decisions (owner-approved 2026-11-28)
+
+| ID | Decision | Status |
+|---|---|---|
+| DM-095 | **F-A.** The pgsodium hardening is part of the Installer v5 contract: PUBLIC has no USAGE on schema `pgsodium` and no EXECUTE on any pgsodium function; the verifier alone holds USAGE on the schema and EXECUTE on `crypto_sign_verify_detached(bytea,bytea,bytea)`; Runtime has no direct pgsodium access; the ACL is checked exactly (dynamic scan) and any change, including after `ALTER EXTENSION pgsodium UPDATE`, is drift. **SUPERSEDES** the Stage 5 statement that the Installer "grants nothing on pgsodium" and relies on the extension's PUBLIC defaults. | Implemented + tested on PG16 synthetic; PG18/CI/real schema NOT yet run |
+| DM-096 | **F-B.** `verify` tolerates, for exactly five CHECK constraints (four tables), exactly one reviewed alternative deparsing produced by `pg_restore` (AND associativity); no general normaliser; everything else is drift. | Implemented + tested on PG16 synthetic; PG18/CI NOT yet run |
+
+| DM-097 | **O-7.1.** Least privilege for pgsodium: F1 supports only `crypto_sign_verify_detached(bytea,bytea,bytea)` for `pinmarket_verifier`; NO compensating or additional grants to `pgsodium_keyholder` / `pgsodium_keyiduser` / `pgsodium_keymaker`; pgsodium's other capabilities (key management, server keys, TCE) are explicitly outside the F1 support scope and unusable in an Installer-v5-managed database. Approved by the owner 2026-11-29. | Documented + tested on PG16 synthetic |
+| DM-098 | **O-7.2.** Function identity for the verifier's pgsodium function is catalog-based (schema, name, argument types in order, return type, kind, language, SECURITY INVOKER, no function-level config, superuser owner, extension member); argument names are never part of identity; ACL verified independently; no fallback matching. | Implemented + tested on PG16 synthetic; PG18/CI NOT yet run |
+
+Both F-A/F-B: manifests v1-v4 immutable; upgrade v4 -> v5 explicit, transactional, fail-closed, idempotent. Feature Flag OFF, D4 not executed. Details: `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`.
+
 # PART B — WHAT IS NOT DONE
 
 ## B1. Open questions from v1.0 — current state
@@ -329,6 +341,6 @@ Product search relevance, ranking by distance/availability/popularity, category-
 3. Create a new decision ID.
 4. Record the reason, affected models/code, migration and test implications.
 
-*Next free decision ID: DM-095. Next free risk ID: RISK-15.*
+*Next free decision ID: DM-099. Next free risk ID: RISK-15.*
 
 *Note: DM-066…DM-077 are used in `ARCHITECTURE_RECONCILIATION_v3.2.md`, and DM-078…DM-094 in section A11. The earlier "DM-065" counter was stale.*

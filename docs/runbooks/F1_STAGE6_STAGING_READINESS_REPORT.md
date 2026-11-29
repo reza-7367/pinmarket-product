@@ -60,3 +60,7 @@ Decisions received: B3 hardening approved for **rehearsal only** (no revoke on r
 | B1 | Re-run on the final commit; see the final report for the run id. |
 | B6, B7, B12, B13 | unchanged, open. |
 No real Staging was touched. Feature Flag OFF, D4 not executed, no Runtime INSERT revocation, Frozen v4.1 / Amendment 001 unchanged.
+
+## 7. Addendum — Stage 7 (Installer v5)
+F-A (B3) and F-B are implemented in Installer v5 (working tree, PG16-tested, **not committed, not CI-verified**): see `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md` and the reports `F1_STAGE7_*`. The Stage 6 hardening script is superseded; the census is strict automatically from version 5. B3 remains open until PG18/real-schema CI is green on a committed SHA.
+Owner decisions 2026-11-29: **O-7.1** least privilege — F1 supports only `crypto_sign_verify_detached` for `pinmarket_verifier`; pgsodium's internal roles get no compensating grants and the extension's other capabilities (key management, server keys, TCE) are outside the F1 support scope and not usable in an Installer-v5 database (operators must not expect them). **O-7.2** the function identity ignores argument names (catalog-based contract). See `F1_STAGE7_FA_PGSODIUM_HARDENING_REPORT.md`.

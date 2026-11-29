@@ -1654,3 +1654,12 @@ The last full Catalog/Measurement PostgreSQL regression remains run #157 (`45031
 2. Reconcile the disposable proof against the real Catalog table/trigger schema and the approved DQ-10 lock order.
 3. Implement the application-side Ed25519 signer interface and adapt `create_product()` to call the typed lock coordinator, sign the exact envelope, and consume it within one `transaction.atomic()`.
 4. Add an additive actual-schema migration and PostgreSQL integration tests under a candidate least-privilege Runtime principal. Keep production grants, key installation, deployment, merge, and live-data mutation separately gated.
+
+
+## 27. F1 Signed Product Create — current status after Stage 7 (2026-11-29)
+
+**Accepted/closed earlier:** Stages 1-5. **Stage 6** readiness delivered at HEAD `b689c78f444b9b2507ad81d626110be0720a4532` (CI run `46145821611`, Full Suite run `46146739685`, both success). Feature Flag `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` is **OFF**; D4 (Runtime INSERT revocation) is **not executed**; no real Staging/Production work has been done.
+
+**Stage 7 — Installer v5 (IN PROGRESS, not closed):** owner decisions F-A (pgsodium hardening inside the Installer contract, DM-095) and F-B (exact restore-form allow-list for five CHECK constraints, DM-096) are implemented in the working tree and pass 338 local PostgreSQL 16 tests (2 environment skips). **Not committed, not pushed, not run on PostgreSQL 18, the real Django-migrated schema or CI.** Contract: `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`; reports under `docs/runbooks/F1_STAGE7_*`. This also satisfies the long-standing rule (section above) that the Runtime login must never have pgsodium access, which the extension's PUBLIC defaults had violated.
+
+**Resolved 2026-11-29:** O-7.1 (owner-approved least privilege; pgsodium's own roles get no compensating grants; other pgsodium capabilities are outside the F1 support scope — DM-097) and O-7.2 (function identity is catalog-based, argument names are never part of identity — DM-098). **Open:** PG18/real-schema/CI proof, real Staging version (B2/B11), key custody sign-off (B5), stable `command_id` end-to-end (B8), retention (B6), alerting (B7), D4 gate (B12), merge (B13), clock sync (B10), real-Staging drills (B9).
