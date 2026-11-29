@@ -1,6 +1,6 @@
 # F1 Stage 7 — Installer v5 contract
 
-Status: **IMPLEMENTED and TESTED on PostgreSQL 16 (synthetic schema)** in the working tree; **NOT committed, NOT pushed, NOT run on PostgreSQL 18 / the real Django-migrated schema / CI** (the owner asked for no commit or push in this step).
+Status: **FUNCTIONALLY VERIFIED on PostgreSQL 18 and the real Django-migrated schema; synthetic and real-schema CI jobs passed on commit `0c14fe6`.** Local PostgreSQL 18 Django/adapter verification also passed. No real Staging/Production database was touched.
 Authority: Frozen Design v4.1 and Amendment 001 are unchanged. Owner decisions **F-A** and **F-B** (2026-11-28) are the source of the two functional changes below.
 Feature Flag `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` stays **OFF**. D4 (Runtime INSERT revocation) is **not executed**. No real Staging / Production database was touched.
 
@@ -81,9 +81,20 @@ Read-only (`SET TRANSACTION READ ONLY`), never repairs, lists every violation. U
 * (O-7.2 resolved) argument names are not part of any identity or privilege string for pgsodium. PostgreSQL 18 + pgsodium 3.1.11 is the CI baseline; **not yet run for v5**.
 * Known limits of the ACL scan: PUBLIC `USAGE` on pgsodium *types* (a PostgreSQL default that grants no function or data access) is not inspected; superuser grantees are tolerated (a superuser needs no grant). The Installer does not set default privileges to *prevent* future PUBLIC grants (that would be an unapproved mechanism); it *detects* them.
 * There is no deterministic fault-injection point between the REVOKEs and the GRANTs of `apply_v5`; rollback of that window rests on the single-transaction mechanism, proven at three other boundaries (see the upgrade and rollback report).
-* The textual restore forms were extracted on PostgreSQL 16. The parser behaviour producing them is version-independent, but **PostgreSQL 18 must confirm it** (the restore tests assert the real restored text against the allow-list, so a difference fails loudly rather than being tolerated).
+* The textual restore forms were extracted on PostgreSQL 16. The parser behaviour was additionally exercised through the PostgreSQL 18 v5 CI suite; the restore tests assert the real restored text against the allow-list, so a difference fails loudly rather than being tolerated.
 * No ledger/registry data is touched; rollback of the *database* remains the documented R-3 restore (see the upgrade and rollback report).
 
-## 8. Out of scope (unchanged)
+## 8. Verification record (2026-11-29)
+
+- GitHub Actions synthetic-schema v5 suite: **349 tests, 347 passed, 2 skipped, 0 failures/errors**.
+- GitHub Actions real Django-migrated schema suite: **299 tests, 283 passed, 16 skipped, 0 failures/errors**.
+- Local PostgreSQL 18: `manage.py check` **passed**; targeted Django security/product-create suite **14/14 passed**; independent Ed25519 signer cross-check **passed**; real Django migrations completed as `pinmarket_migrator` -> `pinmarket_owner`; real-schema Django adapter **2/2 passed**.
+- Protected databases remained present with unchanged ownership: `f1stage7_preflight_preserved` (postgres), `f1stage7_synthetic_template_backup` (pinmarket_owner), `pm_f1_template` (pinmarket_owner).
+- Temporary `postgres` and `pinmarket_migrator` passwords used for local verification were cleared after testing.
+- Git remained clean at commit `0c14fe614c52fb710a7779d420919c4952c088f7` during local verification.
+- The GitHub `django-tests` job did not reach its test commands because the runner failed while obtaining/building PostGIS (HTTP/2 download failure). This is an environment/setup failure, not a product-test failure. The equivalent local PostgreSQL 18 Django and adapter checks passed.
+- The 16 real-schema skips are environment/scope separation: the real-schema harness intentionally excludes tests requiring the synthetic-only fixture or Django-only setup; no skipped test is being counted as a failure.
+
+## 9. Out of scope (unchanged)
 
 Feature Flag ON, D4, Runtime INSERT revocation, caller changes for `create_product`, real Staging/Production, merge/PR/deploy.
