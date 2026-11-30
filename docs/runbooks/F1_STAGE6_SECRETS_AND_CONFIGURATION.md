@@ -32,7 +32,7 @@ Run `ops/catalog_security_installer/staging/clock_check.py --samples 7 --max-ske
 2. Put the seed in the platform Secret Manager under a versioned name. Grant read access only to the dedicated non-human signer identity; deliver it through a protected file/mount or in-memory retrieval. Set `CATALOG_SIGNING_KEY_ID` in signer-only configuration. Destroy transient workstation copies.
 3. As the key operator: `SELECT catalog_security.register_public_key('<key_id>', '\x<32-byte public key>', '<not_before>', '<not_after>', '<reason>');` then `SELECT catalog_security.transition_key_status('<key_id>', 'ACTIVE', '<reason>');`.
 4. Verify with `SELECT key_id, status, not_before, not_after FROM catalog_security.public_keys;` and record the audit rows.
-5. Rotation: register the next key (new id), activate it, switch the app secret, then `RETIRING` the old key; `REVOKED` only for compromise (rollback R-2).
+5. Rotation: register the next key (new id), activate it, switch the dedicated signer secret, then `RETIRING` the old key; `REVOKED` only for compromise (rollback R-2).
 **Never** put the seed into the database, a migration, a fixture, CI variables of this workflow, or a log.
 
 ## 4. Handling rules
