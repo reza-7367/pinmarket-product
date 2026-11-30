@@ -68,3 +68,13 @@ Those remain separate gates.
 ## Next gate
 
 Before any production/staging rollout or Feature Flag activation, retain the existing review gates for staging rehearsal, key custody, stable `command_id`, retention/alerting, clock synchronization, D4, and deployment/merge approval.
+
+
+## Latest CI confirmation — 2026-11-30
+
+The subsequent GitHub Actions run [46354693217](https://github.com/reza-7367/pinmarket-product/actions/runs/46354693217) completed successfully at tested commit `3893ae56e70d3b33de79ca3e76d6269010bf9ad1`. All three jobs passed:
+- Installer against the real Django-migrated PostgreSQL 18 schema;
+- Installer tests on the synthetic PostgreSQL 18 schema;
+- Django tests, including the signed Product-create adapter against the real installed schema under the Runtime role and the independent signer cross-check.
+
+The current branch HEAD `b821c33a71f1562acad1b53fafd652930a6bba02` is a documentation-only descendant of the tested commit; GitHub comparison shows no application code, migration or Installer changes after the successful run. The workflow confirms the tested CI scope only; it does not close B5, B8, B9, B6, B7, real-Staging B2/B10/B11, D4 or rollout gates.
