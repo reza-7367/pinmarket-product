@@ -25,7 +25,7 @@ A remaining circularity exists if the registry itself is lost, corrupted, rolled
 - Recovery must establish the latest accepted registry head from independently controlled evidence, not from the registry backup or journal alone.
 - Use independently administered continuity witnesses or equivalent immutable evidence repositories in separate failure domains. No single registry administrator, journal writer, Product Runtime, Product signer, or snapshot signer may control all copies or approve recovery alone.
 - A recovery decision must verify mutually consistent authenticated evidence and satisfy an explicitly approved quorum/independence policy.
-- The number of witnesses, quorum threshold, storage technology, geography and replication topology remain undecided; do not silently assume a 2-of-3 or any other numeric quorum.
+- At the time DM-111 was approved, witness count/quorum was deferred. DM-113 subsequently resolved the Phase 1 rule as two independently administered Witness domains with both required (2-of-2); no degraded fallback is permitted. Storage technology, geography and replication topology remain implementation gates.
 
 ### 2.3 Restore and rebuild rules
 
@@ -85,7 +85,7 @@ Before B9 closure, prove at minimum:
 
 ## 6. Deferred choices
 
-This proposal does not select:
+At the time of DM-111 approval, the following implementation/operational choices were deferred (witness count/quorum is now resolved by DM-113):
 - witness count, quorum threshold or independent custodian model;
 - whether witnesses are separate services, immutable object stores, hardware-backed append-only systems, or a combination;
 - replication, geographic distribution, durability acknowledgement and disaster-recovery topology;
