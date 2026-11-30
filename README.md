@@ -303,3 +303,6 @@ MAP_TILE_URL="https://.../{z}/{x}/{y}.png" MAP_TILE_ATTRIBUTION="© ..." python 
 - Current Product delivery policy remains Store-managed-only until the prospective shared Product/Orders–Logistics contract is approved and effective. The new Logistics V1 direction supports PinMarket-managed and qualified Store-introduced Couriers under Logistics control only after that boundary; see Section 13 of `DELIVERY_RESPONSIBILITY_AND_FULFILLMENT_DESIGN_v1.md`.
 - **Known critical lifecycle defect:** paid VendorOrder cancellation currently restores stock even from `shipped`. Post-dispatch cancellation must not restore inventory before physical return, Store receipt/inspection and Stock Owner disposition. See Section 8 of `VENDOR_STATUS_AND_ORDER_LIFECYCLE_REMEDIATION_DESIGN_v1.md`.
 - The documentation records the required target behavior; runtime correction and corrected tests have **not** been implemented/run. No shared effective contract version/date is set.
+
+
+- **Additional Stores source gaps:** inspected Store model has weekly hours/manual open state and free/paid delivery-fee pricing, but no preparation lead-time, date-specific holiday schedule, Courier responsibility mode or Store-introduced Courier qualification relation. See Section 14 of `DELIVERY_RESPONSIBILITY_AND_FULFILLMENT_DESIGN_v1.md`. Documentation only; no code/schema changed.
