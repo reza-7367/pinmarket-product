@@ -353,3 +353,20 @@ The proposed revocation ordering requires both durable journal append and indepe
 Design history: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. Binding approved contract: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md`.
 
 **Status: ARCHITECTURE APPROVED; implementation not authorized.** Hash/signature algorithms, canonical serialization, registry-vs-witness topology, replication/durability model, provider and implementation remain open. No implementation or operational action is authorized. B9 remains OPEN.
+
+## 17. F1 Stage 8 — B9 registry disaster recovery (DM-111 PROPOSAL)
+
+The independent revocation journal and monotonic checkpoint registry now have integrity/freshness controls under DM-108 through DM-110, but recovery of the registry itself remains an unresolved trust boundary. A registry cannot prove its own latest state from its own backup or solely from the journal it attests.
+
+**Proposed invariants (awaiting owner approval):**
+- Retain append-only, monotonic registry-continuity receipts outside the registry's own storage, backup, administrative and restore failure domains.
+- Independently controlled witnesses/evidence repositories attest each accepted registry advancement. No single administrator or Product component controls all evidence.
+- Restore registry backups only as quarantined candidates; reconcile against the independently proven latest receipt/head, then verify the full DM-110 journal chain and all post-marker revocations.
+- Witness disagreement/unavailability, missing receipts, conflicting heads or uncertain freshness keep the recovery gate closed and signed-command ingress quiesced.
+- No self-bootstrap from the journal or registry backup under investigation. Total continuity-evidence loss requires fail-closed operation; any emergency re-genesis must create a new authority generation and invalidate all prior-generation signing keys/commands, under separate explicit approval.
+
+**Deferred:** witness count/quorum, topology/provider, receipt/ack protocol, emergency re-genesis quorum/anchors, algorithms/serialization, RTO/RPO and named operators.
+
+Proposal: `docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md`.
+
+**Status: PROPOSAL ONLY — owner approval pending.** No implementation or operational action is authorized. B9 remains OPEN; Feature Flag remains OFF.
