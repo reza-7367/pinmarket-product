@@ -132,21 +132,21 @@ def main(mode):
 
     out["fresh_a"] = call(category_id=category_id, actor=user, command_id=uuid.uuid4())
     out["fresh_b"] = call(category_id=category_id, actor=user, command_id=uuid.uuid4())
-    out["outsider"] = call(category_id=category_id, actor=outsider)
-    out["missing_category"] = call(category_id=category_id + 100000, actor=user)
+    out["outsider"] = call(category_id=category_id, actor=outsider, command_id=uuid.uuid4())
+    out["missing_category"] = call(category_id=category_id + 100000, actor=user, command_id=uuid.uuid4())
 
     # stale / wrong Scope claim: the database re-decides (PM001) - the adapter's hint is not an authorization
     real_resolve = authorization.resolve_product_create_authority
     kind, sid = real_resolve(user, category_id)
     authorization.resolve_product_create_authority = lambda a, c: ((2 if kind == 1 else 1), sid)
     try:
-        out["wrong_scope"] = call(category_id=category_id, actor=user)
+        out["wrong_scope"] = call(category_id=category_id, actor=user, command_id=uuid.uuid4())
     finally:
         authorization.resolve_product_create_authority = real_resolve
 
     # unknown signing key -> generic verification failure
     with override_settings(CATALOG_SIGNING_KEY_ID="no-such-key"):
-        out["unknown_key"] = call(category_id=category_id, actor=user)
+        out["unknown_key"] = call(category_id=category_id, actor=user, command_id=uuid.uuid4())
 
     # routing through create_product only when the flag is on (in-process override; the environment flag stays OFF)
     with override_settings(CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=True):
