@@ -16,7 +16,7 @@
 | P0.2 | `pgsodium.enable_event_trigger = off` can be set at server level (the Installer refuses otherwise) | `SHOW pgsodium.enable_event_trigger` | DBA |
 | P0.3 | PostGIS present (the application schema needs it) | `SELECT postgis_version()` | DBA |
 | P0.4 | Staging is a **copy-shaped** environment: separate cluster/database, separate credentials, no production data, no production keys | Written confirmation | Owner |
-| P0.5 | A restorable backup / PITR point exists immediately before step 4 below, and a restore has been rehearsed once | Backup ID recorded in the change record | DBA |
+| P0.5 | A restorable backup / PITR point exists; pre-install and installed-state restore expectations are distinguished; B9 restore/revocation rehearsal is complete on a disposable target, including post-marker key-revocation reconciliation | Backup ID recorded in the change record | DBA |
 | P0.6 | Every application host and dedicated signing-component host is NTP-synchronised and has median skew < 1 s against the Staging DB | `staging/clock_check.py --samples 7 --max-skew 1.0` on every host plus `chronyc tracking` / provider evidence | Platform |
 | P0.7 | Full project Django suite is green on the exact commit to be deployed (see Blocker B1) | CI run id | Dev |
 | P0.8 | The Installer package on the Staging host equals the reviewed commit (`manifest.json` SHA-256 recorded) | `sha256sum ops/catalog_security_installer/manifest.json` and `git rev-parse HEAD` | Dev |
@@ -46,7 +46,7 @@ All commands run from the repository root at the reviewed commit. "SU" = bootstr
 1. `installer verify` exit 0 and census passed, outputs archived.
 2. All proofs S-1..S-12 of the proof plan pass on the Staging database, outputs archived.
 3. Legacy ORM Product creation works before and after the Installer (history trigger path unchanged in effect).
-4. Rollback drill R-1..R-3 of `F1_STAGE6_ROLLBACK_AND_RECOVERY.md` executed once on a **restored copy**, not on Staging itself.
+4. Rollback drill R-1..R-3 and the complete B9 protocol `F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md` pass on a **disposable restored copy**, not on Staging itself; post-marker key revocation remains effective.
 5. Secret inventory complete; no secret in git, logs, CI output or shell history.
 6. Flag OFF and Runtime INSERT intact, both re-verified at the end.
 
