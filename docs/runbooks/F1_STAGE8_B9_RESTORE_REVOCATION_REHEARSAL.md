@@ -1,0 +1,107 @@
+# F1 Stage 8 — B9 Restore, Revocation and Recovery Rehearsal Protocol
+
+**Status: protocol drafted; operational rehearsal and one security design dependency remain OPEN.**
+This is a readiness document only. It does not authorize a Staging/Production restore, key operation, role/grant change, deployment, D4, or Feature Flag change. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+## 1. Purpose and scope
+
+B9 must demonstrate that the recovery path preserves the security boundary, not merely that a database archive can be loaded.
+
+The rehearsal is performed only on an isolated, disposable, copy-shaped environment with synthetic data and throw-away keys. Never restore over the source/failing database. Preserve the source for forensics. Record the exact candidate commit, Installer manifest SHA-256, PostgreSQL/extension versions, backup/PITR marker, operator, timestamps and evidence locations.
+
+B9 has two distinct restore cases; do not conflate them:
+
+- **Pre-install recovery:** restore a marker taken before Installer objects were installed. The expected result is an uninstalled database; `installer verify` must report “not installed” (non-zero is expected for this state). Reinstallation is a separately approved R-4 action.
+- **Installed-state recovery:** restore a backup/PITR point containing the Installer v5 objects and signed-command data. The expected result is `installer verify` exit 0, with only the documented five CHECK-expression forms accepted by the v5 restore allow-list. Verify all remaining invariants and data explicitly.
+
+## 2. Mandatory safety controls
+
+1. Keep the signed-create Feature Flag OFF and stop all writers before the restore point is taken.
+2. Restore into a newly created isolated database/cluster target; never overwrite the source or a live target.
+3. Use synthetic identities, Products, command IDs, nonces and throw-away signing keys. No production key or production customer data.
+4. Do not put database dumps, role dumps, private seeds, passwords, connection strings or unredacted provider exports in GitHub or CI artifacts.
+5. Database-level `pg_dump` does not include cluster-global roles/tablespaces. A DBA must separately inventory/reconcile target roles and grants through the approved provider/DBA process; do not blindly replay source role/password dumps into a target. PostgreSQL documents the distinction between `pg_dump` and `pg_dumpall` global objects.
+6. Keep the original source database intact for forensic comparison. Any unexpected drift is a stop condition; do not hand-edit catalogs, ledgers, key rows or constraints to make verification pass.
+
+## 3. Rehearsal sequence
+
+### R-1 — Establish the controlled baseline
+
+- Record source and target environment identity, PostgreSQL major/minor, pgsodium and PostGIS versions, Installer version and manifest SHA-256.
+- Record the backup/PITR marker and the exact recovery objective (pre-install or installed-state).
+- Capture read-only baseline outputs: Installer verification, strict privilege census, role/ownership inventory, key registry status, key audit rows, command/nonce/outcome counts, and a known synthetic replay result.
+- Confirm the Feature Flag is OFF and no application writer is connected.
+
+### R-2 — Rehearse revocation before restore
+
+- Register and activate a throw-away public key through the approved key-operator process.
+- Demonstrate a valid signed command with that key.
+- Revoke the throw-away key using the supported one-way transition. Demonstrate that a newly submitted command signed by that key is rejected with the expected generic verification failure and writes no Product/history/ledger/nonce/outcome rows.
+- Capture the key identifier, transition audit evidence and before/after row counts. Never capture or retain the private seed in the evidence bundle.
+
+### R-3 — Restore to a new target
+
+- Restore the selected marker into a fresh database/cluster target.
+- For installed-state recovery, run Installer v5 `verify`, strict privilege census, ownership/grant checks, append-only negative checks and semantic replay checks.
+- For pre-install recovery, confirm the expected “not installed” state; do not misclassify it as an Installer verification failure. R-4 is separate.
+- Compare the restored state against the baseline and record every difference. For installed-state v5 restore, the verifier may emit its documented note for exactly five approved CHECK-expression renderings; any other drift fails the rehearsal.
+
+### R-4 — Reconcile cluster-global and key-revocation state
+
+This is a mandatory security gate, not an optional cleanup step.
+
+- Reconcile database roles, memberships, ownership and grants using the approved target-specific DBA/provider process. Database-only dump success does not prove cluster-global state was restored.
+- Compare every key's restored status and audit history with the authoritative revocation/retirement events that occurred after the selected recovery marker.
+- Prove that a key revoked after the marker remains rejected after restore, including commands signed before revocation but not yet consumed.
+- Verify that no revoked key is reactivated and that the corresponding private seed remains unavailable to the dedicated signer.
+- Preserve the original revocation event evidence and record how it was reconciled into the restored target.
+
+**OPEN SECURITY DEPENDENCY:** The current architecture does not yet define an independent, durable source of truth or a fully specified replay procedure for key revocations that occurred after the restored marker. Secret deletion alone is insufficient proof: it prevents new signatures but does not, by itself, prove that a restored ACTIVE public-key row cannot verify an already signed command. Do not invent or silently assume a mechanism. B9 cannot be closed until the owner approves a recovery-safe revocation source/reconciliation contract and a test proves it.
+
+### R-5 — Post-restore acceptance
+
+All applicable checks must pass:
+
+- Installer v5 verification and strict privilege census.
+- Exact role ownership and Runtime/Verifier/Signer privilege boundaries.
+- Revoked-key fail-closed proof after restore; no reactivation path.
+- Exact replay returns the original outcome where retained; conflicting command_id and nonce reuse remain rejected.
+- Append-only protection remains active for key audit and security ledgers.
+- Product/history/ledger/outcome relationships are internally consistent.
+- Legacy Product creation remains functional with the Feature Flag OFF.
+- Clock and version evidence remains valid for the target environment.
+- No secrets appear in logs, shell history, artifacts or evidence.
+
+### R-6 — Evidence and cleanup
+
+Archive redacted command outputs, timestamps, operator/observer identities, marker ID, source/target identifiers, version tuple, manifest SHA, verification/census results, before/after counts, replay/revocation results, durations and deviations. Store sensitive backup artifacts only in the approved encrypted backup location. Destroy only the uniquely labelled disposable target and throw-away secret material under the approved cleanup procedure; never delete source evidence or production records.
+
+## 4. Stop conditions
+
+Stop immediately, keep the flag OFF and preserve evidence if:
+- a key revoked after the recovery marker is accepted;
+- a revoked key becomes ACTIVE or can be reactivated;
+- a key's post-marker revocation history cannot be authoritatively reconstructed;
+- Runtime gains any privilege beyond the approved census;
+- Installer v5 reports any unapproved drift;
+- ledger, nonce, outcome, Product or history consistency differs unexpectedly;
+- any secret is exposed;
+- recovery requires manual mutation of protected tables or undocumented workarounds.
+
+## 5. Closure criteria
+
+B9 is closed only when:
+1. The owner-approved revocation reconciliation contract exists and is implemented/tested in an isolated rehearsal.
+2. Both pre-install and installed-state restore expectations are unambiguous and proven.
+3. Role/global-object reconciliation is documented and verified.
+4. Installer v5, privilege census, replay, append-only, key-revocation and legacy-path proofs pass.
+5. A complete evidence bundle and restore duration are reviewed by the owner and DBA/security operators.
+
+Until then: **B9 OPEN — disposable mechanism tests are not Staging acceptance.**
+
+## 6. References
+
+- `docs/runbooks/F1_STAGE6_ROLLBACK_AND_RECOVERY.md`
+- `docs/runbooks/F1_STAGE6_STAGING_PROOF_PLAN.md`
+- `docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md`
+- PostgreSQL 18 `pg_dump` and `pg_dumpall` documentation: https://www.postgresql.org/docs/18/app-pgdump.html and https://www.postgresql.org/docs/18/app-pg-dumpall.html
