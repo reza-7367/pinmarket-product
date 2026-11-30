@@ -1,11 +1,11 @@
 -- F1 Stage 6 / B4: Runtime provisioning for the signed Product-create adapter, version 1 (versioned, idempotent operations procedure).
--- Run as a superuser against a database where Installer v4 is installed and verified.  NOT part of the Installer (the Installer never
--- grants Runtime anything on domain tables).  It ADDS the minimum READ access the Django adapter needs and NOTHING else:
---   * USAGE on schema public (the Runtime login needs it for any ORM access; it already holds it in every environment that runs the legacy path)
---   * SELECT on exactly the tables the adapter's read-only authority hint and the final Product lookup read
--- It grants no INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER, no sequence privilege, nothing on catalog_security or pgsodium, and it
--- removes nothing (D4 / Runtime INSERT revocation is a separate gate and is NOT done here).  Privileges Runtime already holds for the
--- legacy ORM path are neither granted nor revoked here.  It fails closed if a listed table is missing or Installer v4 is not installed.
+-- Run as a superuser against a database where Installer v4 is installed and verified. NOT part of the Installer.
+-- Adds only the adapter's required read access plus Django's DB-backed session persistence access:
+--   * USAGE on schema public
+--   * SELECT on exactly seven Catalog/identity tables used for authority hints and Product lookup
+--   * SELECT/INSERT/UPDATE/DELETE on django_session, solely for Django session load/save/expiry
+-- No domain-table DML, no sequence privilege, nothing on catalog_security or pgsodium. Removes nothing; D4 remains a separate gate.
+-- Fails closed if any required table is missing or Installer v4 is not installed.
 \set ON_ERROR_STOP on
 BEGIN;
 DO $pre$
@@ -18,7 +18,7 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'pinmarket_runtime' AND rolcanlogin) THEN RAISE EXCEPTION 'pinmarket_runtime (LOGIN) is missing'; END IF;
   FOREACH t IN ARRAY ARRAY['accounts_user','catalog_category','catalog_product','catalog_catalogpermission','catalog_catalogrolepermission',
-                           'catalog_catalogroleassignment','catalog_catalogscope'] LOOP
+                           'catalog_catalogroleassignment','catalog_catalogscope','django_session'] LOOP
     IF to_regclass('public.'||t) IS NULL THEN RAISE EXCEPTION 'required table public.% is missing', t; END IF;
   END LOOP;
 END
@@ -27,6 +27,8 @@ GRANT USAGE ON SCHEMA public TO pinmarket_runtime;
 GRANT SELECT ON public.accounts_user, public.catalog_category, public.catalog_product, public.catalog_catalogpermission,
                 public.catalog_catalogrolepermission, public.catalog_catalogroleassignment, public.catalog_catalogscope
   TO pinmarket_runtime;
+-- Django uses django.contrib.sessions.backends.db; keep this infrastructure exception isolated to the session table.
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.django_session TO pinmarket_runtime;
 DO $post$
 DECLARE t text;
 BEGIN
@@ -34,6 +36,9 @@ BEGIN
                            'catalog_catalogroleassignment','catalog_catalogscope'] LOOP
     IF NOT has_table_privilege('pinmarket_runtime', 'public.'||t, 'SELECT') THEN RAISE EXCEPTION 'Runtime lacks SELECT on %', t; END IF;
   END LOOP;
+  IF NOT has_table_privilege('pinmarket_runtime', 'public.django_session', 'SELECT,INSERT,UPDATE,DELETE') THEN
+    RAISE EXCEPTION 'Runtime lacks required Django DB-session privileges';
+  END IF;
   IF has_schema_privilege('pinmarket_runtime', 'public', 'CREATE') THEN RAISE EXCEPTION 'Runtime must not have CREATE on public'; END IF;
 END
 $post$;
