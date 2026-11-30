@@ -2,7 +2,7 @@
 
 Scope: the Ed25519 key that signs product-create commands, verified in the database with pgsodium (`crypto_sign_verify_detached`).
 This document contains **no secret and no example seed**. In Staging only the procedure is rehearsed; no real production secret is created or entered.
-Status: **PROPOSED — requires owner sign-off.** Nothing here is implemented as automation.
+Status: **OWNER-APPROVED ARCHITECTURE BASELINE (2026-11-30); operational implementation and Staging rehearsal remain OPEN.** Nothing here is implemented as automation.
 
 ## 1. Seed (private key) location
 - The seed exists only on the signing side; the database stores **public keys only** (`register_public_key`).
@@ -53,6 +53,24 @@ Note: a revoked key cannot be "un-revoked"; recovery is always a new key.
 - Platform: secret-manager access logs (who read the seed, when), CI/CD logs, ceremony record.
 - Alert (B7, still open) on: key status transitions outside change windows, seed reads by unexpected identities, signature-verification failures spike.
 
-## 9. Open decisions for the owner
-O-1 where signing runs (dedicated service vs. web worker); O-2 KMS/HSM vs. secret manager; O-3 key validity window length and rotation cadence;
-O-4 who the two ceremony operators are; O-5 retention of `key_audit_log`.
+## 9. Owner decisions — approved 2026-11-30
+
+The following decisions are approved as the F1 architecture baseline. Approval does not assert that the signer, secret manager, ceremony, or alerting has been implemented.
+
+| ID | Approved decision | Remaining implementation/evidence |
+|---|---|---|
+| B5-D1 — signing boundary | Signing runs in a dedicated process/component with its own non-human identity, separate from Django Web Workers and the Runtime DB identity. This may be a separately isolated process in the same deployment; a network microservice is not required. Web Workers do not read or hold the private seed. | Define authenticated request/response protocol, process isolation, deployment identity and failure behavior; prove no key access from web/runtime identities. |
+| B5-D2 — key storage | Phase 1 uses the platform Secret Manager, with retrieval through a protected file/mount or in-memory mechanism. Avoid process environment variables. KMS/HSM-backed non-exportable signing is a later hardening evaluation, not a Phase-1 prerequisite. | Select the actual provider and configure separate Staging/Production secrets. |
+| B5-D3 — ceremony control | Key generation, backup/recovery and rotation ceremonies require two independent operators plus an observer. Participants and evidence are recorded. | Name authorized people and rehearse with a throw-away Staging key. |
+| B5-D4 — audit | key_audit_log remains append-only; no automatic deletion. Access is restricted. Key material and seeds are never recorded. | Define archival, backup, access review and any legally required retention exception; verify append-only ACLs and alerting. |
+| B5-D5 — rotation | No arbitrary fixed rotation interval is selected now. Rotation timing will be set after command validity windows and operational rehearsal are established. Compromise revocation remains immediate and one-way. | Define validity windows, operational triggers and rotation runbook after rehearsal. |
+
+### 10. Explicit non-decisions and safety boundary
+
+- The two operator identities are not yet named.
+- The Secret Manager vendor/product is not yet selected.
+- A fixed key validity duration or calendar rotation cadence is not approved.
+- KMS/HSM migration timing is deferred.
+- The append-only rule does not authorize unlimited exposure: archival and access controls still need a documented policy.
+- No production key may be used in rehearsal. Staging and Production keys must be distinct.
+- Feature Flag remains OFF; no key provisioning, role/grant change, D4 revocation, deployment or production action is authorized by this architecture approval.
