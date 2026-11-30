@@ -1702,3 +1702,26 @@ Policy: docs/runbooks/F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md.
 Remaining B6 evidence: measured real-schema table/index baseline; representative sustained and burst load test; growth forecast; DBA/platform confirmation for database/WAL/backup capacity; separate backup/PITR policy; and B9 restore evidence. B7 thresholds and scale-up/stop actions must be derived from measured data.
 
 No cleanup, archive, partition, SQL, migration, role/grant or deployment action was performed. Feature Flag remains OFF; D4 remains unexecuted.
+
+
+## 30. F1 Stage 8 — B7 Monitoring & Alerting (proposal, 2026-11-30)
+
+**Status: DESIGN PROPOSAL DRAFTED — owner approval and operational evidence pending.**
+
+Stage 5 error mapping checked against the Django adapter and signed-command execution contract:
+- 42501: authorization/privilege denial;
+- 22000: signature/key/validity-window verification failure;
+- 22023: invalid input/envelope/digest;
+- 23505: command_id/digest conflict or nonce reuse (not exact replay);
+- PM001: scope claim mismatch;
+- 23503: missing Category;
+- 25000: transaction isolation requirement violation;
+- 40P01: PostgreSQL deadlock.
+
+B7 proposes dashboards/alerts for signed-command outcomes and replay/conflict rates, database privilege/Installer drift, signer and Secret Manager audit events, key lifecycle, B6 record growth/capacity, lock contention, backup/restore and clock health. It requires bounded metric labels, secret/payload redaction, least-privilege read-only observation, measured thresholds, named owners and tested alert routing.
+
+**Open:** owner approval; monitoring/logging/paging provider; operational/security owners; log retention/access; Secret Manager audit integration; measured thresholds/SLOs; observer/exporter privilege design; synthetic alert/noise tests and incident drills.
+
+Detailed proposal: docs/runbooks/F1_STAGE8_B7_MONITORING_AND_ALERTING.md.
+
+No code, SQL, migration, grant, key, Staging/Production or Feature Flag change was made. Feature Flag remains OFF; D4 remains unexecuted.
