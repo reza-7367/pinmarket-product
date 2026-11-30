@@ -173,9 +173,9 @@ The following are not selected by this architecture approval and must be resolve
 
 These choices must satisfy this contract and undergo security review. Any change weakening append-only history, monotonic revocation, event-first ordering, fencing, independent freshness, or fail-closed recovery requires explicit owner re-approval.
 
-## 12. Related proposal — DM-110 journal integrity and freshness
+## 12. Related binding contract — DM-110 journal integrity and freshness
 
-A separate proposal addresses tamper-evident event chaining and independently anchored journal-head freshness: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. It is pending owner approval and does not modify this approved DM-108 contract unless and until the owner approves its additional invariants. In particular, synchronous checkpoint-receipt ordering is not yet a binding requirement.
+The owner approved the additional tamper-evident event-chain, signed-checkpoint and independently anchored monotonic-head requirements under DM-110. The binding details and mandatory acceptance tests are in `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md`. Revocation completion now requires durable journal acknowledgement plus independent checkpoint-registry receipt before local REVOKED projection; ingress remains quiesced if either step fails. Registry topology and concrete mechanisms remain deferred.
 
 ## 13. Current status
 
