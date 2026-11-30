@@ -126,13 +126,15 @@ The exact two-person ceremony, approver identities and authority key custody rem
 11. Verify external journal and snapshot evidence survives loss/rollback of the product database and its ordinary backup.
 12. Review audit completeness, operator separation, access logs, secret redaction, backup/recovery of the authority itself and restore duration.
 
-## 8. Open owner decisions
+## 8. Deferred implementation decisions
 
-- Approve or reject Option A as the Phase 1 candidate.
-- Select the independent authority storage/control-plane provider only after provider-neutral requirements are accepted.
-- Approve the trust bootstrap and authority snapshot-signing key custody process.
-- Approve the recovery coordinator and the enforcement point that blocks signed-command traffic until reconciliation.
-- Confirm event-first revocation ordering and the required operator/observer ceremony.
-- Decide whether the independent journal must be synchronously replicated to a second failure domain before event commit is acknowledged.
+The owner has approved Option A as the provider-neutral architecture baseline (DM-108). The following choices remain deferred and are not implied by that approval:
 
-Option A is approved as the provider-neutral architecture baseline. The binding contract is `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`. Provider, trust bootstrap, recovery-gate enforcement implementation and durability policy remain deferred. B9 remains OPEN until implementation and isolated restore/concurrency proof pass. No schema, SQL, migration, code, key, role/grant or deployment change is authorized.
+- Select the independent authority storage/control-plane provider after provider-neutral requirements and failure-domain evidence are reviewed.
+- Specify trust-anchor bootstrap, authority snapshot-signing key custody, backup and recovery ceremony.
+- Select the recovery coordinator and external enforcement point that blocks signed-command traffic until reconciliation.
+- Define named operator/approver/observer roles and the detailed operational ceremony.
+- Decide the journal replication and durability acknowledgement policy, including whether synchronous replication to a second failure domain is required.
+- Select concrete API/transport, canonical encoding, digest/signature algorithms and snapshot distribution mechanism.
+
+These choices must conform to the binding contract in `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md` and be resolved before implementation/provider commitment. B9 remains OPEN until implementation and isolated restore/concurrency proof pass. No schema, SQL, migration, code, key, role/grant or deployment change is authorized.
