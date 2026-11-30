@@ -245,7 +245,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE pinmarket_django_ci"
           psql -v ON_ERROR_STOP=1 -d pinmarket_django_ci -c "CREATE EXTENSION IF NOT EXISTS postgis"
           python manage.py check
-          python manage.py test catalog.test_governance.RevokeCatalogRoleLockOrderTests catalog.test_signed_product_create_service --verbosity 2 2>&1 | tee django-tests.log
+          python manage.py test catalog.test_governance.RevokeCatalogRoleLockOrderTests catalog.test_signed_product_create_service catalog.test_signed_product_create_crypto catalog.test_signer_boundary catalog.test_product_create_view --verbosity 2 2>&1 | tee django-tests.log
       - name: Project signer vs independent signer (needs Django; no database; must not skip here)
         run: |
           python - <<'PY'
