@@ -534,7 +534,23 @@ The candidate PREPARED → registry compare-and-set → witness COMMITTED → fi
 
 **Authorization boundary:** DM-111 and DM-112 approve architecture only. No implementation, provider selection, key ceremony, infrastructure provisioning, SQL/schema/migration, roles/grants, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
-*Next free decision ID: DM-113.*
+## 39. F1 Stage 8 — DM-113 Registry/Witness commit and reconciliation protocol (2026-11-30)
 
-*Next free decision ID: DM-113.*
+**Status: NON-BINDING TECHNICAL PROPOSAL — owner approval pending.**
+
+DM-113 refines the approved DM-112 Option C direction without changing DM-108/109/110 or the approved DM-111 invariants. It proposes a stable `advancement_id` and immutable request, followed by durable Witness PREPARED → Registry compare-and-set commit receipt → Witness COMMITTED receipt. Final success is permitted only after all three records are independently verified.
+
+A single unresolved advancement per authority generation is recommended to prevent overtaking. Retries reuse the same advancement_id; same ID with changed semantics is rejected. Unknown Registry outcome, unavailable Witness, missing receipt or contradictory heads never imply abort or success. Recovery must reconcile the exact original operation; uncertainty keeps the gate closed.
+
+The proposal includes crash-point behavior, a reconciliation algorithm, DM-108/110 revocation integration and mandatory acceptance tests. It intentionally leaves receipt schema/crypto, linearizability mechanism, witness count/quorum, provider, permanent-loss resolution, RTO/RPO/SLOs and named operators open.
+
+Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
+
+**No implementation or operational action is authorized.** B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+*Next free decision ID: DM-114.*
+
+*Next free decision ID: DM-114.*
+
+
 
