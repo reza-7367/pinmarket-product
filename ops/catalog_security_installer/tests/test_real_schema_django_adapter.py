@@ -43,7 +43,7 @@ class RealDjangoAdapterTests(DbCase):
         seeded = self.probe("seed")
         self.assertTrue(seeded["ok"], seeded)
         self.ids = {"PROBE_USER_ID": seeded["user_id"], "PROBE_OUTSIDER_ID": seeded["outsider_id"],
-                    "PROBE_CATEGORY_ID": seeded["category_id"]}
+                    "PROBE_CATEGORY_ID": seeded["category_id"], "PROBE_OTHER_CATEGORY_ID": seeded["other_category_id"]}
         self.install()
         self.verify()
         self.pub, self.sign = make_signer(SEED)
@@ -128,6 +128,11 @@ class RealDjangoAdapterTests(DbCase):
         # create_product routes to the adapter (flag overridden in-process only) and is idempotent per command_id
         self.assertEqual(out["routed"][0], out["routed"][1])
         self.assertEqual(out["no_atomic"], "RuntimeError")
+        self.assertEqual(out["form_create"], {
+            "get_status": 200, "first_status": 200, "replay_status": 200,
+            "changed_payload_status": 409, "product_delta": 1,
+            "replay_delta": 0, "changed_payload_delta": 0,
+        }, "the real Catalog form/session must preserve command_id and replay under Runtime")
 
     def test_replay_after_revocation_is_reauthorized_by_the_database(self):
         cid = uuid.uuid4()
