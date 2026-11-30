@@ -1837,3 +1837,15 @@ Contracts/assessment:
 - docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md
 
 No implementation, provider selection, key/secret, infrastructure, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; Feature Flag remains OFF.
+
+## 39. F1 Stage 8 — DM-113 Registry/Witness protocol proposal
+
+**Status: TECHNICAL DESIGN PROPOSAL ONLY; owner approval pending.**
+
+DM-113 proposes an immutable advancement request with stable `advancement_id`, durable Witness PREPARED receipt, Registry monotonic CAS with durable commit receipt, then Witness COMMITTED receipt. Final success requires independent verification of all three. One unresolved advancement per authority generation is recommended; retries reuse the same ID and exact request. Unknown outcomes, missing receipts, conflicting heads or unavailable dependencies fail closed. No timeout-based abort or Registry-only success is allowed.
+
+The proposal defines crash-point handling, reconciliation, revocation integration and 17 mandatory acceptance tests. Receipt schema/crypto, linearizability mechanism, witness count/quorum, provider, permanent-loss handling, SLO/RTO/RPO and named operators remain open.
+
+Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
+
+No implementation, provider selection, key/secret, infrastructure, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
