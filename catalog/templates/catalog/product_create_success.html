@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}هویت محصول ایجاد شد{% endblock %}
+
+{% block content %}
+<div class="container py-5" dir="rtl" style="max-width: 680px;">
+  <div class="alert alert-success rounded-4">
+    <h1 class="h4 fw-bold">هویت محصول با موفقیت ایجاد شد.</h1>
+    <p class="mb-1">شناسه محصول کاتالوگ: <strong dir="ltr">{{ product.pk }}</strong></p>
+    <p class="mb-0">دسته‌بندی مرجع: {{ category }}</p>
+  </div>
+  <a class="btn btn-outline-success" href="{% url 'catalog:product_create' %}">ایجاد هویت محصول دیگر</a>
+</div>
+{% endblock %}
