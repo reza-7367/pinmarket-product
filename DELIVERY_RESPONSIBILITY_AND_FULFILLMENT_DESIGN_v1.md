@@ -217,3 +217,37 @@ Before this target policy becomes normative:
 5. The release must not claim runtime support until implementation and relevant acceptance tests pass.
 
 **Status:** target direction owner-approved; shared release NOT PUBLISHED; Section 11 remains currently operative; no Product code/schema/migration changed by this addendum.
+
+
+## 14. Stores source-contract gap audit — Logistics V1 (2026-11-30)
+
+Read-only source inspection of Product `main` found the following facts in `stores/models.py` blob `c1912811a263e00874874a8f028ae3247a2cae0a`, `stores/permissions.py` blob `4e95e44b90bcd4e166fddc036e3a6daea5e15f4d`, `stores/services.py` blob `4d3651dcc1aabe52e35763169d6c4aac62e8c825`, and `orders/views.py` blob `085b090a5c066e430bf5e042f2a9666b5bab1b3d`.
+
+### 14.1 Existing Store facts
+
+- Store has `is_active` (admin approval) and `is_open` (manual operational open/closed flag).
+- Weekly hours are represented by `StoreWeeklyHours` with seven weekday rows and `CLOSED`, `OPEN_24H` or `REGULAR` status; REGULAR supports up to two shifts. The existing `next_opening_datetime()` derives the next opening from the weekly schedule.
+- Legacy delivery pricing is Store-owned: `delivery_mode` values are `free` or `paid`, with base fee, per-kilometre fee, free threshold and delivery radius. In this model, `delivery_mode` is a **fee/pricing mode**, not a Courier responsibility mode.
+- Store membership roles are OWNER, MANAGER and STAFF. OWNER validity is checked against the actual Vendor owner; cancellation permission is limited to OWNER/MANAGER.
+
+### 14.2 Missing or unproven source facts for Logistics
+
+The inspected Product source does not expose:
+- a Store-owned preparation lead-time / expected preparation-duration field;
+- a date-specific holiday/exception schedule separate from weekly hours and the manual `is_open` flag;
+- an immutable, revisioned Store readiness or working-hours snapshot/acknowledgement contract for Logistics;
+- a Courier identity/registration relation or a Store-introduced Courier qualification/authorization relation;
+- a Courier responsibility choice distinct from the existing free/paid delivery-fee setting;
+- a VendorOrder delivery-responsibility snapshot or explicit fulfillment-generation/source revision field.
+
+At checkout, `orders/views.py` calculates the legacy Store delivery fee and creates a VendorOrder with `deliver_at_opening`, `delivery_fee` and `delivery_distance_km`. The inspected VendorOrder model does not itself contain a delivery responsibility mode or a revisioned Logistics readiness snapshot. The Parent Order stores the destination fields in the current legacy model.
+
+### 14.3 Required interpretation
+
+1. Logistics may consume the existing weekly hours and manual open/closed facts as legacy inputs only after their source authority, freshness, effective-time and revision/acknowledgement semantics are agreed.
+2. Do not treat `Store.delivery_mode = free/paid` as “Store courier vs PinMarket courier”; these are different business dimensions.
+3. The previously owner-approved Store preparation waiting-time requirement remains a target source fact, but its source field is **not present in the inspected Product model**. It must be added/identified through the Stores-owned workflow before Logistics can consume it.
+4. Store-introduced Couriers must be admitted and controlled by Logistics; a Store membership role or Store account is not Courier qualification.
+5. The current absence of fields is a source-contract gap, not authorization to invent a Product schema or silently add fields in this document.
+
+**Status:** source inspection COMPLETE for the listed blobs; Stores source contract and preparation-time source remain OPEN. No Product code, schema, migration or data changed.
