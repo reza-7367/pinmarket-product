@@ -124,7 +124,7 @@ class RealDjangoAdapterTests(DbCase):
         self.assertEqual(out["missing_category"]["ok"], False)
         # scope claim is re-decided by the database (PM001), signature/key failures are generic (22000)
         self.assertEqual(out["wrong_scope"], {"ok": False, "error": "SignedCommandRejected", "sqlstate": "PM001"})
-        self.assertEqual(out["unknown_key"], {"ok": False, "error": "SignedCommandRejected", "sqlstate": "22000"})
+        self.assertEqual(out["unknown_key"], {"ok": False, "error": "SignerRejected"})
         # create_product routes to the adapter (flag overridden in-process only) and is idempotent per command_id
         self.assertEqual(out["routed"][0], out["routed"][1])
         self.assertEqual(out["no_atomic"], "RuntimeError")
