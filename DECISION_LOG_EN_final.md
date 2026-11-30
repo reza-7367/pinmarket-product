@@ -514,5 +514,27 @@ Assessment: `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.m
 
 **No topology, witness count/quorum, provider, algorithms or operational target is selected.** DM-111 approval remains pending. No implementation or operational action is authorized. B9 remains OPEN; Feature Flag remains OFF.
 
+## 38. F1 Stage 8 — DM-111 registry disaster recovery and DM-112 hybrid topology (2026-11-30)
+
+**Owner approval recorded:** The owner accepted the recommended architecture.
+
+### DM-111 — APPROVED
+The owner approved the registry-disaster-recovery invariants: independent append-only continuity receipts outside the registry's own failure domains; independently controlled witnesses/evidence repositories; monotonic latest-head proof; quarantined restore; no self-bootstrap from the journal or registry backup under examination; and fail-closed behavior whenever a unique latest state cannot be proven.
+
+Total loss of continuity evidence cannot justify rollback to an old backup. Any emergency re-genesis requires a new authority generation, new key identities, invalidation of all prior-generation signing keys/commands and a separately approved emergency procedure. This is not a continuity-preserving shortcut.
+
+Binding contract: `docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md` (approved contract; filename retained for history).
+
+### DM-112 — OPTION C APPROVED AS DETAILED-DESIGN DIRECTION
+The owner approved the recommended hybrid direction: the Recovery Gate remains the readiness enforcement point / registry front, while independently administered witness/evidence domains retain continuity receipts and attest registry advancement.
+
+The candidate PREPARED → registry compare-and-set → witness COMMITTED → final acknowledgement protocol is accepted as a design direction to refine and test, not as a proven atomic transaction.
+
+**Explicitly deferred:** witness count and quorum, provider/cloud account, storage and geographic topology, precise commit/receipt atomicity protocol, cryptographic algorithms/serialization, RTO/RPO, SLOs, named operators and emergency re-genesis quorum/anchors. These require further design and evidence.
+
+**Authorization boundary:** DM-111 and DM-112 approve architecture only. No implementation, provider selection, key ceremony, infrastructure provisioning, SQL/schema/migration, roles/grants, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+*Next free decision ID: DM-113.*
+
 *Next free decision ID: DM-113.*
 
