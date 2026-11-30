@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import os
+import tempfile
 import uuid
+from pathlib import Path
 
-from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase, override_settings
+from django.test import SimpleTestCase
 from nacl.signing import VerifyKey
 
 from catalog.security.envelope import decode
@@ -14,7 +16,7 @@ from catalog.security.product_payload import (
     decode_product_create_payload,
     encode_product_create_payload,
 )
-from catalog.security.signing import Ed25519CommandSigner
+from catalog.security.signing import Ed25519CommandSigner, SignerConfigurationError
 
 
 class ProductCreateCryptoTests(SimpleTestCase):
@@ -50,22 +52,35 @@ class ProductCreateCryptoTests(SimpleTestCase):
         envelope = decode(message)
         self.assertEqual(decode(message), envelope)
         self.assertEqual(len(signature), 64)
-        VerifyKey(bytes(self.signer._signing_key.verify_key)).verify(message, signature)
+        VerifyKey(self.signer.public_key).verify(message, signature)
 
     def test_signer_redacts_private_seed_in_repr(self):
         self.assertNotIn(self.seed.hex(), repr(self.signer))
         self.assertIn("redacted", repr(self.signer))
 
-    @override_settings(CATALOG_SIGNING_KEY_ID=None, CATALOG_SIGNING_PRIVATE_KEY_HEX=None)
-    def test_signer_fails_closed_when_secret_configuration_is_missing(self):
-        with self.assertRaises(ImproperlyConfigured):
-            Ed25519CommandSigner.from_settings()
+    def test_signer_loads_only_raw_seed_from_signer_owned_private_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "seed"
+            path.write_bytes(self.seed)
+            os.chmod(path, 0o600)
+            signer = Ed25519CommandSigner.from_seed_file(key_id="catalog-test-v1", path=str(path))
+            self.assertEqual(signer.public_key, self.signer.public_key)
+            self.assertNotIn(self.seed.hex(), repr(signer))
 
-    @override_settings(
-        CATALOG_SIGNING_KEY_ID="catalog-test-v1",
-        CATALOG_SIGNING_PRIVATE_KEY_HEX=bytes(range(32)).hex(),
-    )
-    def test_signer_loads_only_a_32_byte_seed_from_settings(self):
-        signer = Ed25519CommandSigner.from_settings()
-        self.assertEqual(signer.key_id, "catalog-test-v1")
-        self.assertNotIn(bytes(range(32)).hex(), repr(signer))
+    def test_signer_rejects_group_or_world_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "seed"
+            path.write_bytes(self.seed)
+            os.chmod(path, 0o640)
+            with self.assertRaises(SignerConfigurationError):
+                Ed25519CommandSigner.from_seed_file(key_id="catalog-test-v1", path=str(path))
+
+    def test_signer_rejects_symlink_seed_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "seed"
+            link = Path(directory) / "seed-link"
+            target.write_bytes(self.seed)
+            os.chmod(target, 0o600)
+            link.symlink_to(target)
+            with self.assertRaises(SignerConfigurationError):
+                Ed25519CommandSigner.from_seed_file(key_id="catalog-test-v1", path=str(link))
