@@ -31,7 +31,7 @@
 | B4 | Runtime/application table-grant provisioning exists only as a devtools proof pattern, not as a versioned operations script | Staging step 10 | Approved provisioning script/runbook entry (no new privileges beyond what legacy ORM needs) |
 | B5 | Key ceremony is a manual SQL procedure; the signing seed lives in the application environment (same trust zone as Runtime) | Production; security review for Staging | Security sign-off of the custody model; rotation drill |
 | B6 | **Policy baseline recorded; capacity evidence open.** D-F1-7 remains in force: no automatic cleanup of command ledger, nonce ledger or outcomes; key_audit_log is append-only with no automatic deletion. Archive/partitioning is not authorized in Phase 1. | Production readiness / capacity sign-off | Complete measured real-schema baseline, sustained/burst growth forecast, DBA/platform capacity confirmation, separate backup/PITR policy and B9 restore evidence. See `F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md`. |
-| B7 | No alerting defined (rates of `42501`/`22000`/`23505`/`PM001`, lock waits, ledger growth); logs not yet reviewed for secret leakage | Flag ON | Dashboards/alerts and a log review |
+| B7 | **Proposal drafted; operational closure open.** SQLSTATE semantics, signal catalogue, severity model, telemetry redaction, least-privilege observer boundary and acceptance evidence documented. | Operational acceptance / before Flag ON | Owner approval; named owners/provider; measured thresholds; Secret Manager audit integration; alert/noise tests; log-leakage review; read-only observer proof and incident drills. See F1_STAGE8_B7_MONITORING_AND_ALERTING.md. |
 | B8 | Callers of `create_product` do not supply a stable `command_id`; end-to-end retry idempotency therefore does not exist yet for real requests (the database and adapter support it) | Flag ON (not Staging proofs) | Design decision on where `command_id` is generated/persisted per user action |
 | B9 | Backup/restore (R-3) and key-revocation (R-2) drills not yet rehearsed | Staging acceptance | Execute on a restored copy |
 | B10 | Clock synchronisation on DB/app hosts unverified | Staging start | P0.6 |
@@ -64,3 +64,12 @@ No real Staging was touched. Feature Flag OFF, D4 not executed, no Runtime INSER
 ## 7. Addendum — Stage 7 (Installer v5)
 F-A (B3) and F-B are implemented in Installer v5 (working tree, PG16-tested, **not committed, not CI-verified**): see `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md` and the reports `F1_STAGE7_*`. The Stage 6 hardening script is superseded; the census is strict automatically from version 5. B3 remains open until PG18/real-schema CI is green on a committed SHA.
 Owner decisions 2026-11-29: **O-7.1** least privilege — F1 supports only `crypto_sign_verify_detached` for `pinmarket_verifier`; pgsodium's internal roles get no compensating grants and the extension's other capabilities (key management, server keys, TCE) are outside the F1 support scope and not usable in an Installer-v5 database (operators must not expect them). **O-7.2** the function identity ignores argument names (catalog-based contract). See `F1_STAGE7_FA_PGSODIUM_HARDENING_REPORT.md`.
+
+
+## 8. Addendum — B7 monitoring and alerting proposal (2026-11-30)
+
+B7 is no longer an undefined item: the architecture proposal and runbook have been drafted. The Stage 5 error taxonomy was checked against catalog/services/signed_product_create.py and docs/design/F1_STAGE5_SIGNED_COMMAND_EXECUTION_CONTRACT.md. In particular, 23505 means command digest conflict or nonce reuse, not ordinary exact replay; PM001 is a scope-claim mismatch.
+
+The proposal defines signal groups, severity classes, data-minimization rules, least-privilege monitoring, incident playbooks and acceptance evidence. It deliberately sets no numeric thresholds, SLOs, providers or paging owners without measurements and owner/platform confirmation.
+
+**B7 remains open** pending owner approval, provider/owner selection, measured thresholds, Secret Manager audit integration, alert delivery/noise tests, log-leakage review, read-only observer proof and operational drills. No code, SQL, grants, keys, Staging/Production or Feature Flag changes were made. Feature Flag OFF; D4 not executed.
