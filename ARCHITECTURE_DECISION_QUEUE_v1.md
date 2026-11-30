@@ -319,3 +319,16 @@ A restore marker older than a key revocation can roll the key registry and key a
 Do not infer this source from the restored database itself, assume Secret Manager deletion is enough, or invent a fixed mechanism. B9 is not closed until the owner approves the contract and the isolated restore proof demonstrates post-marker revocation remains effective.
 
 Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. Finding recorded as DM-107. No restore, key, SQL, grant, deployment, D4 or Feature Flag action is authorized.
+
+
+## 14. F1 Stage 8 — B9 independent revocation authority decision (2026-11-30)
+
+**Proposed candidate: Option A — independent append-only revocation journal + signed snapshots + external restore gate.** This is not owner-approved.
+
+The proposal compares three patterns and recommends Option A for Phase 1: an independent journal survives product-database rollback; an authority-signed snapshot exposes the current revoked-key set and monotonic head; restore reconciliation applies all post-marker revocations before signed-command traffic is authorized. Event-first ordering is mandatory: external durable event first, local one-way database transition second. If the second step fails, keep the signed path disabled and reconcile.
+
+The gate cannot rely on a readiness bit stored only in the restored database. It must be outside the restore domain and bound to the target, restore marker, release and authoritative head. No online per-command network lookup is proposed for Phase 1; no provider, endpoint, schema or code contract is selected.
+
+Owner decisions still required: approve Option A; select provider; approve trust bootstrap and separate authority signing-key custody; approve recovery-gate enforcement; confirm durability/failure-domain requirements.
+
+Full proposal: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`. Related finding DM-107 and proposal DM-108. B9 remains OPEN; no implementation or operational change is authorized.
