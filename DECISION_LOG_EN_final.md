@@ -430,24 +430,26 @@ Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
 *Next free decision ID: DM-108.*
 
 
-## 33. F1 Stage 8 — B9 independent revocation authority candidate (2026-11-30)
+## 33. F1 Stage 8 — B9 independent revocation authority (2026-11-30)
 
-**DM-108 — Candidate architecture for recovery-safe key revocation**  
-**Status: PROPOSAL ONLY — pending explicit owner approval; not implemented or operationally verified.**
+**DM-108 — Option A architecture approval**  
+**Status: APPROVED BY OWNER — architecture baseline only; implementation and operational proof remain OPEN.**
 
-Three options were assessed: (A) an independent append-only revocation journal with signed snapshots and a restore gate; (B) an online external authority check for every signed command; and (C) a replicated second database. Option A is recommended as the Phase 1 candidate because it avoids an external lookup on every command while keeping revocation evidence outside the product database's restore domain. Replication alone (Option C) is not sufficient because lag, split-brain and stale replica restore remain possible.
+The owner approved Option A: an independent append-only revocation journal, authority-signed canonical snapshots and an external recovery gate. The approval covers the provider-neutral architecture and mandatory safety properties, not a specific provider or implementation.
 
-Candidate safety rules:
-- Write the revocation event durably to the independent authority **before** applying the local database's one-way REVOKED transition.
-- If the external event commits but the local transition fails, the workflow remains pending and the signed-command path stays disabled until reconciliation.
-- On restore, obtain the latest authority head independently, verify a signed canonical snapshot, reconcile all post-marker revocations, and prove that pre-signed but unconsumed commands from revoked keys fail before signed-command traffic can resume.
-- A local readiness marker inside the restored database is not sufficient. The recovery gate must live outside the database rollback domain and be bound to the exact target, restore marker, release and authority head.
-- The authority signing key is distinct from Product signing keys and subject to separate custody. No provider, endpoint, schema or code mechanism is selected.
+Binding requirements:
+- Revocation is event-first: durably commit the immutable authority event before applying the local one-way REVOKED transition.
+- Before the authority event becomes effective, signed-command ingress must be quiesced and all in-flight signed-command transactions drained or conclusively fenced. The gate covers every path to the database function, not only Django.
+- If the authority event commits but local transition/verification fails, keep signed-command ingress closed and reconcile idempotently; never erase or roll back the authority event.
+- The authority journal/head is outside the product database restore domain. Snapshots are canonical, signed by a key distinct from Product command-signing keys, and freshness is verified against the latest independently discovered authority head.
+- Restore reconciliation applies every post-marker revocation and proves rejection of pre-signed, unconsumed commands before traffic resumes.
+- Recovery readiness is external, fail-closed and bound to the exact target, restore generation/marker, candidate release and authority head. A DB-only readiness flag is insufficient.
+- Runtime and Product signer receive no authority journal, authority signing-key, recovery-gate administration or revocation-event write privileges.
 
-Required owner decisions: approve/reject Option A; approve event-first ordering; select authority provider after requirements review; approve trust bootstrap/key custody and recovery-gate enforcement; decide synchronous durability/failure-domain requirements.
+Binding contract: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`. Option comparison: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`.
 
-Detailed proposal: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`.
+Deferred decisions (not included in this approval): provider, API/transport, concrete serialization/hash/signature algorithms, trust bootstrap and authority-key ceremony, operator identities, recovery coordinator/gate enforcement implementation, replication/durability policy and operational SLOs. Resolve these before implementation/provider commitment.
 
-DM-107 remains the underlying OPEN security finding. B9 remains OPEN until the design is approved, implemented and proven in an isolated restore rehearsal. No code, SQL, migration, role/grant, key, Staging/Production, D4 or Feature Flag change is authorized. Feature Flag remains OFF.
+DM-107 remains the underlying security finding. **B9 remains OPEN** until implementation and isolated restore/concurrency rehearsal pass. This approval does not authorize code, SQL, migration, role/grant, key operation, provider provisioning, Staging/Production deployment or restore, D4, or Feature Flag enablement. Feature Flag remains OFF.
 
 *Next free decision ID: DM-109.*
