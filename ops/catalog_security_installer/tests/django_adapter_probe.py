@@ -26,6 +26,7 @@ from django.core.management import call_command  # noqa: E402
 from django.db import DatabaseError, connection, transaction  # noqa: E402
 from django.db.backends.signals import connection_created  # noqa: E402
 from django.test.utils import override_settings  # noqa: E402
+from catalog.security.signer_client import SignerRejected  # noqa: E402
 
 
 def as_runtime(sender, connection, **kwargs):
@@ -87,6 +88,8 @@ def main(mode):
             print(json.dumps({"ok": True, "product_id": product.pk}))
         except PermissionDenied:
             print(json.dumps({"ok": False, "error": "PermissionDenied"}))
+        except SignerRejected:
+            print(json.dumps({"ok": False, "error": "SignerRejected"}))
         except spc.SignedCommandRejected as exc:
             print(json.dumps({"ok": False, "error": "SignedCommandRejected", "sqlstate": exc.sqlstate}))
         return
@@ -109,6 +112,8 @@ def main(mode):
             return {"ok": True, "product_id": product.pk}
         except PermissionDenied as exc:
             return {"ok": False, "error": "PermissionDenied"}
+        except SignerRejected:
+            return {"ok": False, "error": "SignerRejected"}
         except spc.SignedCommandRejected as exc:
             return {"ok": False, "error": "SignedCommandRejected", "sqlstate": exc.sqlstate}
         except DatabaseError as exc:
