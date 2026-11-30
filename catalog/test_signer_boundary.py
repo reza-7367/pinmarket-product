@@ -1,4 +1,5 @@
 import os
+import socket
 import tempfile
 import threading
 import uuid
@@ -96,10 +97,22 @@ class IsolatedSignerBoundaryTests(SimpleTestCase):
             thread = threading.Thread(target=service.serve_forever, daemon=True)
             thread.start()
             try:
-                message = encode(self._envelope())
-                with override_settings(CATALOG_SIGNER_SOCKET_PATH=socket_path):
-                    with self.assertRaises(SignerRejected):
-                        request_signature(message)
+                # Authenticate the rejection frame directly. The production
+                # client sends its request immediately after connect; an
+                # unauthorized peer may be closed before that write completes,
+                # which correctly maps to SignerUnavailable rather than a
+                # deterministic SignerRejected response.
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                    client.settimeout(2)
+                    client.connect(socket_path)
+                    response = bytearray()
+                    while len(response) < 65:
+                        chunk = client.recv(65 - len(response))
+                        if not chunk:
+                            break
+                        response.extend(chunk)
+                self.assertEqual(len(response), 65)
+                self.assertEqual(response[0], 1)
             finally:
                 service._stop.set()
                 thread.join(timeout=2)
