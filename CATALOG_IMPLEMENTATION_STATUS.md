@@ -1797,9 +1797,9 @@ Design history: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOS
 
 No algorithms, canonical encoding, provider, registry/witness topology, replication model or implementation is selected. DM-110 architecture is approved; implementation is not authorized. No code, schema, SQL, migration, key/secret, role/grant, deployment, restore, D4 or Feature Flag action was made. B9 remains OPEN; Feature Flag remains OFF.
 
-## 36. F1 Stage 8 — B9 Registry Disaster Recovery (DM-111 proposal)
+## 36. F1 Stage 8 — B9 Registry Disaster Recovery (DM-111 approved architecture)
 
-**Status: PROPOSAL ONLY — owner approval pending; no implementation authorized.**
+**Status: APPROVED BY OWNER — binding architecture baseline; implementation remains unauthorized.**
 
 DM-111 addresses recovery of the independent monotonic checkpoint registry itself. Proposed controls require append-only continuity receipts retained outside the registry's own failure domains, independently controlled witnesses/evidence repositories, monotonic latest-head proof, quarantined restore and fail-closed behavior when witnesses disagree or latestness cannot be established.
 
