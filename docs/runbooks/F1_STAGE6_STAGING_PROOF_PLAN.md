@@ -43,3 +43,17 @@ On any stop: do not retry blindly, do not edit ledgers/keys, capture evidence, s
 
 ## 4. What these proofs do NOT cover
 Production data volumes, ledger growth, provider-specific pgsodium behaviour beyond the server tested, user-facing traffic with the flag ON, and D4. Each needs its own gate.
+
+
+## 5. Stage 8 B9 — independent authority acceptance evidence (proposal only)
+
+The following evidence is required if DM-108 Option A is approved and implemented. It is not evidence that the mechanism exists today.
+
+| ID | Proof | Procedure | Acceptance |
+|---|---|---|---|
+| S-14 | External event-first revocation | Commit a synthetic key-revocation event to the independent authority, then simulate local database transition failure | External event remains authoritative; signed-command path stays disabled; retry/reconciliation is idempotent |
+| S-15 | Snapshot anti-rollback | Test invalid signature, altered payload, stale snapshot, lower sequence, conflicting event ID and unavailable authority | Every case fails closed; restored local head is never treated as authoritative |
+| S-16 | Restore gate binding | Attempt to reuse a readiness authorization against another target, restore marker, release or authority head | Authorization is rejected; only the exact reconciled target can be marked ready |
+| S-17 | Post-marker revocation | Revoke after backup marker, restore older marker, reconcile latest external snapshot, submit pre-signed/unconsumed command | Key remains REVOKED; command rejected; no Product/history/ledger/nonce/outcome side effect |
+
+All evidence must be produced on an isolated disposable target with throw-away keys. No real Staging rehearsal is authorized by this proof plan. B9 remains OPEN until the owner approves the architecture and all applicable evidence passes.
