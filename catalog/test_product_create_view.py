@@ -23,7 +23,7 @@ class CatalogProductCreateViewTests(TestCase):
         self.assertTrue(first_id)
         second = self.client.get(url)
         self.assertEqual(second.context["form"]["command_id"].value(), first_id)
-        self.assertEqual(self.client.session["catalog_product_create_intent"]["actor_id"], self.user.pk)
+        self.assertEqual(self.client.session["catalog_product_create_intents"][str(first_id)]["actor_id"], self.user.pk)
 
     @override_settings(CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=True)
     @patch("catalog.views.create_product")
@@ -37,7 +37,7 @@ class CatalogProductCreateViewTests(TestCase):
         first = self.client.post(url, payload)
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.context["product"].pk, 123)
-        self.assertEqual(self.client.session["catalog_product_create_intent"]["category_id"], self.category.pk)
+        self.assertEqual(self.client.session["catalog_product_create_intents"][command_id]["category_id"], self.category.pk)
 
         replay = self.client.post(url, payload)
         self.assertEqual(replay.status_code, 200)
@@ -66,6 +66,19 @@ class CatalogProductCreateViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 400)
         create.assert_not_called()
+
+    @override_settings(CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=True)
+    def test_multiple_form_intents_remain_independent_in_one_session(self):
+        url = reverse("catalog:product_create")
+        first = self.client.get(url)
+        first_id = str(first.context["form"]["command_id"].value())
+        second = self.client.get(url + "?new=1")
+        second_id = str(second.context["form"]["command_id"].value())
+        self.assertNotEqual(first_id, second_id)
+        refreshed_first = self.client.get(url + "?intent=" + first_id)
+        self.assertEqual(str(refreshed_first.context["form"]["command_id"].value()), first_id)
+        self.assertIn(first_id, self.client.session["catalog_product_create_intents"])
+        self.assertIn(second_id, self.client.session["catalog_product_create_intents"])
 
     @override_settings(CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=False)
     def test_route_fails_closed_while_feature_flag_is_off(self):
