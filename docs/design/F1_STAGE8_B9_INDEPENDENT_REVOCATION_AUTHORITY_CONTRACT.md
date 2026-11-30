@@ -173,7 +173,11 @@ The following are not selected by this architecture approval and must be resolve
 
 These choices must satisfy this contract and undergo security review. Any change weakening append-only history, monotonic revocation, event-first ordering, fencing, independent freshness, or fail-closed recovery requires explicit owner re-approval.
 
-## 12. Current status
+## 12. Related proposal — DM-110 journal integrity and freshness
+
+A separate proposal addresses tamper-evident event chaining and independently anchored journal-head freshness: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. It is pending owner approval and does not modify this approved DM-108 contract unless and until the owner approves its additional invariants. In particular, synchronous checkpoint-receipt ordering is not yet a binding requirement.
+
+## 13. Current status
 
 **Architecture: APPROVED. Implementation: NOT STARTED / NOT AUTHORIZED. Operational rehearsal: OPEN. B9: OPEN.**
 
