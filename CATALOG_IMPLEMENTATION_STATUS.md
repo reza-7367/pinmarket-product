@@ -1686,3 +1686,19 @@ The last full Catalog/Measurement PostgreSQL regression remains run #157 (`45031
 ### Current hard boundary
 
 CATALOG_SIGNED_PRODUCT_CREATE_ENABLED remains **OFF**. D4 has **not** been executed. Stage 7 acceptance does not authorize Staging/Production deployment. No production key, credential, role/grant, database, migration or deployment change is authorized by the B5/B8 architecture approval.
+
+
+## 29. B6 — Retention and capacity (updated 2026-11-30)
+
+**Policy baseline confirmed; evidence-based capacity closure remains open.**
+
+- Command ledger, nonce ledger and command outcomes remain online; no automatic cleanup/deletion (reaffirmation of D-F1-7).
+- key_audit_log remains append-only and has no automatic deletion (B5-D4 / DM-100).
+- No arbitrary TTL or calendar retention period is invented. Envelope validity is not a record-retention period.
+- Archive/partitioning is not authorized in Phase 1 and requires a separate design and explicit owner approval preserving global command_id uniqueness, nonce non-reuse, replay recovery, audit integrity and restore/rollback.
+
+Policy: docs/runbooks/F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md.
+
+Remaining B6 evidence: measured real-schema table/index baseline; representative sustained and burst load test; growth forecast; DBA/platform confirmation for database/WAL/backup capacity; separate backup/PITR policy; and B9 restore evidence. B7 thresholds and scale-up/stop actions must be derived from measured data.
+
+No cleanup, archive, partition, SQL, migration, role/grant or deployment action was performed. Feature Flag remains OFF; D4 remains unexecuted.
