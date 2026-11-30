@@ -1,6 +1,6 @@
 # F1 Provisioning Runbook — Historical Installer v1 Notes
 
- > **HISTORICAL DOCUMENT — DO NOT USE AS THE CURRENT EXECUTION RUNBOOK.** This file describes Installer v1 and contains version-specific statements that predate Stage 7. The current package is Installer v5 and signed-command verification is functionally verified on PostgreSQL 18 / the real Django-migrated schema. For current architecture and preflight use `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`, `docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md`, and `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`. Real Staging/Production remains untouched; Feature Flag OFF; D4 not executed.
+> **HISTORICAL DOCUMENT — DO NOT USE AS THE CURRENT EXECUTION RUNBOOK.** This file describes Installer v1 and contains version-specific statements that predate Stage 7. The current package is Installer v5 and signed-command verification is functionally verified on PostgreSQL 18 / the real Django-migrated schema. For current architecture and preflight use `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`, `docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md`, and `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`. Real Staging/Production remains untouched; Feature Flag OFF; D4 not executed.
 
 Package: `ops/catalog_security_installer/` (see its `README.md` for the contract). Design reference: frozen F1 design
 v4.1 plus `F1_SIGNED_PRODUCT_CREATE_PRODUCTION_PATH_ERRATA_001.md`.
