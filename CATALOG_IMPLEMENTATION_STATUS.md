@@ -1859,3 +1859,11 @@ Registry CAS must be linearizable per authority generation. Registry and both Wi
 Any unknown result, unavailable/lost Witness, missing receipt or conflict remains unresolved and fail-closed. Permanent Witness loss requires independently verified restoration of that exact history; otherwise the authority generation stays disabled and any re-genesis requires DM-109/DM-111 and separate approval.
 
 Architecture-level DM-113 choices are CLOSED. Provider, infrastructure, concrete crypto suite, SLO/RTO/RPO, named operators and isolated acceptance evidence remain implementation/operational gates. B9 remains OPEN pending implementation and proof. No implementation or operational action is authorized; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+## 41. F1 Stage 8 — DM-114 approved Root Trust Governance
+
+**DM-114 APPROVED BY OWNER VIA EXPLICIT DELEGATION (2026-11-30).** Root custody is 2-of-3 independent custodians plus observer. Separate ERA is 2-of-3 independent recovery trustees plus observer, with no personnel overlap; ERA can authorize only Root re-anchoring. ERA trust is independently pinned at bootstrap and fingerprint-verified through two controlled channels. ERA loss/compromise has no self-replacement; affected authority generation remains disabled unless separate DM-111 re-genesis approval is granted.
+
+Emergency re-anchor requires gate closure/quiescence, evidence preservation, ERA quorum, new Root ID under Root quorum, independent fingerprint verification, atomic verifier trust-store update, monotonic manifest, authority-state rebuild/verification against journal/Registry/two Witnesses, isolated acceptance and separately authorized reopening. Manifest authenticity derives from pinned trust, not transport. Partial trust-store updates and rollback fail closed.
+
+Contract: `docs/design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md`. DM-109 refined, not weakened. Concrete crypto/threshold technology, provider, hardware, people/sites, operational targets and proof remain implementation gates. No implementation authorized. B9 OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
