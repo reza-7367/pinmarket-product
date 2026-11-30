@@ -1,9 +1,7 @@
 """Stage 5 acceptance: the REAL Django adapter (catalog.services.signed_product_create) against the REAL installed schema,
 connected as the Runtime role (pinmarket_runtime). CI-only (needs Django, GDAL, PostGIS, pgsodium); skipped everywhere else.
 
-Environment provisioning done by this test mirrors the documented Runtime grants (devtools/postgres_privilege_proof):
-USAGE on schema public and SELECT on public tables. Runtime gets NO INSERT on catalog_product here; the Product therefore can
-only have been created by consume_signed_command.
+Environment provisioning mirrors the documented Runtime grants: USAGE on schema public; SELECT on the seven read-only identity/Catalog tables; and SELECT/INSERT/UPDATE/DELETE only on django_session for Django's DB-backed session engine. Runtime gets NO INSERT on catalog_product here; Product creation therefore must use consume_signed_command.
 """
 import json
 import os
@@ -53,7 +51,7 @@ class RealDjangoAdapterTests(DbCase):
                             "SELECT catalog_security.transition_key_status('k1', 'ACTIVE', 'django adapter test');",
                    session_user=OPERATOR, role=KEY_ADMIN)
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        # B4: the VERSIONED operations procedure (staging/provision_runtime_v1.sql) -- exactly 7 SELECT grants, no DML, nothing revoked
+        # B4: versioned Runtime procedure -- seven domain/identity SELECT grants plus narrowly scoped Django session DML
         proc = subprocess.run([h.PSQL, "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", self.db, "-f",
                                str(REPO / "ops" / "catalog_security_installer" / "staging" / "provision_runtime_v1.sql")],
                               capture_output=True, text=True)
