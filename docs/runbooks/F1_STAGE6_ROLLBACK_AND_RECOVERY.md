@@ -40,10 +40,10 @@ Then remove the private seed from the application secret store and rotate per `F
 Use only when the database state itself must return to before step 7 (e.g. the Installer was bypassed, or data corruption is suspected).
 1. Flag OFF (R-1); stop application writers.
 2. Restore the backup/PITR marker recorded in checklist step 2 **into a new database**, never over the failing one.
-3. On the restored database run `installer verify` (it must report the pre-install state) and the legacy smoke test.
-   **UPDATE (Stage 7): F-B is resolved by Installer v5** (exact allow-list of the five approved restore forms; see `F1_STAGE7_FB_RESTORE_CHECK_REPORT.md`). With the v5 package a restored copy verifies and `VERIFY NOTE` lists the accepted forms; the frozen v4 package still reports the drift below.
-   **Drill finding F-B (Stage 6, proven on a disposable PG16 copy by `test_stage6_drills.py`):** `pg_dump -Fc` / `pg_restore` round-trips the schema, data, roles' ownership and the ledgers, but `pg_restore` flattens nested ANDs in CHECK expressions, so Installer v4 `verify` reports *textual* "constraint definitions drift" on exactly four tables (parenthesisation only, semantics identical). Until a later Installer version compares constraints normalised, treat precisely that drift on a restored copy as expected, **review the verify output line by line**, and fail on anything else. This is a finding for an owner decision; the Installer was not changed.
-4. Repoint the application; keep the failed database for forensics.
+3. Select and record one of the two distinct recovery targets:
+   - **Pre-install marker:** `installer verify` is expected to report that the database is not installed; do not treat this expected state as a clean installed-state verification. R-4 is a separate approved reinstall step.
+   - **Installed-state marker:** run Installer v5 `verify`; it must exit 0. The v5 verifier accepts exactly the five approved CHECK-expression renderings and reports them in its VERIFY NOTE; any other drift fails. See `F1_STAGE7_FB_RESTORE_CHECK_REPORT.md` and `test_stage6_drills.py`.
+4. Repoint the application only after the selected recovery target passes the applicable acceptance checks; keep the failed database for forensics.
 **Limits:** everything written after the marker is lost, including any ledger rows and Products created after it; cluster-global roles are **not** part of a database restore — they must be inspected (`privilege_census.sql` section 1/2) and reconciled by the DBA; the Installer will not repair them.
 
 ### R-4 Re-install after a rollback
@@ -56,3 +56,12 @@ Execute R-1, R-2 (on a throw-away key) and R-3 (on a restored copy) once, record
 * No automatic downgrade; the only path back is restore.
 * Ledgers and key audit are permanent evidence; there is no purge and no retention policy defined yet (Blocker B6).
 * The Installer never repairs drift: if `verify` fails, the fix is a reviewed, explicit change or a restore — not a script that "makes it pass".
+
+
+## 6. Stage 8 B9 security clarification — post-marker revocation
+
+A database restore can roll the key registry and `key_audit_log` back to the selected marker. Therefore a key revoked after that marker may appear ACTIVE in the restored database unless the later revocation is independently recovered and re-applied. Removing its private seed from Secret Manager prevents new signatures but does not alone prove that already-signed, unconsumed commands will fail verification against a restored ACTIVE public key.
+
+**Do not assume this gap is solved.** The independent revocation source and restore-time reconciliation contract are not yet selected or proven. B9 remains OPEN until the owner approves that contract and an isolated test demonstrates that a post-marker revoked key remains rejected after restore.
+
+The complete protocol, including the two restore modes and post-restore tests, is in `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
