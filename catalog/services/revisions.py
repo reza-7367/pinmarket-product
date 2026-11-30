@@ -212,7 +212,7 @@ def create_product(*, category_id, actor=None, command_id=None):
         from catalog.services.signed_product_create import create_product_signed
 
         if command_id is None:
-            return create_product_signed(category_id=category_id, actor=actor)
+            raise ValidationError("command_id is required when signed Product creation is enabled.")
         return create_product_signed(category_id=category_id, actor=actor, command_id=command_id)
 
     category = Category.objects.select_for_update().get(pk=category_id)
