@@ -350,6 +350,6 @@ The owner approved a provider-neutral architecture addressing journal tampering,
 
 The proposed revocation ordering requires both durable journal append and independent checkpoint receipt before the event is declared effective and local REVOKED projection proceeds. Restore verifies the entire journal through the latest independently discovered registry head. Any mismatch or unavailable registry fails closed.
 
-Proposal: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`.
+Design history: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. Binding approved contract: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md`.
 
 **Status: ARCHITECTURE APPROVED; implementation not authorized.** Hash/signature algorithms, canonical serialization, registry-vs-witness topology, replication/durability model, provider and implementation remain open. No implementation or operational action is authorized. B9 remains OPEN.
