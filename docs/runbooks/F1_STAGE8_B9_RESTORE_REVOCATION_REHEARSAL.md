@@ -105,3 +105,14 @@ Until then: **B9 OPEN — disposable mechanism tests are not Staging acceptance.
 - `docs/runbooks/F1_STAGE6_STAGING_PROOF_PLAN.md`
 - `docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md`
 - PostgreSQL 18 `pg_dump` and `pg_dumpall` documentation: https://www.postgresql.org/docs/18/app-pgdump.html and https://www.postgresql.org/docs/18/app-pg-dumpall.html
+
+
+## 7. Candidate independent authority design (DM-108 — not approved)
+
+The companion proposal `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md` recommends, subject to owner approval, an independent append-only revocation journal, canonical authority-signed snapshots and a restore gate outside the product database's rollback domain.
+
+The required event ordering is external durable revocation event first, local one-way database transition second. If the local transition fails after the external event commits, the operation remains pending and the signed-command path stays disabled until reconciliation. During restore, the recovery coordinator must obtain the latest authority head independently, verify the signed snapshot, reconcile every post-marker revocation and prove that pre-signed/unconsumed commands from revoked keys are rejected.
+
+A readiness bit stored only in the restored database is not a sufficient gate. The external gate must be bound to the exact target, restore marker, release and authority head. The authority signing key must be separate from Product signing keys. Provider, trust bootstrap, storage schema, endpoint and implementation are intentionally not selected.
+
+This is a proposal, not an approved contract. B9 remains OPEN until the owner approves the design, implementation gates are defined and the isolated rehearsal passes.
