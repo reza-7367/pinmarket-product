@@ -1,6 +1,6 @@
-# F1 Stage 8 — DM-113 Proposal: Registry/Witness Commit, Retry and Reconciliation Protocol
+# F1 Stage 8 — DM-113 Approved Contract: Registry/Witness Commit, Retry and Reconciliation Protocol
 
-**Status:** NON-BINDING TECHNICAL PROPOSAL — owner approval required before it becomes a binding contract.  
+**Status:** APPROVED ARCHITECTURE CONTRACT — owner approval recorded 2026-11-30. Implementation remains separately gated.  
 **Scope:** Detailed protocol for the approved DM-112 Option C direction. This document does not authorize implementation or operations.
 
 ## 1. Purpose and governing invariants
@@ -132,20 +132,65 @@ This proposal does not permit local projection or a successful API response to s
 16. Separation-of-duties tests prove no single Product/Runtime/signer identity can alter both sides or bypass the gate.
 17. Audit/log redaction and retention tests prove no private key material or sensitive payload leakage and no automatic deletion.
 
-## 10. Decisions deliberately left open
+## 10. Owner-approved resolution of architecture decisions
 
-- Whether the Registry exposes a durable operation lookup API or an equivalent authenticated query interface.
-- Exact receipt schema, canonical serialization and cryptographic algorithms.
-- Witness quorum/count and how independent failure domains are evidenced.
-- Linearizability mechanism and storage durability guarantees.
-- Handling of permanent loss of a PREPARED witness record after Registry commit.
-- Whether and how an unresolved advancement can be terminally reconciled if one system is permanently unavailable.
-- Coordinator identity, deployment, access policy, monitoring, SLO/RTO/RPO and named operators.
+The following choices are binding architecture decisions for DM-113. They resolve the design-level open items; they do not select a vendor or authorize implementation.
 
-These require threat modelling, provider-neutral failure analysis and owner review. No numeric or vendor choice is implied.
+### 10.1 Witness count and acceptance rule — TWO-OF-TWO
+
+- Phase 1 requires **two independently administered Witness domains**.
+- Both Witnesses must durably record PREPARED before the Registry CAS is attempted.
+- After the Registry commits, both Witnesses must independently verify the same Registry commit receipt and durably record COMMITTED.
+- Final success requires the exact matching PREPARED and COMMITTED evidence from **both of the two Witnesses**. There is no 1-of-2 fallback, majority fallback, degraded success or automatic substitution.
+- If either Witness is unavailable, contradictory, rolled back or cannot prove the exact operation, the advancement remains unresolved and the Recovery Gate stays closed for the affected authority generation.
+- This is an intentional safety-over-availability choice. It is not a Byzantine consensus protocol; trust comes from independently administered failure domains, separation of duties, authenticated evidence and fail-closed behavior. A future change to witness count or acceptance rule requires a new explicit owner decision and threat model.
+
+### 10.2 Stable lookup and canonical request
+
+- Registry and each Witness MUST support authenticated, durable lookup by advancement_id, including the exact canonical request digest and terminal/non-terminal evidence state.
+- Request and receipt data MUST use a versioned deterministic canonical serialization with domain-separated digests/signatures. The exact encoding library and cryptographic suite are implementation selections subject to security review; no bespoke algorithm is permitted.
+- Unknown protocol versions, non-canonical encodings, unsupported algorithms, ambiguous fields or signature-purpose mismatch fail closed.
+
+### 10.3 Registry consistency and durable acknowledgement
+
+- Registry advancement MUST provide linearizable compare-and-set per authority generation. A provider or storage system that cannot document and demonstrate this property is ineligible.
+- Registry commit acknowledgement is valid only after durable commit and authenticated read-after-write verification of the exact advancement_id, request digest, predecessor and candidate head.
+- Each Witness must provide append-only durable PREPARED/COMMITTED evidence and authenticated read-after-write verification. A mere successful API response without durable evidence is insufficient.
+- No cross-system atomicity is assumed. The two-Witness protocol is a sequence of independently durable steps.
+
+### 10.4 Permanent loss and unresolved operations
+
+- A committed Registry advancement without both Witness COMMITTED receipts is never promoted to success by timeout, operator assertion or reconstruction from the Registry alone.
+- If a Witness is temporarily unavailable, retry the exact advancement_id and immutable request after service recovery.
+- If a Witness is permanently lost, recover it only from independently verified evidence that proves its exact monotonic history. Do not fabricate, backdate or copy a COMMITTED receipt from the other Witness.
+- If both Witnesses cannot be restored to a verifiable consistent state, the operation remains unresolved, the gate remains closed and the authority generation cannot resume signed-command readiness. Any replacement trust domain or emergency re-genesis requires a separate new-generation procedure under DM-109/DM-111, invalidation of prior-generation keys/commands and explicit approval. No silent witness replacement is allowed.
+
+### 10.5 Terminal reconciliation rule
+
+- A PREPARED operation may be treated as not committed only when the authoritative Registry provides independently verifiable proof that no matching advancement_id committed, its head remains exactly at the expected predecessor, and neither Witness has a conflicting COMMITTED receipt.
+- An unknown Registry outcome is not a negative result. If Registry is unavailable or evidence is incomplete, remain pending and fail closed.
+- Once Registry commit is proven, the operation can only complete through both Witness COMMITTED receipts; it cannot be aborted or replaced with another advancement_id.
+- Conflicting heads, duplicate sequence with different digest, receipt disagreement, generation mismatch or missing predecessor evidence trigger quarantine and incident handling.
+
+### 10.6 Coordinator and separation of duties
+
+- Use a dedicated non-human reconciliation coordinator identity.
+- It may submit/retry the same immutable advancement request and perform authenticated read/verification. It MUST NOT administer Registry storage, Witness trust/retention, Root trust, journal history, signing keys or Recovery Gate policy.
+- Registry and Witness administration remain separate; no shared privileged identity or credential may administer both.
+- Product Runtime, Django workers, Product signer and journal writer remain unable to mutate Registry or Witness state.
+- Monitoring must alert on unresolved age, retry volume, unavailable Witness, Registry CAS conflict, receipt mismatch and gate-closed state. Numeric thresholds, SLO/RTO/RPO and named on-call operators are operational rollout gates to be derived from measured service characteristics, not guessed here.
+
+### 10.7 Architecture closure versus implementation gates
+
+The architecture-level protocol choices above are now closed by owner approval. Provider, cloud account, storage technology, geography, concrete serialization/cryptographic suite, coordinator deployment, operational SLO/RTO/RPO, named operators and recovery rehearsal evidence remain implementation/operational qualification gates. They do not reopen the approved safety invariants and must not be silently selected by implementation teams.
 
 ## 11. Status and authorization
 
-**DM-113 is a NON-BINDING TECHNICAL PROPOSAL.** DM-111 and DM-112 remain approved. DM-108/109/110 remain binding. B9 remains OPEN.
+**DM-113 APPROVED BY OWNER — binding architecture contract.** DM-111 and DM-112 remain approved. DM-108/109/110 remain binding. B9 remains OPEN.
 
 This proposal does not authorize code, schema, SQL, migration, roles/grants, key or secret generation/provisioning, provider selection, infrastructure provisioning, deployment, restore, D4 or Feature Flag changes. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+
+## 12. Approval record
+
+The owner explicitly delegated approval and closure of the DM-113 architecture decisions to the architecture lead on 2026-11-30. The conservative two-of-two witness rule and fail-closed unresolved-operation policy above are recorded as approved decisions. This approval does not authorize implementation, provider selection, key/secret operations, deployment, restore, D4 or Feature Flag changes. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
