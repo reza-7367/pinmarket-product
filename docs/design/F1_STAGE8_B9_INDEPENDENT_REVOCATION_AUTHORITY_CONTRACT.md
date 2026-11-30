@@ -164,7 +164,7 @@ The following are not selected by this architecture approval and must be resolve
 - authority provider and hosting/failure domains;
 - authority API/transport and authentication mechanism;
 - canonical encoding and concrete digest/signature algorithms;
-- trust-anchor bootstrap, rotation, backup and recovery ceremony (see the separate DM-109 proposal, pending approval);
+- trust-anchor bootstrap, rotation, backup and recovery ceremony (binding trust hierarchy approved by DM-109; see `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_CONTRACT.md`; implementation selections remain deferred);
 - exact operator/approver/observer identities and authorization policy;
 - recovery coordinator implementation and external gate enforcement point;
 - journal replication and durability acknowledgement policy;
