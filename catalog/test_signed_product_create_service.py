@@ -75,7 +75,7 @@ class SignedProductCreateAdapterTests(TestCase):
         for module in (signed_product_create, revisions):
             self.assertNotIn("lock_product_create_authority", inspect.getsource(module))
         source = inspect.getsource(signed_product_create)
-        self.assertEqual(set(re.findall(r"FROM\\s+catalog_security\\.(\\w+)", source)), {"consume_signed_command"})
+        self.assertEqual(set(re.findall(r"FROM\s+catalog_security\.(\w+)", source)), {"consume_signed_command"})
 
     def test_nonce_and_correlation_are_deterministic_per_command(self):
         a, b = uuid.uuid4(), uuid.uuid4()
