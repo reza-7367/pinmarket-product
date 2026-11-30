@@ -107,15 +107,15 @@ Until then: **B9 OPEN — disposable mechanism tests are not Staging acceptance.
 - PostgreSQL 18 `pg_dump` and `pg_dumpall` documentation: https://www.postgresql.org/docs/18/app-pgdump.html and https://www.postgresql.org/docs/18/app-pg-dumpall.html
 
 
-## 7. Candidate independent authority design (DM-108 — not approved)
+## 7. Approved independent authority architecture (DM-108)
 
-The companion proposal `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md` recommends, subject to owner approval, an independent append-only revocation journal, canonical authority-signed snapshots and a restore gate outside the product database's rollback domain.
+The owner has approved the provider-neutral Option A architecture: an independent append-only revocation journal, canonical authority-signed snapshots and an external recovery gate outside the product database's rollback domain. The binding contract is `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`; the option comparison is retained in `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`.
 
 The required event ordering is external durable revocation event first, local one-way database transition second. If the local transition fails after the external event commits, the operation remains pending and the signed-command path stays disabled until reconciliation. During restore, the recovery coordinator must obtain the latest authority head independently, verify the signed snapshot, reconcile every post-marker revocation and prove that pre-signed/unconsumed commands from revoked keys are rejected.
 
 A readiness bit stored only in the restored database is not a sufficient gate. The external gate must be bound to the exact target, restore marker, release and authority head. The authority signing key must be separate from Product signing keys. Provider, trust bootstrap, storage schema, endpoint and implementation are intentionally not selected.
 
-This is a proposal, not an approved contract. B9 remains OPEN until the owner approves the design, implementation gates are defined and the isolated rehearsal passes.
+The architecture is approved, but provider selection, implementation, operational controls and isolated rehearsal remain open. B9 remains OPEN until implementation gates are met and the isolated restore/concurrency rehearsal passes.
 
 
 **Concurrency control for any future revocation workflow:** before the independent authority records a revocation as effective, signed-command ingress must be quiesced and in-flight signed-command transactions drained or conclusively fenced. Otherwise a command could be accepted in the interval between external event commit and the local database REVOKED transition. This gate must be outside the database restore domain. The concurrency test is mandatory before B9 closure.
