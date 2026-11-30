@@ -1749,7 +1749,7 @@ No code, SQL, migration, grant, key, server configuration, restart, Staging/Prod
 - Recovery cases are separated: a pre-install marker must restore to an uninstalled state; an installed-state backup must pass Installer v5 verification with only the documented five CHECK-expression renderings accepted.
 - A restore older than a key revocation can restore the public-key row and key audit log to their earlier state. Secret deletion alone does not prove that previously signed, unconsumed commands remain rejected.
 - The independent revocation authority architecture is now owner-approved (DM-108): external append-only journal, authority-signed snapshots and external fail-closed recovery gate. Its binding contract is `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`.
-- Trust bootstrap and authority-key custody remain a separate proposal pending approval (DM-109): `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`.
+- Trust bootstrap and authority-key custody were approved as an architecture baseline under DM-109; implementation/provider selections remain deferred. See `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_CONTRACT.md`.
 - PostgreSQL database dumps do not include cluster-global roles/tablespaces; target roles, memberships, ownership and grants require separate provider/DBA reconciliation.
 - The B9 protocol defines the disposable rehearsal, stop conditions and acceptance evidence: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
 
