@@ -7,7 +7,7 @@ import struct
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
-from .envelope import MAX_ENVELOPE_BYTES
+_MAX_SIGNER_REQUEST_BYTES = 4096
 
 
 class SignerUnavailable(RuntimeError):
