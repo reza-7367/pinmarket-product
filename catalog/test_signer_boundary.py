@@ -1,11 +1,8 @@
 import os
-import socket
 import tempfile
 import threading
-import time
 import uuid
 from pathlib import Path
-from unittest.mock import patch
 
 from django.test import SimpleTestCase, override_settings
 from nacl.signing import VerifyKey
@@ -13,7 +10,7 @@ from nacl.signing import VerifyKey
 from catalog.security.envelope import encode
 from catalog.security.product_create import build_product_create_envelope
 from catalog.security.signer_client import SignerRejected, request_signature
-from catalog.security.signer_daemon import UnixCommandSigner
+from catalog.security.signer_daemon import UnixCommandSigner, _validate_envelope
 from catalog.security.signing import Ed25519CommandSigner
 
 
@@ -27,6 +24,23 @@ class IsolatedSignerBoundaryTests(SimpleTestCase):
             key_id="catalog-test-v1", actor_id=201, category_id=10,
             authority_scope_type=3, authority_scope_id=40, command_id=uuid.uuid4(),
         )
+
+    def test_daemon_rejects_non_product_create_envelopes(self):
+        from dataclasses import replace
+        envelope = self._envelope()
+        invalid = replace(envelope, operation="ROLE_GRANT")
+        with self.assertRaises(ValueError):
+            _validate_envelope(encode(invalid), self.signer)
+
+    def test_signer_rejects_hardlinked_seed_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "seed"
+            alias = Path(directory) / "seed-alias"
+            path.write_bytes(self.seed)
+            os.chmod(path, 0o600)
+            os.link(path, alias)
+            with self.assertRaises(Exception):
+                Ed25519CommandSigner.from_seed_file(key_id="catalog-test-v1", path=str(path))
 
     def test_daemon_refuses_same_os_identity_for_signer_and_web(self):
         with tempfile.TemporaryDirectory() as directory:
