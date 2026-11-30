@@ -412,3 +412,19 @@ Protocol: `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`.
 B2/B10/B11 remain OPEN / NOT PROVEN ON REAL STAGING. This protocol does not authorize provisioning, restart, key ceremony, D4, Staging deployment or Feature Flag enablement. The flag remains OFF.
 
 *Next free decision ID: DM-107.*
+
+
+## 32. F1 Stage 8 — B9 restore-time revocation reconciliation finding (2026-11-30)
+
+**DM-107 — Post-marker key revocation recovery gap**  
+**Status: OPEN SECURITY FINDING — no recovery mechanism is approved by this entry.**
+
+A database restore to a marker older than a key revocation can restore the public-key registry and `key_audit_log` to their earlier state. A formerly revoked key may therefore appear ACTIVE in the restored database. Removing its private seed from Secret Manager prevents new signatures but does not, by itself, prove that previously signed, unconsumed commands are rejected.
+
+Required owner decision: define an independent durable source of truth for revocation events and a fail-closed reconciliation procedure that runs before the restored application or signed-command path can serve requests. The contract must cover key identifiers, ordering/idempotency, evidence integrity, access control, auditability, failure behavior and proof that no post-marker revocation is lost. Do not assume that a backup, a secret deletion or the restored database's own audit rows solve this problem.
+
+B9 remains OPEN until the owner approves the mechanism and an isolated restore test demonstrates that a key revoked after the backup marker remains rejected, including for a command signed before revocation but not yet consumed. No implementation or operational change is authorized by this finding.
+
+Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
+
+*Next free decision ID: DM-108.*
