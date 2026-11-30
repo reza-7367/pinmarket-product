@@ -9,6 +9,6 @@
     <p class="mb-1">شناسه محصول کاتالوگ: <strong dir="ltr">{{ product.pk }}</strong></p>
     <p class="mb-0">دسته‌بندی مرجع: {{ category }}</p>
   </div>
-  <a class="btn btn-outline-success" href="{% url 'catalog:product_create' %}">ایجاد هویت محصول دیگر</a>
+  <a class="btn btn-outline-success" href="{% url 'catalog:product_create' %}?new=1">ایجاد هویت محصول دیگر</a>
 </div>
 {% endblock %}
