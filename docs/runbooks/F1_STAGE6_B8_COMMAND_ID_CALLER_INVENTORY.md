@@ -49,3 +49,10 @@ No implementation, migration, database, credential, role/grant, deployment or fe
 ## 5. Source-level readiness audit (2026-11-30)
 
 Read-only inspection confirms that `catalog/services/signed_product_create.py` accepts a caller-provided command_id and derives nonce/correlation from it, but still generates a new UUID when command_id is omitted. This fallback is not evidence of a durable caller retry contract. The actual production Django form/view caller and durable retry intent remain unproven; no signed Product-management form integration is claimed. Before B8 closure, the signed entry boundary must require the caller-owned stable ID and pass the same ID through refresh, timeout, response-loss and resubmission paths. See `docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md`.
+
+
+## 6. F1-P1 implementation update (2026-11-30)
+
+A separate Catalog identity form has been implemented at `/catalog/products/create/` using `catalog.Product`; it is not the store inventory form `stores.add_product`. The form creates a UUIDv4 command identity before submission and stores actor/category-bound retry intent in the server-side DB-backed Django session. Refresh and repeated submission retain the same ID; multiple form intents can coexist; reusing an ID with a different Category is rejected. The signed adapter now requires the caller-supplied ID when the signed path is enabled.
+
+The route remains unavailable while the Feature Flag is OFF. The real-schema Runtime probe has been extended to exercise the form/session/replay path under `pinmarket_runtime`; this is a required acceptance gate because the session backend must have its existing minimum table privileges. No new role/grant has been made. CI verification is pending. B8 remains OPEN until the actual Runtime test and full acceptance suite pass. See `docs/design/F1_P1_SIGNER_AND_PRODUCT_CREATE_IMPLEMENTATION.md`.
