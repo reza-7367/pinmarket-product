@@ -1,6 +1,6 @@
 # F1 Stage 8 — B9 Trust Bootstrap and Authority Signing-Key Custody Proposal
 
-**Status: DESIGN PROPOSAL — DM-109; pending explicit owner approval.**  
+**Status: OWNER-APPROVED ARCHITECTURE BASELINE (DM-109); implementation and operational selections remain deferred.**  
 **Parent architecture:** DM-108, approved Option A independent revocation authority.  
 **Scope:** establish and maintain trust in the authority that signs revocation snapshots.  
 **Not authorized:** provider selection, key generation, secret creation, credential issuance, infrastructure, code, schema, SQL, migration, role/grant changes, deployment, restore, D4 or Feature Flag changes.
@@ -158,10 +158,10 @@ This proposal intentionally does not select:
 - the rotation overlap/cutover procedure and any time-based validity policy;
 - whether a separate independent witness/checkpoint service is required for journal-head assurance.
 
-The owner should approve or revise the trust hierarchy and safety invariants first. Provider and cryptographic mechanism selection follows only after requirements and operational evidence are reviewed.
+The owner approved the trust hierarchy and safety invariants on 2026-11-30. Provider and cryptographic mechanism selection follows only after requirements and operational evidence are reviewed.
 
 ## 11. Current status
 
-**DM-108 Option A architecture remains approved. This trust-bootstrap design is a proposal only (DM-109). B9 remains OPEN.**
+**DM-108 Option A and the DM-109 trust hierarchy/security invariants are approved. Provider/algorithm/ceremony selections and implementation remain deferred. B9 remains OPEN.**
 
 No key was generated, no secret/provider/service was provisioned, and no code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action was performed or authorized. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
