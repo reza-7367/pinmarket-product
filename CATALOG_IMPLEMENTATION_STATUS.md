@@ -1808,3 +1808,17 @@ A registry backup is not authoritative until reconciled with independent continu
 Proposal: docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md.
 
 No witness topology/quorum, provider, receipt protocol, algorithms, emergency recovery-anchor model or implementation is selected. No code, schema, SQL, migration, key/secret, role/grant, deployment, restore, D4 or Feature Flag action was performed or authorized. B9 remains OPEN; Feature Flag remains OFF.
+
+
+## 37. F1 Stage 8 — B9 Registry/Witness Topology Assessment (DM-112)
+
+**Status: NON-BINDING TECHNICAL ASSESSMENT; no topology selected.**
+
+Compared a protected Recovery Gate registry, a standalone Witness, and a hybrid registry-plus-independent-witness design. The recommended direction for detailed design is the hybrid model, because it separates readiness enforcement from the independent continuity evidence used to recover the registry. A standalone Witness remains a viable alternative; an embedded registry requires strong independently evidenced failure-domain separation.
+
+A candidate PREPARED → registry compare-and-set → witness COMMITTED → final acknowledgement sequence is documented. It is not treated as an atomic transaction and remains subject to crash, timeout, retry, concurrency and disaster-recovery tests.
+
+Assessment: docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md.
+
+DM-111 remains PROPOSAL ONLY pending explicit owner approval. No provider, witness count/quorum, algorithm, code, schema, SQL, migration, key/secret, role/grant, deployment, restore, D4 or Feature Flag action was performed or authorized. B9 remains OPEN; Feature Flag remains OFF.
+
