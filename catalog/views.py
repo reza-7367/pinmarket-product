@@ -19,17 +19,29 @@ from catalog.services.signed_product_create import SignedCommandRejected
 _SESSION_INTENT_KEY = "catalog_product_create_intent"
 
 
-def _new_form(request):
-    command_id = uuid.uuid4()
-    request.session[_SESSION_INTENT_KEY] = {
-        "command_id": str(command_id),
-        "actor_id": request.user.pk,
-        "category_id": None,
-    }
-    # Persist the server-side intent before rendering the form. The browser
-    # carries only the opaque UUID; no authorization decision is stored there.
-    request.session.save()
-    return CatalogProductCreateForm(initial={"command_id": command_id})
+def _form_for_intent(request, *, force_new=False):
+    intent = request.session.get(_SESSION_INTENT_KEY)
+    if (
+        force_new
+        or not isinstance(intent, dict)
+        or intent.get("actor_id") != request.user.pk
+    ):
+        command_id = uuid.uuid4()
+        intent = {
+            "command_id": str(command_id),
+            "actor_id": request.user.pk,
+            "category_id": None,
+        }
+        request.session[_SESSION_INTENT_KEY] = intent
+        # Persist the server-side intent before rendering the form. The browser
+        # carries only the opaque UUID; no authorization decision is stored there.
+        request.session.save()
+    else:
+        command_id = uuid.UUID(intent["command_id"])
+    initial = {"command_id": command_id}
+    if intent.get("category_id") is not None:
+        initial["category"] = intent["category_id"]
+    return CatalogProductCreateForm(initial=initial)
 
 
 @login_required
@@ -43,7 +55,7 @@ def product_create(request):
         )
 
     if request.method == "GET":
-        form = _new_form(request)
+        form = _form_for_intent(request, force_new=request.GET.get("new") == "1")
         return render(request, "catalog/product_create.html", {"form": form})
 
     form = CatalogProductCreateForm(request.POST)
