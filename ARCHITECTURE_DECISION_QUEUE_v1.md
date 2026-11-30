@@ -277,3 +277,21 @@ Detailed policy and evidence checklist: docs/runbooks/F1_STAGE6_B6_RETENTION_AND
 **Policy baseline confirmed; measurement and operational capacity closure remain open.** Required evidence: measured real-schema baseline, representative sustained/burst load test, per-table growth forecast, database/WAL/backup capacity confirmation, separate backup/PITR policy and B9 restore evidence. B7 must define alert thresholds, owners and scale-up/stop actions from measured capacity—not invented thresholds.
 
 No cleanup, archive, partition, SQL, migration, role/grant or deployment action is authorized. Feature Flag remains OFF; D4 remains a separate unexecuted gate.
+
+
+## 11. F1 Stage 8 — B7 monitoring and alerting (PROPOSAL, 2026-11-30)
+
+B7 proposes read-only observability for signed-command outcomes and idempotency/replay/conflict signals; SQLSTATE classification; Runtime privilege/Installer drift; signer health, Secret Manager access and key lifecycle; B6 record growth/capacity; lock contention, backup/restore and clock health.
+
+Guardrails:
+- expected exact replay and ordinary user authorization denial are not critical incidents;
+- 23505 must be split into command digest conflict and nonce reuse; it is not synonymous with replay;
+- no private seed, secret value, signature, envelope, raw payload or bound SQL values in telemetry;
+- no high-cardinality request IDs as metric labels;
+- no Runtime grants to protected ledger/audit tables for monitoring;
+- no automatic key revocation, cleanup, truncation, archive, D4 or Feature Flag changes from alerts;
+- capacity pressure is handled through measured scale-up/rollout hold, never deletion of B6 records.
+
+No numeric threshold, SLO, provider, paging owner or log-retention period is selected without measured workload and owner/platform confirmation. See docs/runbooks/F1_STAGE8_B7_MONITORING_AND_ALERTING.md.
+
+**Status: proposal drafted; owner approval, implementation, alert tests and operational evidence remain open.** No Staging/Production action is authorized.
