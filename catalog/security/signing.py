@@ -62,6 +62,11 @@ class Ed25519CommandSigner:
         """Public Ed25519 verification key; safe to provision in PostgreSQL."""
         return bytes(self._signing_key.verify_key)
 
+    def _sign_envelope(self, envelope: Envelope) -> tuple[bytes, bytes]:
+        """Low-level signing primitive for offline tools and the isolated daemon only."""
+        message = encode(envelope)
+        return message, self._signing_key.sign(message).signature
+
     def sign_product_create(self, envelope: Envelope) -> tuple[bytes, bytes]:
         """Sign only the fixed Product-create command contract."""
         if (
@@ -73,8 +78,7 @@ class Ed25519CommandSigner:
             or envelope.key_id != self.key_id
         ):
             raise ValueError("signer accepts only its own v1 USER Product-create envelope")
-        message = encode(envelope)
-        return message, self._signing_key.sign(message).signature
+        return self._sign_envelope(envelope)
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(key_id={self.key_id!r}, private_seed=<redacted>)"
