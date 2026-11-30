@@ -41,3 +41,10 @@ Run `ops/catalog_security_installer/staging/clock_check.py --samples 7 --max-ske
 * Access: the seed is readable only by the dedicated signing-component identity. Django Web Workers, Runtime DB identity and general application processes must not read or hold it. Operators/DBAs do not need routine seed access after the ceremony.
 * Audit: every secret creation/rotation is recorded in the change record with who/when; key status changes are audited by the database (`key_audit_log`).
 * Separation: Staging and production never share any secret, key id, or database role password.
+
+
+## 5. Independent revocation authority — proposed, not approved (DM-108)
+
+The B9 proposal recommends an independent append-only revocation journal and signed snapshots, separate from the Product signing-key Secret Manager and outside the product database backup/restore domain. The authority snapshot-signing key is a distinct key purpose; it must not be the Product-command signing key or be accessible to the dedicated Product signer.
+
+No provider, storage mechanism, authority key, trust bootstrap or operator workflow has been selected. Do not create credentials, secrets, buckets, services or keys from this proposal. See `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`.
