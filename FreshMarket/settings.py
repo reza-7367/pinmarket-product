@@ -40,7 +40,10 @@ CATALOG_SIGNED_PRODUCT_CREATE_ENABLED = (
     os.environ.get("CATALOG_SIGNED_PRODUCT_CREATE_ENABLED", "0") == "1"
 )
 CATALOG_SIGNING_KEY_ID = os.environ.get("CATALOG_SIGNING_KEY_ID")
-CATALOG_SIGNING_PRIVATE_KEY_HEX = os.environ.get("CATALOG_SIGNING_PRIVATE_KEY_HEX")
+# Non-secret local IPC path. The web process never receives signing key material.
+CATALOG_SIGNER_SOCKET_PATH = os.environ.get(
+    "CATALOG_SIGNER_SOCKET_PATH", "/run/pinmarket-catalog-signer/command.sock"
+)
 
 LOGIN_URL = 'accounts:login'
 
