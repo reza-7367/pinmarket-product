@@ -163,3 +163,17 @@ Proposed rehearsal cases:
 **Stop conditions:** no unique latest head; missing or conflicting receipts; witness disagreement; invalid trust manifest/signature; journal/registry mismatch; incomplete revocation reconciliation; inability to prove prior-generation key/command invalidation. In any such case, preserve evidence, keep the gate closed and do not re-enable signed-command ingress.
 
 The witness count/quorum, topology, receipt protocol, emergency re-genesis ceremony and provider remain open. Do not run this rehearsal against Staging or Production based on this proposal.
+
+## 11. DM-113 protocol rehearsal additions (design-only)
+
+Before any implementation approval, add isolated fault-injection coverage for:
+- crash/lost response at Witness PREPARED, Registry CAS commit and Witness COMMITTED boundaries;
+- same `advancement_id` retry and changed-payload conflict;
+- Registry commit with unavailable Witness and unknown Registry outcome;
+- single-flight enforcement while an advancement remains unresolved;
+- coordinator restart and exact-request reconciliation;
+- concurrent competing candidates and stale/forked receipt rejection;
+- permanent loss/restore of either side without self-bootstrap;
+- final revocation acknowledgement only after durable journal, Registry and Witness evidence.
+
+For every ambiguous state, the expected outcome is quarantine/closed gate, preserved evidence and no manual sequence reset. These are proposed acceptance criteria, not permission to run a rehearsal against Staging or Production. DM-113 remains pending owner approval.
