@@ -135,4 +135,4 @@ The exact two-person ceremony, approver identities and authority key custody rem
 - Confirm event-first revocation ordering and the required operator/observer ceremony.
 - Decide whether the independent journal must be synchronously replicated to a second failure domain before event commit is acknowledged.
 
-Until these decisions and proofs are complete: **DM-108 is a proposal only; B9 remains OPEN.** No schema, SQL, migration, code, key, role/grant or deployment change is authorized.
+Option A is approved as the provider-neutral architecture baseline. The binding contract is `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`. Provider, trust bootstrap, recovery-gate enforcement implementation and durability policy remain deferred. B9 remains OPEN until implementation and isolated restore/concurrency proof pass. No schema, SQL, migration, code, key, role/grant or deployment change is authorized.
