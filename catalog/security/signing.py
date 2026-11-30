@@ -42,6 +42,8 @@ class Ed25519CommandSigner:
                 raise SignerConfigurationError("signer seed must be a regular file")
             if info.st_uid != os.geteuid():
                 raise SignerConfigurationError("signer seed file must be owned by the signer identity")
+            if info.st_nlink != 1:
+                raise SignerConfigurationError("signer seed file must not have additional hard links")
             if stat.S_IMODE(info.st_mode) & 0o077:
                 raise SignerConfigurationError("signer seed file permissions must exclude group and other access")
             with os.fdopen(fd, "rb", closefd=False) as stream:
