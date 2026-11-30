@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}ایجاد هویت محصول{% endblock %}
+
+{% block content %}
+<div class="container py-5" dir="rtl" style="max-width: 680px;">
+  <div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-4">
+      <h1 class="h4 fw-bold mb-3">ایجاد هویت محصول در کاتالوگ</h1>
+      <p class="text-muted">این فرم هویت مرجع محصول را در کاتالوگ PinMarket ایجاد می‌کند؛ با ثبت کالای قابل فروش و موجودی فروشگاه متفاوت است.</p>
+      <form method="post">
+        {% csrf_token %}
+        {{ form.command_id }}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="mb-3">
+          <label class="form-label fw-bold" for="{{ form.category.id_for_label }}">{{ form.category.label }}</label>
+          {{ form.category }}
+          {% for error in form.category.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+        </div>
+        <button class="btn btn-success px-4" type="submit">ایجاد هویت محصول</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
