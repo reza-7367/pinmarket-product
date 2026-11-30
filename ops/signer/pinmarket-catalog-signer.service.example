@@ -1,0 +1,34 @@
+# Example only — adapt paths and numeric UID/GID to the deployment.
+# The secret file must be provisioned by the platform Secret Manager as a
+# signer-owned 0600 file. Never put seed bytes in Environment= or EnvironmentFile=.
+[Unit]
+Description=PinMarket Catalog Product-create command signer
+After=local-fs.target
+Before=pinmarket-web.service
+
+[Service]
+Type=simple
+User=pinmarket-signer
+Group=pinmarket-web
+WorkingDirectory=/opt/pinmarket/app
+RuntimeDirectory=pinmarket-catalog-signer
+RuntimeDirectoryMode=0750
+UMask=0007
+ExecStart=/opt/pinmarket/venv/bin/python -m catalog.security.signer_daemon --socket-path /run/pinmarket-catalog-signer/command.sock --seed-file /run/secrets/pinmarket/catalog-signing-seed --key-id catalog-product-create-v1 --allowed-uid 1101 --allowed-gid 1102
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LimitCORE=0
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX
+ReadOnlyPaths=/run/secrets/pinmarket/catalog-signing-seed
+ReadWritePaths=/run/pinmarket-catalog-signer
+
+[Install]
+WantedBy=multi-user.target
