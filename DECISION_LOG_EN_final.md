@@ -485,9 +485,9 @@ No hash/signature algorithm, canonical serialization, provider, separate-witness
 
 *Next free decision ID: DM-111.*
 
-## 36. F1 Stage 8 — DM-111 proposal: disaster recovery of the independent authority registry (2026-11-30)
+## 36. F1 Stage 8 — DM-111 approved contract: disaster recovery of the independent authority registry (2026-11-30)
 
-**Status: PROPOSAL ONLY — owner approval pending.**
+**Status: APPROVED BY OWNER — binding architecture baseline.**
 
 DM-111 addresses the remaining circularity in recovering the monotonic checkpoint registry itself. A registry cannot establish its own latest state by consulting only its journal or its own backup. The proposal requires independent append-only continuity evidence for each accepted registry advancement, independently controlled witnesses/evidence repositories, monotonic receipt verification, quarantined restore, and fail-closed behavior whenever a unique latest head cannot be proven.
 
@@ -534,9 +534,9 @@ The candidate PREPARED → registry compare-and-set → witness COMMITTED → fi
 
 **Authorization boundary:** DM-111 and DM-112 approve architecture only. No implementation, provider selection, key ceremony, infrastructure provisioning, SQL/schema/migration, roles/grants, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
-## 39. F1 Stage 8 — DM-113 Registry/Witness commit and reconciliation protocol (2026-11-30)
+## 39. F1 Stage 8 — DM-113 Registry/Witness commit and reconciliation protocol (historical proposal; superseded by Decision 40)
 
-**Status: NON-BINDING TECHNICAL PROPOSAL — owner approval pending.**
+**Historical status: PROPOSAL ONLY — superseded by owner-approved Decision 40.**
 
 DM-113 refines the approved DM-112 Option C direction without changing DM-108/109/110 or the approved DM-111 invariants. It proposes a stable `advancement_id` and immutable request, followed by durable Witness PREPARED → Registry compare-and-set commit receipt → Witness COMMITTED receipt. Final success is permitted only after all three records are independently verified.
 
@@ -549,8 +549,6 @@ Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTO
 **No implementation or operational action is authorized.** B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
 
-
-*Next free decision ID: DM-114.*
 
 ## 40. F1 Stage 8 — DM-113 approved Registry/Witness protocol (2026-11-30)
 
