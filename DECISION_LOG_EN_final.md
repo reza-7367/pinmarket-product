@@ -378,3 +378,21 @@ Stage 7 Installer v5 remains **FUNCTIONALLY VERIFIED / ACCEPTANCE READY** on the
 The retention policy baseline is now closed at architecture level. B6 is **not fully closed** until measured growth/capacity evidence, platform/DBA capacity confirmation, backup/PITR policy and B9 restore evidence are recorded. Backup retention is a separate operational policy and does not authorize deleting live security records.
 
 *Next free decision ID: DM-105.*
+
+
+## 30. F1 Stage 8 — B7 monitoring and alerting proposal (2026-11-30)
+
+**DM-105 — Monitoring and alerting architecture proposal**  
+**Status: PROPOSED — owner approval pending; not a confirmed decision.**
+
+The proposed B7 model separates security, correctness, operational reliability, signing/key custody, capacity and clock-health signals. It preserves the B5 signing boundary and B6 append-only/no-cleanup policy. Monitoring must not grant Runtime access to protected ledgers or create a second write path.
+
+The Stage 5 error taxonomy is mapped as follows: 42501 authorization/privilege denial; 22000 signature/key/window verification failure; 22023 invalid input; 23505 command digest conflict or nonce reuse (not ordinary exact replay); PM001 scope mismatch; 23503 missing Category; 25000 isolation-level violation; 40P01 deadlock. Thresholds, paging routes and SLOs must be derived from measured baselines and owner/platform approval, not guessed.
+
+Detailed proposal: docs/runbooks/F1_STAGE8_B7_MONITORING_AND_ALERTING.md.
+
+Open: owner approval of event taxonomy/severity model; monitoring/logging/paging provider; named operational owners; log retention/access policy; Secret Manager audit integration; measured thresholds; read-only observer design; alert delivery/noise tests; incident drills. B7 remains open until evidenced.
+
+The proposal does not authorize code, SQL, migrations, grants, key operations, Staging/Production actions, D4 or Feature Flag enablement. Feature Flag remains OFF.
+
+*Next free decision ID: DM-106.*
