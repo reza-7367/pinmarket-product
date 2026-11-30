@@ -498,3 +498,21 @@ Proposal: `docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md`.
 **Open for owner decision:** whether to approve these invariants; witness independence/quorum model; receipt/acknowledgement protocol; emergency re-genesis policy. No implementation/provider/topology is selected or authorized. B9 remains OPEN; Feature Flag remains OFF.
 
 *Next free decision ID: DM-112.*
+
+
+## 37. F1 Stage 8 — DM-112 registry/witness topology assessment (2026-11-30)
+
+**Status: NON-BINDING TECHNICAL ASSESSMENT — no owner decision recorded. DM-111 remains a proposal.**
+
+Compared three topology choices for the monotonic checkpoint registry and independent continuity evidence: (A) protected registry component within the external Recovery Gate, (B) standalone independent Witness, and (C) hybrid registry/enforcement point plus separately administered witness evidence.
+
+The technical recommendation is to investigate Option C (hybrid) first because it separates readiness enforcement from the independent evidence needed to recover the registry. Option B remains a credible alternative. Option A is acceptable only if its administrative, storage, backup and recovery boundaries are genuinely isolated and independent witness evidence is retained.
+
+A candidate PREPARED → registry compare-and-set → witness COMMITTED → final acknowledgement protocol is documented to address non-atomic cross-system writes. It is not claimed to be atomic or implementation-ready; crash-point, retry, concurrency and recovery tests are mandatory.
+
+Assessment: `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md`.
+
+**No topology, witness count/quorum, provider, algorithms or operational target is selected.** DM-111 approval remains pending. No implementation or operational action is authorized. B9 remains OPEN; Feature Flag remains OFF.
+
+*Next free decision ID: DM-113.*
+
