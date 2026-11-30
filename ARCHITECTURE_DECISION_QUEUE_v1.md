@@ -382,7 +382,7 @@ A candidate PREPARED → registry compare-and-set → witness COMMITTED → fina
 
 Assessment: `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md`.
 
-**Status:** technical assessment only; no owner approval or topology selection. DM-111 remains PROPOSAL ONLY. No provider, witness count/quorum, implementation or operational action is authorized. B9 remains OPEN.
+**Status:** DM-112 Option C and DM-111 are APPROVED; DM-113 further binds the Phase 1 two-Witness 2-of-2 rule. Provider, implementation and operational action remain unauthorized. B9 remains OPEN pending proof.
 
 ## 19. F1 Stage 8 — DM-111 approved; DM-112 Option C selected
 
@@ -399,7 +399,7 @@ Binding DM-111 contract and DM-112 assessment: `docs/design/F1_STAGE8_B9_REGISTR
 
 ## 20. F1 Stage 8 — DM-113 Registry/Witness commit and reconciliation protocol
 
-**Status:** NON-BINDING TECHNICAL PROPOSAL; owner approval pending.
+**Status:** APPROVED BY OWNER; binding architecture contract. (Historical status superseded by Decision 21.)
 
 Proposed sequence: stable immutable `advancement_id` → durable Witness PREPARED receipt → Registry monotonic compare-and-set and durable commit receipt → Witness COMMITTED receipt → final success only after independent verification of all records.
 
