@@ -119,3 +119,12 @@ The architecture is approved, but provider selection, implementation, operationa
 
 
 **Concurrency control for any future revocation workflow:** before the independent authority records a revocation as effective, signed-command ingress must be quiesced and in-flight signed-command transactions drained or conclusively fenced. Otherwise a command could be accepted in the interval between external event commit and the local database REVOKED transition. This gate must be outside the database restore domain. The concurrency test is mandatory before B9 closure.
+
+
+## 8. Trust bootstrap and snapshot signer verification (DM-109 — proposal pending approval)
+
+Before any future restore rehearsal can accept an authority snapshot, the verifier must obtain its root trust anchor from a separately controlled trust store, not from the Product DB, restored backup, snapshot itself or an untrusted authority endpoint. It must validate the signed trust manifest, authority identity, trust epoch, manifest sequence, key ID, snapshot-signing purpose, algorithm allow-list and key status. It must then verify the snapshot signature and independently discover the latest authority journal head. Signature validity alone is not freshness.
+
+The proposed design uses an offline root trust anchor, a separate online authority snapshot-signing key and monotonic trust epoch/head state held by the external recovery gate. Online-key rotation and compromise recovery must fail closed; a compromised online key cannot authorize its own replacement. Root-key loss/compromise requires a separately approved recovery trust ceremony. See `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`.
+
+This is a design proposal only. Do not generate keys, create secrets, provision a provider, change trust configuration or conduct a real key ceremony. Add the negative trust tests to the isolated acceptance plan only after the owner approves the trust model. B9 remains OPEN.
