@@ -512,7 +512,7 @@ A candidate PREPARED → registry compare-and-set → witness COMMITTED → fina
 
 Assessment: `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md`.
 
-**No topology, witness count/quorum, provider, algorithms or operational target is selected.** DM-111 approval remains pending. No implementation or operational action is authorized. B9 remains OPEN; Feature Flag remains OFF.
+**DM-111 and DM-112 are APPROVED.** DM-112 selects Option C; DM-113 subsequently resolves Phase 1 witness acceptance as two independently administered Witnesses with both required (2-of-2). Provider, algorithms and operational targets remain implementation gates. No implementation or operational action is authorized. B9 remains OPEN; Feature Flag remains OFF.
 
 ## 38. F1 Stage 8 — DM-111 registry disaster recovery and DM-112 hybrid topology (2026-11-30)
 
@@ -542,7 +542,7 @@ DM-113 refines the approved DM-112 Option C direction without changing DM-108/10
 
 A single unresolved advancement per authority generation is recommended to prevent overtaking. Retries reuse the same advancement_id; same ID with changed semantics is rejected. Unknown Registry outcome, unavailable Witness, missing receipt or contradictory heads never imply abort or success. Recovery must reconcile the exact original operation; uncertainty keeps the gate closed.
 
-The proposal includes crash-point behavior, a reconciliation algorithm, DM-108/110 revocation integration and mandatory acceptance tests. It intentionally leaves receipt schema/crypto, linearizability mechanism, witness count/quorum, provider, permanent-loss resolution, RTO/RPO/SLOs and named operators open.
+The proposal includes crash-point behavior, reconciliation, DM-108/110 revocation integration and mandatory acceptance tests. DM-113 approval later resolved the architecture-level witness count/quorum, linearizability requirement and permanent-loss behavior. Receipt schema/cryptographic suite implementation, provider, infrastructure, RTO/RPO/SLOs and named operators remain implementation/operational gates.
 
 Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
 
