@@ -323,12 +323,14 @@ Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. Finding 
 
 ## 14. F1 Stage 8 — B9 independent revocation authority decision (2026-11-30)
 
-**Proposed candidate: Option A — independent append-only revocation journal + signed snapshots + external restore gate.** This is not owner-approved.
+**Owner decision: APPROVED — Option A provider-neutral architecture baseline (DM-108).**
 
-The proposal compares three patterns and recommends Option A for Phase 1: an independent journal survives product-database rollback; an authority-signed snapshot exposes the current revoked-key set and monotonic head; restore reconciliation applies all post-marker revocations before signed-command traffic is authorized. Event-first ordering is mandatory: external durable event first, local one-way database transition second. If the second step fails, keep the signed path disabled and reconcile.
+The Phase 1 architecture is an independent append-only revocation journal, canonical authority-signed snapshots and an external fail-closed recovery gate. The journal/head must survive product-database rollback. Authority events are committed durably before local REVOKED projection; ingress is quiesced and in-flight signed-command transactions drained/fenced before the event becomes effective. A local transition failure leaves ingress closed until idempotent reconciliation.
 
-The gate cannot rely on a readiness bit stored only in the restored database. It must be outside the restore domain and bound to the target, restore marker, release and authoritative head. No online per-command network lookup is proposed for Phase 1; no provider, endpoint, schema or code contract is selected.
+Restore must independently discover the latest authority head, verify snapshot signature and freshness, reconcile all post-marker revocations, and prove rejection of pre-signed/unconsumed commands. Readiness authorization is external and bound to the exact target, restore generation/marker, release and authority head. Runtime and Product signer cannot administer or write the authority.
 
-Owner decisions still required: approve Option A; select provider; approve trust bootstrap and separate authority signing-key custody; approve recovery-gate enforcement; confirm durability/failure-domain requirements.
+Binding contract: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`. Option comparison: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`.
 
-Full proposal: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`. Related finding DM-107 and proposal DM-108. B9 remains OPEN; no implementation or operational change is authorized.
+**Deferred:** provider, API/transport, concrete encoding and crypto algorithms, trust bootstrap/key ceremony, named operators, recovery coordinator/gate enforcement implementation, replication/durability policy and SLOs. These remain design/implementation inputs, not approved selections.
+
+**Status:** architecture approved; implementation not authorized; isolated restore and concurrency rehearsal outstanding; B9 remains OPEN. No provider provisioning, code, SQL, migration, key/role/grant, Staging/Production action, D4 or Feature Flag enablement is authorized.
