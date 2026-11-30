@@ -149,7 +149,7 @@ def main() -> None:
             socket_mode=int(args.socket_mode, 8),
         )
         def stop(_signum, _frame):
-            service.close()
+            service._stop.set()
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
         service.serve_forever()
