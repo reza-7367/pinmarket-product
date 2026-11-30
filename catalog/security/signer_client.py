@@ -30,7 +30,7 @@ def _recv_exact(sock: socket.socket, size: int) -> bytes:
 
 def request_signature(message: bytes, *, timeout: float = 2.0) -> bytes:
     """Request one detached signature; never falls back to an in-process key."""
-    if not isinstance(message, bytes) or not 1 <= len(message) <= MAX_ENVELOPE_BYTES:
+    if not isinstance(message, bytes) or not 1 <= len(message) <= _MAX_SIGNER_REQUEST_BYTES:
         raise ValueError("signed command envelope is outside the allowed size")
     path = getattr(settings, "CATALOG_SIGNER_SOCKET_PATH", None)
     if not isinstance(path, str) or not path:
