@@ -1901,3 +1901,14 @@ Key source-level gaps:
 Latest successful PG18 workflow run: `46354693217`, tested code commit `3893ae56e70d3b33de79ca3e76d6269010bf9ad1`; all three jobs passed. The current branch HEAD `b821c33a71f1562acad1b53fafd652930a6bba02` is a documentation-only descendant of that tested code commit; no application code or Installer files changed after the tested commit.
 
 This is a read-only audit record, not implementation authorization. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`; B9 OPEN.
+
+
+## 45. F1-P1 — isolated signer and Catalog Product-create entry (2026-11-30)
+
+Implementation record: `docs/design/F1_P1_SIGNER_AND_PRODUCT_CREATE_IMPLEMENTATION.md`.
+
+- B5 code boundary added: standalone AF_UNIX signer, distinct OS UID and SO_PEERCRED caller check, signer-owned protected raw seed file, no seed in Django settings/environment, bounded Product-create-only signing protocol. No real key or service deployment.
+- B8 code boundary added: separate Catalog Product identity form at `/catalog/products/create/`, DB-backed server-side session intents, caller-owned UUIDv4 retained through refresh/retry, Category binding and changed-payload rejection. The legacy `stores.Product` form is not reused.
+- CI was expanded to test signer custody, IPC, form retry and real-schema Runtime adapter path. Verification pending at the time of this status entry.
+- Runtime session-table privileges are an explicit acceptance dependency. No role/grant change was made.
+- `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`; B5/B8 remain OPEN pending tests and Staging gates; B9 remains OPEN.
