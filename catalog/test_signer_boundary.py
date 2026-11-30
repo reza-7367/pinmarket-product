@@ -11,7 +11,7 @@ from catalog.security.envelope import encode
 from catalog.security.product_create import build_product_create_envelope
 from catalog.security.signer_client import SignerRejected, request_signature
 from catalog.security.signer_daemon import UnixCommandSigner, _validate_envelope
-from catalog.security.signing import Ed25519CommandSigner
+from catalog.security.signing import Ed25519CommandSigner, SignerConfigurationError
 
 
 class IsolatedSignerBoundaryTests(SimpleTestCase):
@@ -39,7 +39,7 @@ class IsolatedSignerBoundaryTests(SimpleTestCase):
             path.write_bytes(self.seed)
             os.chmod(path, 0o600)
             os.link(path, alias)
-            with self.assertRaises(Exception):
+            with self.assertRaises(SignerConfigurationError):
                 Ed25519CommandSigner.from_seed_file(key_id="catalog-test-v1", path=str(path))
 
     def test_daemon_refuses_same_os_identity_for_signer_and_web(self):
