@@ -124,7 +124,7 @@ These tests are proposed additions to the DM-108/DM-109 acceptance suite. They d
 
 ## 10. Open owner decisions and deferred choices
 
-This proposal asks the owner to approve or revise the integrity model and its invariants. It does not select:
+The owner approved the integrity model and its invariants on 2026-11-30. It does not select:
 - concrete hash/signature algorithms or canonical serialization;
 - whether the monotonic checkpoint registry is implemented inside the external recovery gate or as a separate witness service;
 - registry replication, quorum, durability acknowledgement and disaster-recovery topology;
@@ -136,6 +136,6 @@ Any implementation must preserve contiguous ordering, tamper evidence, independe
 
 ## 11. Current status
 
-**DM-110: PROPOSAL ONLY — owner decision required. B9 remains OPEN.**
+**DM-110 integrity/freshness architecture: APPROVED. Registry topology and mechanism selections remain deferred. B9 remains OPEN.**
 
 DM-108 and DM-109 remain approved. This proposal authorizes no implementation, provider selection, code, schema, SQL, migration, key generation, secret creation, role/grant changes, deployment, restore, D4 or Feature Flag change. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
