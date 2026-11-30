@@ -60,3 +60,10 @@ All commands run from the repository root at the reviewed commit. "SU" = bootstr
 
 ## 4. Known blockers and open items
 See `F1_STAGE6_STAGING_READINESS_REPORT.md` section "Staging blockers" (single maintained list).
+
+
+## Stage 8 B9 — additional recovery gate (proposal only)
+
+Before signed-command traffic can be enabled after any database restore, the approved recovery process must reconcile the restored key registry against the latest independent revocation authority and prove post-marker revoked keys remain rejected. The readiness authorization must be external to the restored database and bound to the exact target, restore marker, release and authority head.
+
+DM-108 Option A (independent append-only journal + signed snapshot + external restore gate) is currently a proposal only, not owner-approved or implemented. Do not create provider resources, keys or credentials from it. See `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md` and B9 proof cases S-14..S-17.
