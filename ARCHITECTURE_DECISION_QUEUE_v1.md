@@ -426,3 +426,15 @@ Owner approval recorded 2026-11-30 by explicit delegation to the architecture le
 Binding contract: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
 
 **DM-113 status:** APPROVED; architecture-level decisions CLOSED. Provider, infrastructure, concrete crypto suite, operational SLO/RTO/RPO, named operators and isolated proof remain implementation/operational gates. B9 remains OPEN pending implementation and proof. Feature Flag OFF.
+
+## 22. F1 Stage 8 — DM-114 APPROVED: Root Trust Governance and Emergency Re-anchoring
+
+**Status: APPROVED architecture contract; implementation remains gated.**
+
+- Root private-key use: 2-of-3 independent custodians plus independent observer.
+- Separate ERA: 2-of-3 recovery trustees plus independent observer; no personnel overlap with Root custodians; ERA only authorizes Root re-anchoring.
+- ERA trust material is independently pinned at bootstrap and fingerprint-verified through two controlled channels. ERA loss/compromise has no self-replacement; affected authority generation remains disabled absent separately approved re-genesis.
+- Emergency re-anchor: close gate/quiesce; preserve evidence; obtain ERA quorum; create new Root ID under Root quorum; independently verify fingerprint; atomically update verifier trust store; publish monotonic manifest; rebuild and verify authority state against journal/Registry/two Witnesses; isolated acceptance; separately authorize reopening.
+- Manifest distribution may use multiple channels; no transport is trusted as root of authenticity. Atomic trust-store update and anti-rollback are mandatory.
+
+Contract: `docs/design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md`. DM-109 refined, not weakened. Concrete cryptographic/threshold technology, provider, hardware, people/sites, operational targets and proof remain implementation gates. No implementation authorized; B9 OPEN; Feature Flag OFF.
