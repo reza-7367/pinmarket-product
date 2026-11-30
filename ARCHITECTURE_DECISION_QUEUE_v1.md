@@ -316,7 +316,7 @@ A restore marker older than a key revocation can roll the key registry and key a
 
 DM-107 records the original security finding. The owner subsequently approved the provider-neutral independent revocation authority architecture under DM-108: append-only external revocation journal, signed snapshots and external fail-closed recovery gate. The binding contract is `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`.
 
-B9 is not closed until implementation and isolated restore/concurrency proof demonstrate that post-marker revocations remain effective, including rejection of pre-signed, unconsumed commands. Trust bootstrap and authority-key custody are a separate proposal under DM-109 and remain pending approval.
+B9 is not closed until implementation and isolated restore/concurrency proof demonstrate that post-marker revocations remain effective, including rejection of pre-signed, unconsumed commands. Trust bootstrap and authority-key custody were subsequently approved as an architecture baseline under DM-109; implementation/provider selections remain deferred. See `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_CONTRACT.md`.
 
 Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. No restore, key, SQL, grant, deployment, D4 or Feature Flag action is authorized.
 
