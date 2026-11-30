@@ -452,7 +452,7 @@ Deferred decisions (not included in this approval): provider, API/transport, con
 
 DM-107 remains the underlying security finding. **B9 remains OPEN** until implementation and isolated restore/concurrency rehearsal pass. This approval does not authorize code, SQL, migration, role/grant, key operation, provider provisioning, Staging/Production deployment or restore, D4, or Feature Flag enablement. Feature Flag remains OFF.
 
-*Next free decision ID: DM-110.*
+*Next free decision ID: DM-111.*
 
 ## 34. F1 Stage 8 — B9 trust bootstrap and authority signing-key custody (2026-11-30)
 
@@ -479,7 +479,7 @@ The owner approved a provider-neutral architecture to protect the independent re
 
 For revocation completion, the proposal requires a durable journal append plus a durable independent checkpoint receipt before declaring the revocation effective and applying the local REVOKED projection. Failure keeps signed-command ingress quiesced until idempotent reconciliation. Restore must verify the complete chain through the registry's latest head; signature validity or timestamps alone are not freshness.
 
-Proposal: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`.
+Proposal and binding approved contract: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`; `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md`.
 
 No hash/signature algorithm, canonical serialization, provider, separate-witness topology, registry replication model, API or implementation is selected. DM-110 approves the integrity/freshness invariants and revocation completion ordering only. Registry topology, algorithms, serialization, provider and implementation remain deferred. No implementation is authorized. B9 remains OPEN; Feature Flag remains OFF.
 
