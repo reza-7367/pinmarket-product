@@ -448,3 +448,14 @@ The two Witnesses must use distinct administrative and infrastructure control pl
 Compromise/unverified loss of either Witness closes the gate; restore exact history only from independent evidence. If impossible, authority generation remains disabled.
 
 Contract: `docs/design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md`. Provider/accounts/regions/operators/network/storage and SLO/RTO/RPO remain qualification gates. B9 OPEN; Feature Flag OFF.
+
+
+## 24. F1 Stage 8 — DM-116 APPROVED: Final B9 execution-readiness and acceptance package
+
+**Status: APPROVED documentation/acceptance baseline; B9 implementation and proof OPEN.**
+
+Binding package: `docs/design/F1_STAGE8_B9_FINAL_EXECUTION_READINESS_AND_ACCEPTANCE_PACKAGE.md`.
+
+The package establishes the DM-108…115 traceability matrix, distinct readiness dimensions, mandatory A–J dependency sequence, 20 mandatory acceptance test families, evidence provenance, severity/exception policy and 14 mandatory B9 exit criteria. Critical/High findings block closure; no exception may weaken the approved architecture. Quantitative SLO/RTO/RPO/capacity/alert thresholds must be derived from measured usage and risk, not invented.
+
+DM-116 closes the architecture-to-acceptance documentation decision only. It does not authorize implementation, provider selection, key/secret operations, infrastructure, Staging/Production, schema/SQL/migrations, role/grants, restore, D4, deployment or Feature Flag changes. B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
