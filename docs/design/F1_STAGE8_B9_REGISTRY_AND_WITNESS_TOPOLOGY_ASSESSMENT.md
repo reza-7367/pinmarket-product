@@ -140,7 +140,7 @@ Do not choose a numeric witness count, quorum threshold, provider, cloud account
 
 ## 8. Status and authorization
 
-**DM-112 — OPTION C APPROVED BY OWNER as the architectural direction for detailed design.** The hybrid registry/enforcement point plus independently administered witness evidence is the selected direction. DM-111 is approved as a binding architecture baseline. This does not select a numeric witness count/quorum, provider, cloud account, storage technology, region, algorithm, RTO/RPO or named operator, and does not authorize implementation. DM-108/109/110 remain in force. B9 remains OPEN.
+**DM-112 — OPTION C APPROVED BY OWNER as the architectural direction for detailed design.** The hybrid registry/enforcement point plus independently administered witness evidence is the selected direction. DM-111 is approved as a binding architecture baseline. DM-113 subsequently resolves the Phase 1 witness count/acceptance rule as two independently administered Witnesses with both required (2-of-2). Provider, cloud account, storage technology, region, algorithm, RTO/RPO and named operators remain unselected; implementation is not authorized. DM-108/109/110 remain in force. B9 remains OPEN.
 
 No code, schema, SQL, migration, key/secret, role/grant, provider provisioning, restore, deployment, D4 or Feature Flag action is authorized. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
