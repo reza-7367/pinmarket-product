@@ -229,3 +229,33 @@ This approval authorizes disposable proof and additive development-branch implem
 5. Obtain explicit owner approval before production-role grants, verifier DDL integration, migrations or rollout.
 
 **Status: APPROVED — Option B for the target Runtime privilege/row-lock model.** The current signed-write proof and pgsodium compatibility proof remain disposable CI evidence only; approval of the target model is not evidence that its implementation has passed acceptance gates.
+
+
+## 9. F1 Stage 8 — owner-approved B5/B8 decisions (2026-11-30)
+
+These decisions apply only to the F1 signed Product-create workstream. They are architecture/contract approvals, not implementation or rollout approvals.
+
+### B5 — Signing-key custody (APPROVED)
+
+- **Signing boundary:** dedicated process/component and non-human identity, isolated from Django Web Workers and Runtime DB identity. It may be a separate process in the same deployment; a network microservice is not required.
+- **Secret custody:** Phase 1 platform Secret Manager; protected file/mount or in-memory retrieval; no environment-variable injection. KMS/HSM-backed non-exportable signing is a later hardening evaluation.
+- **Ceremony:** two independent operators plus an observer. Actual participants must be named before a real ceremony.
+- **Audit:** key_audit_log append-only, restricted, and never automatically deleted. Archival/access policy remains to be documented.
+- **Rotation:** no arbitrary fixed cadence. Define validity windows and rotation triggers after command-lifetime design and operational rehearsal. Compromise revocation remains immediate and one-way.
+
+Detailed runbook: docs/runbooks/F1_STAGE6_B5_KEY_CUSTODY_SECURITY_REVIEW.md.
+
+### B8 — Stable command identity (APPROVED CONTRACT)
+
+- First real caller: Django product-management form. Existing caller inventory found no production caller; integration is still pending.
+- Caller creates UUIDv4 before the first attempt and persists/reuses it unchanged through every retry.
+- Same ID + same semantic request replays; same ID + different request rejects; missing ID rejects with signed-create flag ON.
+- Authorization is re-evaluated on replay; concurrent duplicate requests create at most one business effect.
+- Future API/mobile callers reuse the same service contract. No HTTP endpoint or header is selected by this decision.
+- Durable browser retry-state design and actual-form end-to-end proof remain implementation gates.
+
+Detailed contract: docs/runbooks/F1_STAGE6_B8_COMMAND_ID_CALLER_INVENTORY.md.
+
+### Remaining Stage 8 gates
+
+B6 retention/capacity, B7 monitoring/alerting, B2/B10/B11 Staging environment preflight, B9 restore/revocation rehearsal, and D4 Runtime INSERT revocation remain open. D4 must not run before all preceding evidence and a separate explicit approval. Feature Flag remains OFF. No Staging/Production action is authorized here.
