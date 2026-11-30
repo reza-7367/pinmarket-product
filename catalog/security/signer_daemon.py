@@ -92,6 +92,7 @@ class UnixCommandSigner:
         self.server = server
 
     def _handle(self, conn: socket.socket) -> None:
+        conn.settimeout(5.0)
         try:
             raw = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, _PEER.size)
             _pid, uid, _gid = _PEER.unpack(raw)
