@@ -1789,10 +1789,10 @@ No provider, algorithms, quorum/recovery-anchor model, named custodians, trust-s
 
 ## 35. F1 Stage 8 — B9 Journal Integrity and Freshness Assurance (DM-110)
 
-**Status: PROPOSAL ONLY; owner approval, mechanism selection, implementation and proof OPEN.**
+**Status: ARCHITECTURE APPROVED (DM-110); mechanism selection, implementation and proof OPEN.**
 
 The proposal adds tamper-evident predecessor-linked journal events, signed head checkpoints and an independently retained monotonic checkpoint registry. It addresses alteration, suffix truncation, forks and stale-but-valid snapshots. Revocation would not be declared effective until both the journal append and independent head commitment are durably acknowledged; failures keep signed-command ingress quiesced until reconciliation.
 
 Document: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`.
 
-No algorithms, canonical encoding, provider, registry/witness topology, replication model or implementation is selected. DM-110 is not approved. No code, schema, SQL, migration, key/secret, role/grant, deployment, restore, D4 or Feature Flag action was made. B9 remains OPEN; Feature Flag remains OFF.
+No algorithms, canonical encoding, provider, registry/witness topology, replication model or implementation is selected. DM-110 architecture is approved; implementation is not authorized. No code, schema, SQL, migration, key/secret, role/grant, deployment, restore, D4 or Feature Flag action was made. B9 remains OPEN; Feature Flag remains OFF.
