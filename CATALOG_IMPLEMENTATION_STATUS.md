@@ -1774,3 +1774,13 @@ Binding contract: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CON
 Provider, API/transport, concrete encoding/cryptography, trust bootstrap/key ceremony, operator identities, recovery coordinator/gate implementation, replication/durability policy and SLOs remain deferred. No implementation or provider is selected.
 
 **B9 remains OPEN** pending implementation, isolated restore/concurrency rehearsal and owner review of evidence. No code, SQL, migration, role/grant, key operation, provider provisioning, Staging/Production action, D4 or Feature Flag change was made. Feature Flag remains OFF.
+
+## 34. F1 Stage 8 — B9 Trust Bootstrap and Authority Key Custody (2026-11-30)
+
+**Status: DESIGN PROPOSAL (DM-109); owner approval, provider choice, implementation and proof OPEN.**
+
+A separate trust-bootstrap proposal defines an offline root trust anchor, dedicated online authority snapshot-signing key and external monotonic trust epoch/head state. It addresses out-of-band bootstrap, signed trust manifests, authority/key-purpose binding, anti-rollback, rotation, online-key compromise and root-key recovery. The proposal keeps root custody, journal writing, snapshot signing and recovery-gate administration separated.
+
+Document: `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`.
+
+No provider, algorithms, quorum/recovery-anchor model, named custodians, trust-store transport or implementation is selected. No key or secret was generated/provisioned. No code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action was made. B9 remains OPEN; Feature Flag remains OFF.
