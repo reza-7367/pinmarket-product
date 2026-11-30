@@ -310,15 +310,15 @@ Detailed protocol: `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`.
 **Status: B2/B10/B11 OPEN / NOT PROVEN ON REAL STAGING.** No provider or version is selected. No provisioning, restart, key ceremony, D4 or Feature Flag action is authorized.
 
 
-## 13. F1 Stage 8 — B9 restore-time key revocation reconciliation (2026-11-30)
+## 13. F1 Stage 8 — B9 restore-time key revocation reconciliation (DM-107 finding; architecture resolved by DM-108)
 
 A restore marker older than a key revocation can roll the key registry and key audit log back to the pre-revocation state. Removing the private seed alone is not sufficient proof that already-signed, unconsumed commands will be rejected by a restored ACTIVE public-key row.
 
-**Open owner decision:** select an independent durable revocation source and a fail-closed, auditable reconciliation procedure that must complete before the restored signed-command path is enabled. The procedure must be idempotent, ordered, access-controlled, integrity-protected and tested against a post-marker revocation.
+DM-107 records the original security finding. The owner subsequently approved the provider-neutral independent revocation authority architecture under DM-108: append-only external revocation journal, signed snapshots and external fail-closed recovery gate. The binding contract is `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`.
 
-Do not infer this source from the restored database itself, assume Secret Manager deletion is enough, or invent a fixed mechanism. B9 is not closed until the owner approves the contract and the isolated restore proof demonstrates post-marker revocation remains effective.
+B9 is not closed until implementation and isolated restore/concurrency proof demonstrate that post-marker revocations remain effective, including rejection of pre-signed, unconsumed commands. Trust bootstrap and authority-key custody are a separate proposal under DM-109 and remain pending approval.
 
-Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. Finding recorded as DM-107. No restore, key, SQL, grant, deployment, D4 or Feature Flag action is authorized.
+Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. No restore, key, SQL, grant, deployment, D4 or Feature Flag action is authorized.
 
 
 ## 14. F1 Stage 8 — B9 independent revocation authority decision (2026-11-30)
