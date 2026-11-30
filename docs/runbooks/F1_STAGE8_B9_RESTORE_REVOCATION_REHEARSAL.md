@@ -143,4 +143,4 @@ The following checks are mandatory additions to the isolated B9 acceptance suite
 - restore older Product DB/journal copies against a newer registry head and prove post-checkpoint revocations remain effective;
 - prove registry recovery cannot bootstrap itself from the journal under examination.
 
-Proposal: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. DM-110 architecture is approved; implementation and isolated proof remain outstanding. B9 remains OPEN.
+Design history: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. Binding approved contract: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md`. DM-110 architecture is approved; implementation and isolated proof remain outstanding. B9 remains OPEN.
