@@ -370,3 +370,17 @@ The independent revocation journal and monotonic checkpoint registry now have in
 Proposal: `docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md`.
 
 **Status: PROPOSAL ONLY — owner approval pending.** No implementation or operational action is authorized. B9 remains OPEN; Feature Flag remains OFF.
+
+
+## 18. F1 Stage 8 — B9 registry and witness topology assessment (DM-112)
+
+A non-binding technical comparison has been added for three alternatives: protected registry within the Recovery Gate; standalone independent Witness; and hybrid registry/enforcement point plus independently administered continuity evidence.
+
+**Recommendation for detailed design review:** investigate hybrid Option C first; retain standalone Witness Option B as a credible alternative. Embedded Option A requires demonstrably independent administrative, storage, backup and recovery boundaries plus external continuity evidence.
+
+A candidate PREPARED → registry compare-and-set → witness COMMITTED → final acknowledgement protocol addresses partial cross-system commits. It is not assumed atomic and must pass crash/retry/concurrency/recovery tests.
+
+Assessment: `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md`.
+
+**Status:** technical assessment only; no owner approval or topology selection. DM-111 remains PROPOSAL ONLY. No provider, witness count/quorum, implementation or operational action is authorized. B9 remains OPEN.
+
