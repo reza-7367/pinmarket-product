@@ -25,6 +25,7 @@ from django.core.exceptions import PermissionDenied  # noqa: E402
 from django.core.management import call_command  # noqa: E402
 from django.db import DatabaseError, connection, transaction  # noqa: E402
 from django.db.backends.signals import connection_created  # noqa: E402
+from django.test import Client  # noqa: E402
 from django.test.utils import override_settings  # noqa: E402
 from catalog.security.signer_client import SignerRejected  # noqa: E402
 
@@ -165,6 +166,34 @@ def main(mode):
 
     # replay after the authority is revoked: re-authorization must deny and return nothing
     out["after_state"] = {"products": count("SELECT count(*) FROM catalog_product")}
+
+    # Exercise the real browser-facing form, DB-backed server session and
+    # signed adapter while every Django DB connection is SESSION AUTHORIZATION pinmarket_runtime.
+    client = Client(HTTP_HOST="localhost")
+    client.force_login(user)
+    before_form = count("SELECT count(*) FROM catalog_product")
+    with override_settings(CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=True):
+        get_response = client.get("/catalog/products/create/")
+        intent_id = client.session.get("catalog_product_create_current")
+        form_payload = {"category": str(category_id), "command_id": intent_id}
+        first_response = client.post("/catalog/products/create/", form_payload)
+        after_first = count("SELECT count(*) FROM catalog_product")
+        replay_response = client.post("/catalog/products/create/", form_payload)
+        after_replay = count("SELECT count(*) FROM catalog_product")
+        changed_payload = client.post(
+            "/catalog/products/create/",
+            {"category": os.environ["PROBE_OTHER_CATEGORY_ID"], "command_id": intent_id},
+        )
+        after_changed = count("SELECT count(*) FROM catalog_product")
+    out["form_create"] = {
+        "get_status": get_response.status_code,
+        "first_status": first_response.status_code,
+        "replay_status": replay_response.status_code,
+        "changed_payload_status": changed_payload.status_code,
+        "product_delta": after_first - before_form,
+        "replay_delta": after_replay - after_first,
+        "changed_payload_delta": after_changed - after_replay,
+    }
     print(json.dumps(out, default=str))
 
 
