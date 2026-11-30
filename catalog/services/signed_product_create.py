@@ -58,7 +58,7 @@ def create_product_signed(*, category_id: int, actor, command_id: uuid.UUID | No
 
     ``command_id`` is the idempotency identity. Pass the same value to retry a request whose outcome is
     unknown: the database returns the recorded Product (after re-authorizing the actor) instead of creating
-    another. When omitted, a fresh identity is generated, i.e. the call is not retry-safe.
+    another. A caller-owned command_id is mandatory; the adapter never creates one.
     """
     if not connection.in_atomic_block:
         raise RuntimeError("signed Product creation requires an outer transaction.atomic()")
