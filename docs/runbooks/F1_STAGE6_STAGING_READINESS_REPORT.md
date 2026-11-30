@@ -40,30 +40,30 @@
 | B13 | The Django `django-tests` job lives only in this branch's workflow; nothing was merged | Integration | Merge decision (not taken) |
 
 ## 5. Remaining actions before Staging can start
-1. Owner decisions on B3, B5, B8 (design level) and approval to proceed with checklist step 2 onwards.
-2. Clear B1 (green full suite), B2, B4, B10, B11.
-3. Rehearse B9 on a restored copy.
-4. Obtain explicit written approval for each **[APPROVAL]** step in the checklist.
+1. Obtain provider/DBA confirmation and close B2 with the read-only preflight plus post-provisioning Installer v5 verification/census.
+2. Close B10 with per-host clock skew and NTP evidence; close B11 with exact version tuple and same-major real-schema tests if the major differs from PG18.
+3. Re-run the required full suite on the exact deployable commit (B1); close B4 operational verification and rehearse B9 on a restored copy.
+4. Implement the approved B5/B8 contracts and collect their acceptance evidence before any Flag ON decision.
+5. Obtain explicit written approval for each **[APPROVAL]** step in the checklist.
 Staging remains **not started**; the Feature Flag is OFF and D4 is untouched.
 
 ## 6. Addendum — architecture decisions batch (2026-11-28)
 Decisions received: B3 hardening approved for **rehearsal only** (no revoke on real Staging; a WARNING alone is not acceptance); B5 needs a Phase-1 review; B8 stays a blocker (inventory first, flag OFF).
 | ID | Status after this batch |
 |---|---|
-| B3 | **Rehearsal proven on a disposable PG16 DB** (`staging/pgsodium_hardening_v1.sql`, evidence `F1_STAGE6_B3_CENSUS_BEFORE_AFTER_HARDENING.txt`): strict census 76 violations before -> 0 after; Runtime denied pgsodium (`42501`); signed path works with no extra privilege; no hidden PUBLIC dependency. **New finding F-A:** the hardened state is flagged by Installer v4 `verify` (closed-world; sees the verifier's two pgsodium grants). Applying hardening in Staging/Production needs an Installer v5 with an exact allow-list (owner decision). Not applied to any real DB. **Open.** |
+| B3 | **Installer v5 contract and hardening functionally verified** on PG18 synthetic and real Django-migrated schemas. The v5 manifest enforces the exact pgsodium ACL and strict census. This is not real-provider/Staging evidence; B2 remains a separate platform gate. |
 | B4 | Versioned, idempotent, fail-closed `staging/provision_runtime_v1.sql` (7 SELECT grants, no DML, revokes nothing); wired into the real-schema Django e2e. |
-| B5 | `F1_STAGE6_B5_KEY_CUSTODY_SECURITY_REVIEW.md` written; needs owner sign-off and decisions O-1..O-5. **Open.** |
-| B8 | `F1_STAGE6_B8_COMMAND_ID_CALLER_INVENTORY.md`: no production callers; gaps G1-G5; nothing implemented. **Open (flag stays OFF).** |
+| B5 | **Owner-approved architecture baseline (2026-11-30).** Dedicated signer identity, Secret Manager storage, two-operator-plus-observer ceremony, append-only audit and compromise revocation policy approved. Provider selection, implementation and Staging rehearsal remain open. |
+| B8 | **Owner-approved stable command_id contract (2026-11-30).** Django product-management form is first caller; UUIDv4 created before first attempt and durably reused; same-ID/same-request replay and same-ID/different-request rejection. Caller wiring, durable browser retry state and real-schema E2E evidence remain open. |
 | B9 | Restore drill and key-revocation drill proven on disposable copies (`test_stage6_drills.py`); **new finding F-B** (restore -> textual CHECK drift in `verify`). Real Staging drill not performed. |
-| B2, B11 | `staging/server_preflight.sql` (read-only) written and proven as a mechanism. The **real Staging** version / preload / event-trigger setting is **unknown and unproven** until the preflight is run there. **Open.** |
-| B10 | `staging/clock_check.py` (read-only skew check, exit 3 over the limit). Real Staging hosts **unproven**. **Open.** |
-| B1 | Re-run on the final commit; see the final report for the run id. |
+| B2 | Read-only `staging/server_preflight.sql` mechanism is tested; real Staging provider support, preload, event-trigger setting, pgsodium/PostGIS package availability and installed extension verification remain unknown. **Open.** See `F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`. |
+| B10 | Read-only `staging/clock_check.py` mechanism is tested; no real application/signer/DB host skew and NTP evidence recorded. **Open.** Run on every application and dedicated signer host; require skew <1 s plus positive NTP/provider synchronization evidence. |
+| B11 | CI baseline is PostgreSQL 18 + pgsodium 3.1.11 + PostGIS 3.6.x. Real Staging major/minor and exact extension versions are unknown. If the major differs from PG18, same-major real-schema validation is required. **Open.** |\n| B1 | Re-run the full required suite on the exact final deployable commit; historical Stage 7 evidence is not a substitute. **Open.** |
 | B6, B7, B12, B13 | unchanged, open. |
 No real Staging was touched. Feature Flag OFF, D4 not executed, no Runtime INSERT revocation, Frozen v4.1 / Amendment 001 unchanged.
 
 ## 7. Addendum — Stage 7 (Installer v5)
-F-A (B3) and F-B are implemented in Installer v5 (working tree, PG16-tested, **not committed, not CI-verified**): see `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md` and the reports `F1_STAGE7_*`. The Stage 6 hardening script is superseded; the census is strict automatically from version 5. B3 remains open until PG18/real-schema CI is green on a committed SHA.
-Owner decisions 2026-11-29: **O-7.1** least privilege — F1 supports only `crypto_sign_verify_detached` for `pinmarket_verifier`; pgsodium's internal roles get no compensating grants and the extension's other capabilities (key management, server keys, TCE) are outside the F1 support scope and not usable in an Installer-v5 database (operators must not expect them). **O-7.2** the function identity ignores argument names (catalog-based contract). See `F1_STAGE7_FA_PGSODIUM_HARDENING_REPORT.md`.
+Installer v5 is **FUNCTIONALLY VERIFIED / ACCEPTANCE READY** on PostgreSQL 18 and the real Django-migrated schema. Synthetic suite: 349 tests, 2 skipped, zero failures. Real migrated schema suite: 299 tests, 16 skipped, zero failures. Targeted Django tests 14/14 and real-schema adapter 2/2 passed locally. See `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md` and `docs/runbooks/F1_STAGE7_FINAL_VERIFICATION_ADDENDUM.md`. This closes the prior CI evidence gap for the v5 contract; it does not prove a managed Staging provider or authorize Staging. The Stage 6 pgsodium hardening SQL is superseded; the v5 census is strict automatically. Owner decisions O-7.1/O-7.2 remain the v5 pgsodium scope/function-identity contract.
 
 
 ## 8. Addendum — B7 monitoring and alerting proposal (2026-11-30)
