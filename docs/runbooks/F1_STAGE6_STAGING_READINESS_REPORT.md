@@ -89,3 +89,10 @@ No independent durable revocation source or reconciliation procedure is currentl
 PostgreSQL's official documentation confirms that `pg_dump` exports one database and does not include cluster-global roles/tablespaces; `pg_dumpall` is the separate utility for global objects. Target role reconciliation must therefore be explicit and provider/DBA-controlled, not inferred from a successful database restore.
 
 No Staging/Production restore, key operation, role/grant change, SQL, migration, D4 or Feature Flag change was performed. Feature Flag remains OFF.
+
+
+## 10. Addendum — B9 independent revocation authority proposal (2026-11-30)
+
+DM-108 records a provider-neutral candidate architecture: independent append-only revocation journal, authority-signed snapshots, event-first revocation ordering and an external restore gate. Option A is recommended for Phase 1 but is **not owner-approved or implemented**. The online per-command authority check and replicated-database alternatives are documented with their trade-offs.
+
+B9 remains OPEN. Owner approval is required for the candidate, provider selection, trust bootstrap/authority-key custody, recovery-gate enforcement and durability requirements. No provider or implementation has been selected. No code, SQL, migration, key, role/grant, Staging/Production, D4 or Feature Flag action was performed. Feature Flag remains OFF.
