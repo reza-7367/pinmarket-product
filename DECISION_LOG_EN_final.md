@@ -583,4 +583,16 @@ Binding contract: `docs/design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_
 
 No key/secret, provider, infrastructure, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
-*Next free decision ID: DM-115.*
+## 42. F1 Stage 8 — DM-115 Witness independence and common-mode failure controls (2026-11-30)
+
+**APPROVED BY OWNER VIA EXPLICIT DELEGATION — architecture decisions closed.**
+
+The two DM-113 Witnesses must be independent across administrative ownership, identity/privileged access, infrastructure control plane, storage, backup/restore, cryptographic identity, audit and physical/region disaster domain. The Registry/Recovery Gate is a third independently administered and recovered domain. Separate accounts or regions under one provider-wide super-admin do not qualify. No shared privileged human/credential may administer both Witnesses. A common-mode dependency register is mandatory; no common dependency may allow one actor/control plane to alter both histories. Outages may block acknowledgement but never permit 1-of-2 success.
+
+Compromise or unverified loss of either Witness closes the gate. Exact history must be restored from independently verified evidence; otherwise the authority generation remains disabled. No silent substitution or synthetic receipt.
+
+Binding contract: `docs/design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md`. Provider, accounts, regions, named operators, network/storage products and SLO/RTO/RPO remain infrastructure qualification gates.
+
+No provider/infrastructure provisioning, credentials, keys/secrets, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+*Next free decision ID: DM-116.*
