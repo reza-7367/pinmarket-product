@@ -194,3 +194,8 @@ This proposal does not authorize code, schema, SQL, migration, roles/grants, key
 ## 12. Approval record
 
 The owner explicitly delegated approval and closure of the DM-113 architecture decisions to the architecture lead on 2026-11-30. The conservative two-of-two witness rule and fail-closed unresolved-operation policy above are recorded as approved decisions. This approval does not authorize implementation, provider selection, key/secret operations, deployment, restore, D4 or Feature Flag changes. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+
+## 13. DM-115 Witness independence requirements
+
+The two Witnesses are not considered independent merely because they are separate services, accounts or regions. DM-115 requires distinct administrative and infrastructure control planes, separate identity/security administration, privileged credentials, storage/backup/restore, cryptographic identities and audit evidence; distinct physical/region disaster domains; and a third independent Registry/Recovery Gate administration/recovery domain. Common dependencies must be inventoried and must not permit one actor/control plane to alter both Witness histories. No 1-of-2 fallback is permitted. See binding contract `docs/design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md`.
