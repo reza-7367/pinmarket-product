@@ -384,3 +384,15 @@ Assessment: `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.m
 
 **Status:** technical assessment only; no owner approval or topology selection. DM-111 remains PROPOSAL ONLY. No provider, witness count/quorum, implementation or operational action is authorized. B9 remains OPEN.
 
+## 19. F1 Stage 8 — DM-111 approved; DM-112 Option C selected
+
+**Owner approval recorded (2026-11-30).**
+
+- **DM-111 APPROVED:** independent append-only continuity evidence for registry advancements; independently controlled witnesses/evidence repositories; monotonic latest-head proof; quarantined restore; no self-bootstrap from the journal/backup under examination; fail-closed on uncertainty. Total evidence loss cannot authorize rollback; emergency re-genesis requires a new authority generation and invalidation of all prior-generation keys/commands under a separate procedure.
+- **DM-112 OPTION C APPROVED as detailed-design direction:** hybrid Recovery Gate/registry enforcement point plus separately administered witness/evidence domains. The PREPARED → registry compare-and-set → witness COMMITTED → final acknowledgement sequence is a candidate protocol requiring further design and proof; it is not assumed atomic.
+
+Deferred: witness count/quorum, provider, cloud account, storage/geography, exact receipt/commit protocol, algorithms/serialization, RTO/RPO, SLOs, named operators and emergency re-genesis quorum/anchors.
+
+Binding DM-111 contract and DM-112 assessment: `docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md`; `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md`.
+
+**Status:** architecture approved; implementation/provider selection unauthorized. B9 remains OPEN. Feature Flag remains OFF.
