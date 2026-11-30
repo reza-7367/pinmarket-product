@@ -295,3 +295,16 @@ Guardrails:
 No numeric threshold, SLO, provider, paging owner or log-retention period is selected without measured workload and owner/platform confirmation. See docs/runbooks/F1_STAGE8_B7_MONITORING_AND_ALERTING.md.
 
 **Status: proposal drafted; owner approval, implementation, alert tests and operational evidence remain open.** No Staging/Production action is authorized.
+
+
+## 12. F1 Stage 8 — B2 / B10 / B11 platform preflight protocol (2026-11-30)
+
+Readiness protocol documented; real Staging evidence remains absent.
+
+- **B2:** provider/DBA must confirm support for pgsodium preload, `pgsodium.enable_event_trigger=off`, package/version and required provider-side key/getkey mechanism, plus PostGIS. Run the read-only server preflight; after separately approved provisioning, verify installed extension versions, Installer v5 and strict privilege census. If preload/configuration is unsupported, stop; no workaround.
+- **B10:** run `clock_check.py --samples 7 --max-skew 1.0` from each application host and the dedicated signer host. Require skew <1 s and independent positive NTP/provider synchronization evidence.
+- **B11:** capture exact PostgreSQL/pgsodium/PostGIS versions. PG18 is the current CI baseline (pgsodium 3.1.11, PostGIS 3.6.x). If Staging's major differs, run same-major real-schema tests on the candidate commit. PG >=16 alone is only a minimum check.
+
+Detailed protocol: `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`.
+
+**Status: B2/B10/B11 OPEN / NOT PROVEN ON REAL STAGING.** No provider or version is selected. No provisioning, restart, key ceremony, D4 or Feature Flag action is authorized.
