@@ -101,3 +101,10 @@ All selections must preserve independence, monotonicity, tamper evidence, no sel
 **DM-111 APPROVED BY OWNER — binding architecture invariants.** This contract extends DM-108/DM-109/DM-110 for registry continuity and disaster recovery. B9 remains OPEN pending implementation and isolated proof. If approved, it will establish architecture invariants only; implementation, provider selection, key ceremonies, infrastructure, restore and production actions remain separately gated.
 
 Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`. No code, schema, SQL, migration, role/grant, key/secret, deployment, restore or D4 action is authorized by this proposal.
+
+
+## 8. DM-113 approved witness acceptance rule
+
+For Phase 1, the previously deferred witness count/quorum is resolved by DM-113: require **two independently administered Witness domains and both receipts (2-of-2)** for every accepted Registry advancement. Both PREPARED receipts precede Registry CAS; both COMMITTED receipts follow verification of the same Registry commit receipt. No single-witness fallback or majority/degraded mode is allowed. If either Witness is unavailable or permanently lost, remain fail-closed until that exact witness history is independently restored; never manufacture a missing receipt. If safe restoration is impossible, the affected authority generation cannot resume readiness; any new generation/re-genesis follows DM-109/DM-111 and separate approval.
+
+This refinement supersedes the earlier statement that witness count/quorum was undecided. Other provider, storage, geography, cryptographic and operational choices remain gated.
