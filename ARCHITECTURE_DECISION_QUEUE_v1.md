@@ -259,3 +259,21 @@ Detailed contract: docs/runbooks/F1_STAGE6_B8_COMMAND_ID_CALLER_INVENTORY.md.
 ### Remaining Stage 8 gates
 
 B6 retention/capacity, B7 monitoring/alerting, B2/B10/B11 Staging environment preflight, B9 restore/revocation rehearsal, and D4 Runtime INSERT revocation remain open. D4 must not run before all preceding evidence and a separate explicit approval. Feature Flag remains OFF. No Staging/Production action is authorized here.
+
+
+## 10. F1 Stage 8 — B6 retention and capacity baseline (2026-11-30)
+
+### Approved Phase-1 retention baseline
+
+- Command ledger, nonce ledger and command outcomes remain online; no automatic deletion/cleanup. This reaffirms D-F1-7 and protects permanent command_id uniqueness, nonce non-reuse and replay outcome recovery.
+- key_audit_log remains append-only and is never automatically deleted, consistent with approved B5-D4 / DM-100.
+- No arbitrary TTL or calendar retention duration is introduced. The signed-envelope validity window is not a ledger retention period.
+- Archive and partitioning are not authorized in Phase 1. A future design must preserve global uniqueness, replay/conflict semantics, nonce protection, audit integrity, restore and rollback, and requires separate explicit owner approval.
+
+Detailed policy and evidence checklist: docs/runbooks/F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md.
+
+### B6 status
+
+**Policy baseline confirmed; measurement and operational capacity closure remain open.** Required evidence: measured real-schema baseline, representative sustained/burst load test, per-table growth forecast, database/WAL/backup capacity confirmation, separate backup/PITR policy and B9 restore evidence. B7 must define alert thresholds, owners and scale-up/stop actions from measured capacity—not invented thresholds.
+
+No cleanup, archive, partition, SQL, migration, role/grant or deployment action is authorized. Feature Flag remains OFF; D4 remains a separate unexecuted gate.
