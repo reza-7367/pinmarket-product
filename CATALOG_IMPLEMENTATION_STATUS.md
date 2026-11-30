@@ -1849,3 +1849,13 @@ The proposal defines crash-point handling, reconciliation, revocation integratio
 Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
 
 No implementation, provider selection, key/secret, infrastructure, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+## 40. F1 Stage 8 — DM-113 approved; Registry/Witness architecture decisions closed
+
+**DM-113 APPROVED BY OWNER VIA EXPLICIT DELEGATION (2026-11-30).** The binding Phase 1 design requires two independently administered Witness domains (2-of-2), both PREPARED before Registry CAS and both COMMITTED after independently verifying the same durable Registry receipt. No degraded fallback, majority acceptance, silent replacement, timeout abort or synthetic receipt is permitted.
+
+Registry CAS must be linearizable per authority generation. Registry and both Witnesses require authenticated durable lookup by stable advancement_id and read-after-write verification. Requests/receipts require versioned deterministic canonical serialization and domain-separated cryptographic binding; exact vetted suite/library remains implementation security review. A dedicated restricted non-human coordinator may submit/retry/read/verify but cannot administer trust or either evidence domain. Separate administrators/credentials are mandatory.
+
+Any unknown result, unavailable/lost Witness, missing receipt or conflict remains unresolved and fail-closed. Permanent Witness loss requires independently verified restoration of that exact history; otherwise the authority generation stays disabled and any re-genesis requires DM-109/DM-111 and separate approval.
+
+Architecture-level DM-113 choices are CLOSED. Provider, infrastructure, concrete crypto suite, SLO/RTO/RPO, named operators and isolated acceptance evidence remain implementation/operational gates. B9 remains OPEN pending implementation and proof. No implementation or operational action is authorized; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
