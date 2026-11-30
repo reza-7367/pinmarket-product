@@ -79,3 +79,10 @@ The following decisions are approved as the F1 architecture baseline. Approval d
 ## 11. Source-level implementation gap (2026-11-30)
 
 Read-only inspection of the current branch found that `catalog/security/signing.py` reads `CATALOG_SIGNING_PRIVATE_KEY_HEX` from Django settings, while `FreshMarket/settings.py` sources it from the process environment. This does not implement the approved dedicated non-human signer boundary or the approved Secret Manager protected file/mount/in-memory retrieval model. Treat B5 as architecture-approved but implementation-not-complete. Do not provision or enter a real key as a workaround. The gap must be resolved with a separately authorized signer-isolation implementation and negative identity/secret-leakage tests. See `docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md`.
+
+
+## 12. F1-P1 implementation update (2026-11-30)
+
+A provider-neutral code implementation of the isolated signer boundary has been added. The web process no longer reads `CATALOG_SIGNING_PRIVATE_KEY_HEX`; `catalog/services/signed_product_create.py` now sends the canonical envelope through `catalog/security/signer_client.py` to the standalone `catalog/security/signer_daemon.py`. The daemon enforces a distinct OS UID, Linux peer-credential authentication, a signer-owned protected seed file, a narrow Product-create-only envelope contract and bounded local IPC. An example systemd unit is in `ops/signer/pinmarket-catalog-signer.service.example`.
+
+This supersedes the earlier source-level finding in section 11 as a code change, but **does not close B5**: no real seed, Secret Manager, signer account, service deployment, provider, key ceremony or Staging rehearsal has been performed. CI uses only a synthetic key; verification is pending. See `docs/design/F1_P1_SIGNER_AND_PRODUCT_CREATE_IMPLEMENTATION.md`.
