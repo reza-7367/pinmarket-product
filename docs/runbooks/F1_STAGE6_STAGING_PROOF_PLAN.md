@@ -8,7 +8,7 @@
 ## 1. Proofs (all required)
 | ID | Proof | Method | Pass criterion |
 |---|---|---|---|
-| S-1 | Legacy ORM Product create works (flag OFF) before **and** after Installer v4 | Application smoke as the Runtime login | Product + INITIAL history row created; same result before/after |
+| S-1 | Legacy ORM Product create works (flag OFF) before **and** after Installer v5 | Application smoke as the Runtime login | Product + INITIAL history row created; same result before/after |
 | S-2 | `installer verify` clean | CLI | Exit 0 |
 | S-3 | Privilege census | `privilege_census.sql` | `PRIVILEGE CENSUS PASSED`; Runtime: EXECUTE on `consume_signed_command` only |
 | S-4 | Runtime cannot touch internals | As Runtime: `SELECT/INSERT` on each `catalog_security` table, call each internal function, `CREATE` in `catalog_security` | Every attempt `42501`/permission denied |
@@ -19,7 +19,11 @@
 | S-9 | Negative verification | Bit-flipped envelope/signature, unknown key, revoked key, expired window, wrong actor/scope | All rejected with the generic `22000` (or `42501`/`PM001` where specified); no rows written |
 | S-10 | Atomicity | Fault injection already proven in the installer suite; on Staging: a deliberately failing category (missing, `23503`) leaves **no** Product, history, ledger or nonce row | Row counts unchanged |
 | S-11 | Concurrency with two independent connections | Same `command_id` from two sessions at once; revoke-versus-consume race; `revoke_catalog_role` deadlock case (P3/I-1) | One effect only; no `40P01`; re-authorisation after lock wait |
-| S-12 | Rollback drill | `F1_STAGE6_ROLLBACK_AND_RECOVERY.md` R-1, R-2, R-3 | Each completes as described; R-3 on a restored copy passes `verify` |
+| S-12 | Rollback drill | `F1_STAGE6_ROLLBACK_AND_RECOVERY.md` R-1, R-2, R-3 plus the B9 protocol `F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md` | Each completes as described; R-3 distinguishes the expected pre-install state from installed-state v5 verification; post-marker key revocation remains rejected after restore |
+
+| S-13 | Revocation survives restore | Revoke a throw-away key after the selected backup marker, restore to a new target, reconcile the post-marker revocation through the owner-approved independent source, then submit a pre-signed but unconsumed command | Key remains rejected; no Product/history/ledger/nonce/outcome write; no reactivation path |
+
+**S-13 is blocked** until the owner approves an independent revocation source/reconciliation contract. Do not simulate success by deleting a seed alone.
 
 ## 2. Evidence to archive
 Command lines, full outputs, timestamps, operator, commit SHA, manifest SHA-256, backup marker id, census output, row counts before/after each proof.
