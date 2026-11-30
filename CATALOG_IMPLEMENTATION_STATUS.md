@@ -1725,3 +1725,18 @@ B7 proposes dashboards/alerts for signed-command outcomes and replay/conflict ra
 Detailed proposal: docs/runbooks/F1_STAGE8_B7_MONITORING_AND_ALERTING.md.
 
 No code, SQL, migration, grant, key, Staging/Production or Feature Flag change was made. Feature Flag remains OFF; D4 remains unexecuted.
+
+
+## 31. F1 Stage 8 — B2 / B10 / B11 Platform Preflight (2026-11-30)
+
+**Status: READINESS PROTOCOL DOCUMENTED — real Staging evidence remains OPEN.**
+
+- **B2:** the read-only `server_preflight.sql` mechanism exists and is tested. Real managed-provider support for pgsodium preload, `pgsodium.enable_event_trigger=off`, package/version and provider-side key/getkey configuration is not confirmed. PostGIS availability and post-provisioning installed versions also require evidence.
+- **B10:** `clock_check.py` mechanism is tested, but no real Staging application/signer/database host evidence exists. Every application and dedicated signer host must pass median skew <1 second and independent NTP/provider synchronization review.
+- **B11:** current CI baseline is PostgreSQL 18 + pgsodium 3.1.11 + PostGIS 3.6.x. Real Staging's exact version tuple is unknown. If its PostgreSQL major differs from 18, same-major real-schema validation is required. PostgreSQL >=16 alone is not proof of tested compatibility.
+
+Protocol: `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`.
+
+A related documentation drift was corrected: the Stage 6 checklist now describes Installer v5; the legacy v1 provisioning runbook is explicitly marked historical; and the secrets inventory now enforces the owner-approved B5 signer isolation (seed accessible only to the dedicated signer, not Web Workers or Runtime).
+
+No code, SQL, migration, grant, key, server configuration, restart, Staging/Production or Feature Flag change was made. Feature Flag remains OFF; D4 remains unexecuted.
