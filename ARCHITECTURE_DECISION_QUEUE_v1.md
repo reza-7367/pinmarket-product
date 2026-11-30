@@ -396,3 +396,17 @@ Deferred: witness count/quorum, provider, cloud account, storage/geography, exac
 Binding DM-111 contract and DM-112 assessment: `docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md`; `docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md`.
 
 **Status:** architecture approved; implementation/provider selection unauthorized. B9 remains OPEN. Feature Flag remains OFF.
+
+## 20. F1 Stage 8 — DM-113 Registry/Witness commit and reconciliation protocol
+
+**Status:** NON-BINDING TECHNICAL PROPOSAL; owner approval pending.
+
+Proposed sequence: stable immutable `advancement_id` → durable Witness PREPARED receipt → Registry monotonic compare-and-set and durable commit receipt → Witness COMMITTED receipt → final success only after independent verification of all records.
+
+Recommend one unresolved advancement per authority generation. Retries reuse the same ID and exact request; changed semantics under the same ID fail. A lost response or unknown commit outcome is reconciled by querying both durable systems. No timeout means abort; no Registry-only commit means success. Any ambiguity, contradiction or unavailable dependency keeps the gate closed.
+
+DM-113 adds crash/retry/concurrency/recovery tests and integrates with the existing DM-108/DM-110 revocation order. It does not choose algorithms, receipt schema, witness count/quorum, provider, storage topology, SLO/RTO/RPO or operators.
+
+Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
+
+**No implementation authorized.** B9 OPEN; Feature Flag OFF.
