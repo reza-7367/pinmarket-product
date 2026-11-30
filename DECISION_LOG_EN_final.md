@@ -473,14 +473,14 @@ No provider, Secret Manager/KMS/HSM, cryptographic algorithm, quorum model, name
 ## 35. F1 Stage 8 — B9 journal integrity and freshness assurance (2026-11-30)
 
 **DM-110 — Tamper-evident journal chain and independently anchored head**  
-**Status: PROPOSAL ONLY — pending explicit owner approval.**
+**Status: APPROVED BY OWNER — architecture baseline only; implementation remains unauthorized.**
 
-A provider-neutral proposal has been drafted to protect the independent revocation journal against event alteration, reordering, suffix truncation, forked histories and replay of stale but validly signed checkpoints. It proposes canonical sequenced events with predecessor digests, signed head checkpoints and an independently maintained monotonic checkpoint registry outside both the Product DB restore domain and journal-writer administrative domain.
+The owner approved a provider-neutral architecture to protect the independent revocation journal against event alteration, reordering, suffix truncation, forked histories and replay of stale but validly signed checkpoints. It proposes canonical sequenced events with predecessor digests, signed head checkpoints and an independently maintained monotonic checkpoint registry outside both the Product DB restore domain and journal-writer administrative domain.
 
 For revocation completion, the proposal requires a durable journal append plus a durable independent checkpoint receipt before declaring the revocation effective and applying the local REVOKED projection. Failure keeps signed-command ingress quiesced until idempotent reconciliation. Restore must verify the complete chain through the registry's latest head; signature validity or timestamps alone are not freshness.
 
 Proposal: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`.
 
-No hash/signature algorithm, canonical serialization, provider, separate-witness topology, registry replication model, API or implementation is selected. DM-110 is not approved and authorizes no implementation. B9 remains OPEN; Feature Flag remains OFF.
+No hash/signature algorithm, canonical serialization, provider, separate-witness topology, registry replication model, API or implementation is selected. DM-110 approves the integrity/freshness invariants and revocation completion ordering only. Registry topology, algorithms, serialization, provider and implementation remain deferred. No implementation is authorized. B9 remains OPEN; Feature Flag remains OFF.
 
 *Next free decision ID: DM-111.*
