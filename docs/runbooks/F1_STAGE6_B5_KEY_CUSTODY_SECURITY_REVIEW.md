@@ -74,3 +74,8 @@ The following decisions are approved as the F1 architecture baseline. Approval d
 - The append-only rule does not authorize unlimited exposure: archival and access controls still need a documented policy.
 - No production key may be used in rehearsal. Staging and Production keys must be distinct.
 - Feature Flag remains OFF; no key provisioning, role/grant change, D4 revocation, deployment or production action is authorized by this architecture approval.
+
+
+## 11. Source-level implementation gap (2026-11-30)
+
+Read-only inspection of the current branch found that `catalog/security/signing.py` reads `CATALOG_SIGNING_PRIVATE_KEY_HEX` from Django settings, while `FreshMarket/settings.py` sources it from the process environment. This does not implement the approved dedicated non-human signer boundary or the approved Secret Manager protected file/mount/in-memory retrieval model. Treat B5 as architecture-approved but implementation-not-complete. Do not provision or enter a real key as a workaround. The gap must be resolved with a separately authorized signer-isolation implementation and negative identity/secret-leakage tests. See `docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md`.
