@@ -1,10 +1,6 @@
-# F1 Provisioning Runbook — `catalog_security` Installer v1
+# F1 Provisioning Runbook — Historical Installer v1 Notes
 
-> **Status: NOT production-ready.** This Installer has been validated only on disposable PostgreSQL 16 (local) and
-> PostgreSQL 18 (CI service containers). It has never been run against a real environment. It is a provisioning
-> building block of the F1 design; the signed-command path, pgsodium and the Runtime-INSERT revocation (D4) are not
-> implemented, and nothing here enables Product Create. A production roll-out needs its own review, rehearsal on a
-> staging copy and operator sign-off.
+ > **HISTORICAL DOCUMENT — DO NOT USE AS THE CURRENT EXECUTION RUNBOOK.** This file describes Installer v1 and contains version-specific statements that predate Stage 7. The current package is Installer v5 and signed-command verification is functionally verified on PostgreSQL 18 / the real Django-migrated schema. For current architecture and preflight use `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`, `docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md`, and `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`. Real Staging/Production remains untouched; Feature Flag OFF; D4 not executed.
 
 Package: `ops/catalog_security_installer/` (see its `README.md` for the contract). Design reference: frozen F1 design
 v4.1 plus `F1_SIGNED_PRODUCT_CREATE_PRODUCTION_PATH_ERRATA_001.md`.
@@ -89,3 +85,4 @@ not part of version 1; it has only been exercised on disposable CI/local cluster
 1. Run `verify` with the currently installed package; it must be clean (exit 0).
 2. Run `install`; it upgrades only from exactly pinned v1. Exit 1 = drift (nothing changed; investigate, do not repair silently), exit 2 = precondition/package failure.
 3. Run `verify` again. Key operators are granted `pinmarket_key_admin` membership (ADMIN FALSE, INHERIT FALSE, SET TRUE) by the DBA, outside the Installer.
+\n\n## Current-version pointer (2026-11-30)\n\nThis historical v1 document is retained for provenance only. Do not follow its old version-specific claims (including statements that pgsodium/signed commands are not implemented) as current status. The active installer contract is v5: `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`. Current Staging preflight and sequencing must follow `docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md` and `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`. The approved B5 signing boundary is a dedicated non-human signer process; no Django Web Worker may read or hold the seed. No Staging provisioning is authorized by this notice.\n
