@@ -32,7 +32,7 @@ class RealDjangoAdapterTests(DbCase):
         env.update({"DB_NAME": self.db, "DB_USER": "postgres", "DB_PASSWORD": os.environ.get("PGPASSWORD", ""),
                     "DB_HOST": os.environ.get("PGHOST", "localhost"), "DB_PORT": os.environ.get("PGPORT", "5432"),
                     "CATALOG_SIGNED_PRODUCT_CREATE_ENABLED": "0", "CATALOG_SIGNING_KEY_ID": "k1",
-                    "CATALOG_SIGNER_SOCKET_PATH": self.signer_socket_path})
+                    "CATALOG_SIGNER_SOCKET_PATH": getattr(self, "signer_socket_path", "")})
         env.update({k: str(v) for k, v in extra.items()})
         proc = subprocess.run([sys.executable, PROBE, mode], capture_output=True, text=True, env=env, cwd=str(REPO))
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
