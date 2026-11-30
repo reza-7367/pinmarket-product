@@ -1820,7 +1820,7 @@ A candidate PREPARED → registry compare-and-set → witness COMMITTED → fina
 
 Assessment: docs/design/F1_STAGE8_B9_REGISTRY_AND_WITNESS_TOPOLOGY_ASSESSMENT.md.
 
-DM-111 remains PROPOSAL ONLY pending explicit owner approval. No provider, witness count/quorum, algorithm, code, schema, SQL, migration, key/secret, role/grant, deployment, restore, D4 or Feature Flag action was performed or authorized. B9 remains OPEN; Feature Flag remains OFF.
+DM-111 and DM-112 are approved; DM-113 later resolves Phase 1 witness acceptance as 2-of-2. Provider, implementation and operational choices remain gated. No code, schema, SQL, migration, key/secret, role/grant, deployment, restore, D4 or Feature Flag action was performed or authorized. B9 remains OPEN; Feature Flag remains OFF.
 
 ## 38. F1 Stage 8 — DM-111 approved / DM-112 hybrid direction selected
 
@@ -1838,13 +1838,13 @@ Contracts/assessment:
 
 No implementation, provider selection, key/secret, infrastructure, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; Feature Flag remains OFF.
 
-## 39. F1 Stage 8 — DM-113 Registry/Witness protocol proposal
+## 39. F1 Stage 8 — DM-113 Registry/Witness protocol (historical proposal; superseded by approved Decision 40)
 
 **Status: TECHNICAL DESIGN PROPOSAL ONLY; owner approval pending.**
 
 DM-113 proposes an immutable advancement request with stable `advancement_id`, durable Witness PREPARED receipt, Registry monotonic CAS with durable commit receipt, then Witness COMMITTED receipt. Final success requires independent verification of all three. One unresolved advancement per authority generation is recommended; retries reuse the same ID and exact request. Unknown outcomes, missing receipts, conflicting heads or unavailable dependencies fail closed. No timeout-based abort or Registry-only success is allowed.
 
-The proposal defines crash-point handling, reconciliation, revocation integration and 17 mandatory acceptance tests. Receipt schema/crypto, linearizability mechanism, witness count/quorum, provider, permanent-loss handling, SLO/RTO/RPO and named operators remain open.
+The original proposal defined crash-point handling, reconciliation, revocation integration and 17 mandatory acceptance tests. Its pending status and unresolved architecture items were superseded by approved Decision 40; provider, concrete crypto suite, operational SLO/RTO/PPO and named operators remain rollout gates.
 
 Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
 
