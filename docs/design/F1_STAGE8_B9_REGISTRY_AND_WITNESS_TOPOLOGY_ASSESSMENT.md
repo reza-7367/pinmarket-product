@@ -143,3 +143,10 @@ Do not choose a numeric witness count, quorum threshold, provider, cloud account
 **DM-112 — OPTION C APPROVED BY OWNER as the architectural direction for detailed design.** The hybrid registry/enforcement point plus independently administered witness evidence is the selected direction. DM-111 is approved as a binding architecture baseline. This does not select a numeric witness count/quorum, provider, cloud account, storage technology, region, algorithm, RTO/RPO or named operator, and does not authorize implementation. DM-108/109/110 remain in force. B9 remains OPEN.
 
 No code, schema, SQL, migration, key/secret, role/grant, provider provisioning, restore, deployment, D4 or Feature Flag action is authorized. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+
+## 9. DM-113 approved topology refinement
+
+The approved Phase 1 Option C design requires **two independently administered Witness domains, with both required (2-of-2)** for each accepted Registry advancement. Each Witness durably records PREPARED before Registry CAS and COMMITTED after independently verifying the exact Registry receipt. No degraded 1-of-2 acceptance, majority fallback or automatic replacement is permitted. Loss/unavailability of either Witness leaves the advancement unresolved and the Recovery Gate closed until the same Witness is restored from independently verified evidence. This is a conservative crash/failure-domain design, not a Byzantine consensus protocol. See the binding DM-113 contract for full rules.
+
+Provider, account, geography, storage, concrete cryptographic suite and operational targets remain implementation qualification gates. DM-112 Option C remains approved; B9 remains open pending implementation and isolated proof.
