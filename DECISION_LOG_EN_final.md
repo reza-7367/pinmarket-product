@@ -428,3 +428,26 @@ B9 remains OPEN until the owner approves the mechanism and an isolated restore t
 Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
 
 *Next free decision ID: DM-108.*
+
+
+## 33. F1 Stage 8 — B9 independent revocation authority candidate (2026-11-30)
+
+**DM-108 — Candidate architecture for recovery-safe key revocation**  
+**Status: PROPOSAL ONLY — pending explicit owner approval; not implemented or operationally verified.**
+
+Three options were assessed: (A) an independent append-only revocation journal with signed snapshots and a restore gate; (B) an online external authority check for every signed command; and (C) a replicated second database. Option A is recommended as the Phase 1 candidate because it avoids an external lookup on every command while keeping revocation evidence outside the product database's restore domain. Replication alone (Option C) is not sufficient because lag, split-brain and stale replica restore remain possible.
+
+Candidate safety rules:
+- Write the revocation event durably to the independent authority **before** applying the local database's one-way REVOKED transition.
+- If the external event commits but the local transition fails, the workflow remains pending and the signed-command path stays disabled until reconciliation.
+- On restore, obtain the latest authority head independently, verify a signed canonical snapshot, reconcile all post-marker revocations, and prove that pre-signed but unconsumed commands from revoked keys fail before signed-command traffic can resume.
+- A local readiness marker inside the restored database is not sufficient. The recovery gate must live outside the database rollback domain and be bound to the exact target, restore marker, release and authority head.
+- The authority signing key is distinct from Product signing keys and subject to separate custody. No provider, endpoint, schema or code mechanism is selected.
+
+Required owner decisions: approve/reject Option A; approve event-first ordering; select authority provider after requirements review; approve trust bootstrap/key custody and recovery-gate enforcement; decide synchronous durability/failure-domain requirements.
+
+Detailed proposal: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`.
+
+DM-107 remains the underlying OPEN security finding. B9 remains OPEN until the design is approved, implemented and proven in an isolated restore rehearsal. No code, SQL, migration, role/grant, key, Staging/Production, D4 or Feature Flag change is authorized. Feature Flag remains OFF.
+
+*Next free decision ID: DM-109.*
