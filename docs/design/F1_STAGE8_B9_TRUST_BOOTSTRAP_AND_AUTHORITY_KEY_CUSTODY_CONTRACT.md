@@ -126,19 +126,11 @@ Before B9 closure, isolated tests must prove:
 
 These tests complement, and do not replace, the DM-108 restore, revocation reconciliation, quiescence/fencing and pre-signed-command rejection tests.
 
-## 10. Deferred implementation decisions
+## 10. Decisions resolved by DM-114 and remaining implementation gates
 
-DM-109 approval does not select:
-- single root key versus quorum/threshold root arrangement;
-- number and custody model of emergency recovery anchors;
-- concrete signature/hash algorithms or canonical serialization;
-- trust-manifest transport and protected verifier trust-store implementation;
-- authority provider, Secret Manager/KMS/HSM or failure-domain topology;
-- named custodians, operators, approvers and observer;
-- exact rotation overlap/cutover mechanics and time-based validity policy;
-- whether an independent witness/checkpoint service is required for journal-head assurance.
+DM-114 resolves the architecture-level Root and emergency-recovery choices: Root custody is 2-of-3; a separate Emergency Recovery Authority (ERA) has a 2-of-3 quorum with no personnel overlap; both require an independent observer; ERA can authorize only Root re-anchoring; dual-channel fingerprint verification and atomic verifier trust-store updates are mandatory. Permanent loss of ERA trust disables the affected authority generation; no self-replacement is permitted.
 
-These must be resolved against this contract before implementation/provider commitment. Any weakening of root separation, purpose binding, monotonic anti-rollback, independent freshness, separation of duties or fail-closed behavior requires explicit owner re-approval.
+Remaining implementation/operational gates are concrete vetted threshold/secret-sharing mechanisms, algorithms/serialization, offline signing hardware/process, trust-store and transport technology, provider/failure-domain topology, named custodians/trustees/observer, physical custody locations, rotation cutover mechanics, time policy, SLO/RTO/RPO and isolated acceptance evidence. These must satisfy the binding DM-114 contract. Any weakening of root separation, purpose binding, monotonic anti-rollback, independent freshness, separation of duties or fail-closed behavior requires explicit owner re-approval.
 
 ## 11. Current status
 
