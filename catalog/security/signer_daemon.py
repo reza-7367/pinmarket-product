@@ -15,11 +15,14 @@ import struct
 import threading
 from pathlib import Path
 
-from .envelope import MAX_ENVELOPE_BYTES, decode
+from .envelope import decode
+from .product_payload import decode_product_create_payload
 from .signing import Ed25519CommandSigner, SignerConfigurationError
 
 _FRAME = struct.Struct("!I")
 _PEER = struct.Struct("3i")
+_MAX_SIGNER_REQUEST_BYTES = 4096
+_MAX_CONCURRENT_SIGN_REQUESTS = 16
 
 
 def _recv_exact(conn: socket.socket, size: int) -> bytes:
@@ -41,8 +44,10 @@ def _validate_envelope(message: bytes, signer: Ed25519CommandSigner) -> None:
         or envelope.target is None
         or envelope.target[0] != "CATEGORY"
         or envelope.payload_schema_version != 1
+        or len(envelope.payload) != 16
     ):
         raise ValueError("unsupported signer operation")
+    decode_product_create_payload(envelope.payload)
 
 
 class UnixCommandSigner:
@@ -63,6 +68,7 @@ class UnixCommandSigner:
         self.signer = Ed25519CommandSigner.from_seed_file(key_id=key_id, path=seed_file)
         self.server: socket.socket | None = None
         self._stop = threading.Event()
+        self._slots = threading.BoundedSemaphore(_MAX_CONCURRENT_SIGN_REQUESTS)
 
     def open(self) -> None:
         path = Path(self.socket_path)
@@ -92,7 +98,7 @@ class UnixCommandSigner:
             if uid != self.allowed_uid:
                 raise PermissionError("unauthorized signer peer")
             size = _FRAME.unpack(_recv_exact(conn, _FRAME.size))[0]
-            if not 1 <= size <= MAX_ENVELOPE_BYTES:
+            if not 1 <= size <= _MAX_SIGNER_REQUEST_BYTES:
                 raise ValueError("invalid signer request size")
             message = _recv_exact(conn, size)
             _validate_envelope(message, self.signer)
@@ -116,7 +122,15 @@ class UnixCommandSigner:
                     conn, _ = self.server.accept()
                 except socket.timeout:
                     continue
-                threading.Thread(target=self._handle, args=(conn,), daemon=True).start()
+                if not self._slots.acquire(blocking=False):
+                    conn.close()
+                    continue
+                def serve(connection):
+                    try:
+                        self._handle(connection)
+                    finally:
+                        self._slots.release()
+                threading.Thread(target=serve, args=(conn,), daemon=True).start()
         finally:
             self.close()
 
