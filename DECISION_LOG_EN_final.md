@@ -567,4 +567,20 @@ The binding contract is `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONC
 
 **Authorization boundary:** DM-113 approves architecture only. No implementation, provider selection, key/secret operation, provisioning, schema/SQL/migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN pending implementation and isolated proof; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
-*Next free decision ID: DM-114.*
+## 41. F1 Stage 8 — DM-114 Root Trust Governance and Emergency Re-anchoring (2026-11-30)
+
+**APPROVED BY OWNER VIA EXPLICIT DELEGATION — architecture decisions closed.**
+
+Binding decisions:
+- Root custody requires **2-of-3 independent Root custodians** plus an independent observer; no one person can use/recover the Root.
+- A separate Emergency Recovery Authority (ERA) requires **2-of-3 independent recovery trustees** plus an independent observer. Root custodians and ERA trustees must not overlap.
+- ERA is independent of Root, Product/authority runtime, journal, Registry, Witness, Product DB, CI and Recovery Gate runtime. It can authorize only a narrowly scoped Root re-anchor, not routine manifests, snapshots, revocations or Product commands.
+- ERA verification material is pinned during initial bootstrap and independently fingerprint-verified through two controlled channels. If ERA trust is lost, no self-replacement is permitted; the authority generation remains disabled unless a separately approved DM-111 re-genesis path is invoked.
+- Emergency re-anchoring closes the gate, preserves evidence, obtains 2-of-3 ERA authorization, creates a new Root ID under 2-of-3 custody, verifies its fingerprint out-of-band, atomically updates verifier trust state, issues monotonic trust manifest, rebuilds/verifies authority state through DM-110/111/113, and requires isolated acceptance before separately authorized reopening.
+- Public trust manifests may travel over multiple channels, but authenticity comes from pinned trust and signatures. Verifier trust-store update must be atomic; partial bundles, rollback and stale state fail closed.
+
+Binding contract: `docs/design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md`. DM-109 is refined, not weakened. Provider, concrete crypto/threshold technology, hardware, named people/sites, operational targets and acceptance evidence remain implementation gates.
+
+No key/secret, provider, infrastructure, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+*Next free decision ID: DM-115.*
