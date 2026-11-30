@@ -33,7 +33,7 @@
 | B6 | **Policy baseline recorded; capacity evidence open.** D-F1-7 remains in force: no automatic cleanup of command ledger, nonce ledger or outcomes; key_audit_log is append-only with no automatic deletion. Archive/partitioning is not authorized in Phase 1. | Production readiness / capacity sign-off | Complete measured real-schema baseline, sustained/burst growth forecast, DBA/platform capacity confirmation, separate backup/PITR policy and B9 restore evidence. See `F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md`. |
 | B7 | **Proposal drafted; operational closure open.** SQLSTATE semantics, signal catalogue, severity model, telemetry redaction, least-privilege observer boundary and acceptance evidence documented. | Operational acceptance / before Flag ON | Owner approval; named owners/provider; measured thresholds; Secret Manager audit integration; alert/noise tests; log-leakage review; read-only observer proof and incident drills. See F1_STAGE8_B7_MONITORING_AND_ALERTING.md. |
 | B8 | Owner-approved stable `command_id` contract; real Django form caller, durable retry state and real-schema E2E wiring are not implemented/proven. | Flag ON | Implement approved caller contract and prove ID survives timeout/lost response/refresh; same-ID replay and different-request rejection. |
-| B9 | Restore (R-3) and key-revocation (R-2) mechanisms have passed on disposable copies; no approved Staging-like restore/revocation rehearsal has been performed. | Staging acceptance | After separate approval, execute and archive the drills on a disposable restored copy shaped like the target Staging environment; re-apply revocations and verify recovery. |
+| B9 | Disposable restore/revocation mechanism tests pass, but no Staging-like rehearsal exists. A restore can roll back post-marker key revocation; no independent revocation reconciliation contract is approved/proven. | Staging acceptance / key security | Approve an independent durable revocation source/reconciliation contract; rehearse pre-install and installed-state restore on a disposable target; prove post-marker revoked keys remain rejected, then archive full evidence. See `F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. |
 | B10 | No real application/signer/DB host skew or NTP evidence recorded. | Staging start | Run clock checker from every app and dedicated signer host; require median skew <1 s plus independent positive NTP/provider evidence. |
 | B11 | CI baseline is PG18 + pgsodium 3.1.11 + PostGIS 3.6.x; actual Staging major/minor and exact extension versions are unknown. | Staging start | Record full version tuple; if PostgreSQL major differs from PG18, run same-major real-schema tests on the candidate commit. PG >=16 alone is insufficient. |
 | B12 | D4 (Runtime INSERT revocation) is a separate final gate and is not done | Production enablement | Own gate with rollback plan |
@@ -74,3 +74,18 @@ B7 is no longer an undefined item: the architecture proposal and runbook have be
 The proposal defines signal groups, severity classes, data-minimization rules, least-privilege monitoring, incident playbooks and acceptance evidence. It deliberately sets no numeric thresholds, SLOs, providers or paging owners without measurements and owner/platform confirmation.
 
 **B7 remains open** pending owner approval, provider/owner selection, measured thresholds, Secret Manager audit integration, alert delivery/noise tests, log-leakage review, read-only observer proof and operational drills. No code, SQL, grants, keys, Staging/Production or Feature Flag changes were made. Feature Flag OFF; D4 not executed.
+
+
+## 9. Addendum — B9 restore/revocation security review (2026-11-30)
+
+**Status: OPEN — disposable mechanism tests pass; recovery-safe revocation reconciliation is not designed or proven.**
+
+The B9 review separates pre-install recovery (the expected Installer state is “not installed”) from installed-state recovery (Installer v5 verification must exit 0, allowing only its exact five documented CHECK-expression forms). The old wording conflated these two recovery targets and has been clarified in the rollback runbook.
+
+A further security dependency is now explicit: restoring a database marker older than a key revocation can restore that key's previous ACTIVE status and roll back the corresponding key audit rows. Removing the private seed from Secret Manager prevents new signatures but does not by itself prove that a previously signed, unconsumed command will be rejected against a restored ACTIVE public key.
+
+No independent durable revocation source or reconciliation procedure is currently approved. B9 therefore remains OPEN until that contract is selected and a disposable restore test proves post-marker revocation remains effective. The updated protocol is `F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
+
+PostgreSQL's official documentation confirms that `pg_dump` exports one database and does not include cluster-global roles/tablespaces; `pg_dumpall` is the separate utility for global objects. Target role reconciliation must therefore be explicit and provider/DBA-controlled, not inferred from a successful database restore.
+
+No Staging/Production restore, key operation, role/grant change, SQL, migration, D4 or Feature Flag change was performed. Feature Flag remains OFF.
