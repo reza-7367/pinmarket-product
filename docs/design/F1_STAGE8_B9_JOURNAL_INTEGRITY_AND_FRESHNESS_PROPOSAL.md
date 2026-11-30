@@ -136,6 +136,6 @@ Any implementation must preserve contiguous ordering, tamper evidence, independe
 
 ## 11. Current status
 
-**DM-110 integrity/freshness architecture: APPROVED. Registry topology and mechanism selections remain deferred. B9 remains OPEN.**
+**DM-110 integrity/freshness architecture: APPROVED. Binding contract: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md`. Registry topology and mechanism selections remain deferred. B9 remains OPEN.**
 
 DM-108 and DM-109 remain approved. This proposal authorizes no implementation, provider selection, code, schema, SQL, migration, key generation, secret creation, role/grant changes, deployment, restore, D4 or Feature Flag change. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
