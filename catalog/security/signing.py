@@ -31,7 +31,7 @@ class Ed25519CommandSigner:
     @classmethod
     def from_seed_file(cls, *, key_id: str, path: str) -> "Ed25519CommandSigner":
         """Load one raw 32-byte seed from a non-symlink, signer-owned 0600 file."""
-        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         try:
             fd = os.open(path, flags)
         except OSError as exc:
