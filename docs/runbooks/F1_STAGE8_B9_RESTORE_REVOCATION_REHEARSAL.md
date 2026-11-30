@@ -183,3 +183,9 @@ For every ambiguous state, the expected outcome is quarantine/closed gate, prese
 Phase 1 acceptance requires two independently administered Witness domains (2-of-2): both durable PREPARED receipts before Registry CAS and both durable COMMITTED receipts after verification of the same Registry receipt. Inject loss/unavailability at each boundary. No 1-of-2 fallback, synthetic receipt, timeout abort, silent replacement or Registry-only success is permitted.
 
 Test stable advancement_id retry, conflicting payload rejection, Registry linearizability, durable lookup/read-after-write, coordinator restart, exact-history restoration of a failed Witness, and permanent Witness loss. If exact witness history cannot be independently restored, the authority generation remains disabled. Verify separate administration/credentials and restricted coordinator permissions. These remain isolated pre-implementation acceptance criteria; this runbook does not authorize Staging or Production execution.
+
+## 13. DM-114 Root/ERA custody and emergency re-anchoring acceptance
+
+Before B9 closure, isolated tests must verify Root 2-of-3 and ERA 2-of-3 quorum enforcement, independent observer evidence and zero personnel overlap; single-custodian/trustee denial; Root/ERA isolation from Product and online authority systems; loss/compromise fail-closed behavior; dual-channel fingerprint verification; tampered/replayed emergency authorization rejection; atomic verifier trust-store update; monotonic manifest anti-rollback; no fabricated predecessor continuity; and full DM-110/111/113 authority-head reconciliation before any separately authorized reopening.
+
+These are design acceptance criteria. This runbook does not authorize key ceremonies, provider provisioning or Staging/Production execution.
