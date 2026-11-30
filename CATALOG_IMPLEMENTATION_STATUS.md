@@ -1744,15 +1744,16 @@ No code, SQL, migration, grant, key, server configuration, restart, Staging/Prod
 
 ## 32. F1 Stage 8 — B9 restore and key-revocation recovery (2026-11-30)
 
-**Status: OPEN — disposable mechanisms are tested; Staging-like recovery and post-marker revocation reconciliation are not proven.**
+**Status: OPEN — architecture approved under DM-108; implementation and Staging-like recovery proof remain outstanding.**
 
-- Recovery cases are now separated: a pre-install marker must restore to an uninstalled state; an installed-state backup must pass Installer v5 verification with only the documented five CHECK-expression renderings accepted.
+- Recovery cases are separated: a pre-install marker must restore to an uninstalled state; an installed-state backup must pass Installer v5 verification with only the documented five CHECK-expression renderings accepted.
 - A restore older than a key revocation can restore the public-key row and key audit log to their earlier state. Secret deletion alone does not prove that previously signed, unconsumed commands remain rejected.
-- An independent durable revocation source and fail-closed restore-time reconciliation contract are not yet approved. This is an explicit owner decision, DM-107.
+- The independent revocation authority architecture is now owner-approved (DM-108): external append-only journal, authority-signed snapshots and external fail-closed recovery gate. Its binding contract is `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md`.
+- Trust bootstrap and authority-key custody remain a separate proposal pending approval (DM-109): `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`.
 - PostgreSQL database dumps do not include cluster-global roles/tablespaces; target roles, memberships, ownership and grants require separate provider/DBA reconciliation.
-- The new B9 protocol defines the disposable rehearsal, stop conditions and acceptance evidence: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
+- The B9 protocol defines the disposable rehearsal, stop conditions and acceptance evidence: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
 
-B9 remains OPEN. No Staging/Production restore, key operation, role/grant change, SQL, migration, D4 or Feature Flag change was performed. Feature Flag remains OFF.
+B9 remains OPEN until implementation and isolated restore/concurrency proof pass. No Staging/Production restore, key operation, role/grant change, SQL, migration, D4 or Feature Flag change was performed. Feature Flag remains OFF.
 
 
 ## 33. F1 Stage 8 — B9 Independent Revocation Authority (2026-11-30)
