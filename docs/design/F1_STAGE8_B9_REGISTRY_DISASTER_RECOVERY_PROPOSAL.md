@@ -1,7 +1,7 @@
-# F1 Stage 8 — DM-111 Proposal: Disaster Recovery of the Independent Authority and Checkpoint Registry
+# F1 Stage 8 — DM-111 Approved Contract: Disaster Recovery of the Independent Authority and Checkpoint Registry
 
 **Date:** 2026-11-30  
-**Status:** PROPOSAL ONLY — awaiting explicit owner approval.  
+**Status:** APPROVED BY OWNER — binding architecture baseline; implementation remains unauthorized.  
 **Scope:** B9 recovery of the independent revocation authority's monotonic checkpoint registry and its continuity evidence. This proposal does not authorize implementation, provider selection, provisioning, key operations, restore, or production activity.
 
 ## 1. Problem statement
@@ -98,6 +98,6 @@ All selections must preserve independence, monotonicity, tamper evidence, no sel
 
 ## 7. Status and authority boundary
 
-**DM-111 is a proposal only. It is not approved and does not amend the binding DM-108/DM-109/DM-110 contracts. B9 remains OPEN.** If approved, it will establish architecture invariants only; implementation, provider selection, key ceremonies, infrastructure, restore and production actions remain separately gated.
+**DM-111 APPROVED BY OWNER — binding architecture invariants.** This contract extends DM-108/DM-109/DM-110 for registry continuity and disaster recovery. B9 remains OPEN pending implementation and isolated proof. If approved, it will establish architecture invariants only; implementation, provider selection, key ceremonies, infrastructure, restore and production actions remain separately gated.
 
 Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`. No code, schema, SQL, migration, role/grant, key/secret, deployment, restore or D4 action is authorized by this proposal.
