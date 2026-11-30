@@ -1,11 +1,9 @@
-# catalog_security Installer (F1 provisioning, version 1)
+# catalog_security Installer (F1 provisioning — version history)
 
-Versioned, idempotent, fail-closed SQL Installer that lives **outside Django migrations**
+**Current contract: Installer v5** (Stage 7). The v1 sections below are historical version documentation, not the current package status. The active v5 contract is `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`.\n\nVersioned, idempotent, fail-closed SQL Installer that lives **outside Django migrations**
 (F1 design §5, decision D-F1-5). Standard library + `psql` only.
 
-**This stage does NOT enable Product Create.** It adds no Feature Flag, removes no Runtime
-privilege, changes no migration and adds no signed-command function. The legacy ORM
-Product-create path keeps working.
+**Installer installation does NOT itself enable Product Create.** The current v5 package includes the signed-command verification path, while the Feature Flag remains OFF and D4 remains unexecuted. Historical v1 behavior is described below only for version provenance.
 
 ## What version 1 installs
 | Area | Result |
