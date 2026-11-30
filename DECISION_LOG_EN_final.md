@@ -456,15 +456,15 @@ DM-107 remains the underlying security finding. **B9 remains OPEN** until implem
 
 ## 34. F1 Stage 8 — B9 trust bootstrap and authority signing-key custody (2026-11-30)
 
-**DM-109 — Trust hierarchy and bootstrap proposal**  
-**Status: PROPOSAL ONLY — pending explicit owner approval.**
+**DM-109 — Trust hierarchy and bootstrap architecture**  
+**Status: APPROVED BY OWNER — architecture baseline only; implementation remains unauthorized.**
 
 Following DM-108 approval of the independent revocation authority architecture, a provider-neutral trust-bootstrap proposal has been drafted. It separates (1) an offline root trust anchor that authenticates versioned trust manifests, (2) a dedicated online authority snapshot-signing key, and (3) monotonic trust epoch/head state held by the external recovery gate outside the Product DB restore domain.
 
-Proposed safeguards include independent out-of-band root-fingerprint verification at bootstrap; strict authority/key-purpose/algorithm binding; monotonic trust epochs and manifest sequences; anti-rollback verification against externally held state; controlled online-key rotation; fail-closed suspension and root-authorized re-anchoring after online-key compromise; and a separate emergency recovery trust process for root-key loss/compromise. Root, journal-writer, snapshot-signer and recovery-gate duties remain separated. Private key material is never stored in Git, Product DB, CI, Runtime or Product signer.
+Binding safeguards include independent out-of-band root-fingerprint verification at bootstrap; strict authority/key-purpose/algorithm binding; monotonic trust epochs and manifest sequences; anti-rollback verification against externally held state; controlled online-key rotation; fail-closed suspension and root-authorized re-anchoring after online-key compromise; and a separate emergency recovery trust process for root-key loss/compromise. Root, journal-writer, snapshot-signer and recovery-gate duties remain separated. Private key material is never stored in Git, Product DB, CI, Runtime or Product signer.
 
 Detailed proposal: `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`.
 
-No provider, Secret Manager/KMS/HSM, cryptographic algorithm, quorum model, named custodian, recovery-anchor count, transport or implementation is selected. No key or secret was generated or provisioned. DM-109 is not an approval to implement. B9 remains OPEN; Feature Flag remains OFF.
+No provider, Secret Manager/KMS/HSM, cryptographic algorithm, quorum model, named custodian, recovery-anchor count, transport or implementation is selected. No key or secret was generated or provisioned. DM-109 approves the trust hierarchy and security invariants only. Concrete algorithms, provider, root quorum/recovery-anchor model, named custodians, transport and implementation remain deferred. No key or secret was generated or provisioned. B9 remains OPEN; Feature Flag remains OFF.
 
 *Next free decision ID: DM-110.*
