@@ -1660,6 +1660,29 @@ The last full Catalog/Measurement PostgreSQL regression remains run #157 (`45031
 
 **Accepted/closed earlier:** Stages 1-5. **Stage 6** readiness delivered at HEAD `b689c78f444b9b2507ad81d626110be0720a4532` (CI run `46145821611`, Full Suite run `46146739685`, both success). Feature Flag `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` is **OFF**; D4 (Runtime INSERT revocation) is **not executed**; no real Staging/Production work has been done.
 
-**Stage 7 — Installer v5 (IN PROGRESS, not closed):** owner decisions F-A (pgsodium hardening inside the Installer contract, DM-095) and F-B (exact restore-form allow-list for five CHECK constraints, DM-096) are implemented in the working tree and pass 338 local PostgreSQL 16 tests (2 environment skips). **Not committed, not pushed, not run on PostgreSQL 18, the real Django-migrated schema or CI.** Contract: `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`; reports under `docs/runbooks/F1_STAGE7_*`. This also satisfies the long-standing rule (section above) that the Runtime login must never have pgsodium access, which the extension's PUBLIC defaults had violated.
+**Stage 7 — Installer v5 (FUNCTIONALLY VERIFIED / ACCEPTANCE READY):** final verification evidence is recorded in `docs/runbooks/F1_STAGE7_FINAL_VERIFICATION_ADDENDUM.md` and the contract in `docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md`. Synthetic PostgreSQL 18 suite: 349 tests, 2 skipped, zero failures; real Django-migrated PostgreSQL 18 schema: 299 tests, 16 skipped, zero failures; targeted Django tests 14/14; real-schema adapter 2/2; migrations and independent signer verification passed. One GitHub Actions Django/adapter job failed because the external PostGIS download/build environment failed; this is not recorded as a product-test failure. This status is not Staging/Production acceptance or deployment.
 
 **Resolved 2026-11-29:** O-7.1 (owner-approved least privilege; pgsodium's own roles get no compensating grants; other pgsodium capabilities are outside the F1 support scope — DM-097) and O-7.2 (function identity is catalog-based, argument names are never part of identity — DM-098). **Open:** PG18/real-schema/CI proof, real Staging version (B2/B11), key custody sign-off (B5), stable `command_id` end-to-end (B8), retention (B6), alerting (B7), D4 gate (B12), merge (B13), clock sync (B10), real-Staging drills (B9).
+
+
+## 28. F1 Stage 8 — Pre-Staging readiness closure (updated 2026-11-30)
+
+**Stage 8 is a working title for the readiness workstream, not a claim that Staging has started.**
+
+### Owner-approved architecture decisions
+
+- **B5 / DM-099–DM-101:** signing is isolated in a dedicated process/component and non-human identity; Phase-1 key custody uses Secret Manager; ceremony requires two independent operators plus observer; key audit is append-only with no automatic deletion; no fixed rotation cadence is invented. See docs/runbooks/F1_STAGE6_B5_KEY_CUSTODY_SECURITY_REVIEW.md.
+- **B8 / DM-102:** first real caller is the Django product-management form; UUIDv4 command identity is created before the first attempt and reused across retries; replay, payload conflict, authorization re-check and concurrency semantics are fixed. The real form integration and E2E proof do not yet exist. See docs/runbooks/F1_STAGE6_B8_COMMAND_ID_CALLER_INVENTORY.md.
+
+### Remaining open gates
+
+1. B8 implementation: locate and wire the actual Django product-management form; choose and prove durable browser retry state; add real-schema E2E proof under candidate Runtime identity.
+2. B6: define command-ledger/key-audit retention, archival, capacity and restore policy.
+3. B7: define security/operational alerts, ownership, thresholds and response runbooks.
+4. B2/B10/B11: complete Staging server, PostgreSQL/pgsodium/PostGIS, secret-store, clock and package preflight evidence.
+5. B9: rehearse backup restore, key revocation re-application and rollback on a disposable restored copy.
+6. D4: final Runtime Product INSERT revocation only after the preceding gates, with a separate explicit owner approval.
+
+### Current hard boundary
+
+CATALOG_SIGNED_PRODUCT_CREATE_ENABLED remains **OFF**. D4 has **not** been executed. Stage 7 acceptance does not authorize Staging/Production deployment. No production key, credential, role/grant, database, migration or deployment change is authorized by the B5/B8 architecture approval.
