@@ -232,3 +232,62 @@ Separate two independent dimensions.
 Section 22 confirms all three current Vendor records were created on 2026-11-13 with `is_active=false`, while linked Users are active and all seven associated Stores are active/open. The source model default is false and registration `get_or_create` does not explicitly activate Vendor. No Vendor Admin log entries exist. This strongly supports treating the legacy false value as `LEGACY_STATE_UNRESOLVED` (likely default/uninitialized), not as proof of suspension. It does not exclude out-of-admin changes. Store Admin logs show the approval field `تایید شده توسط ادمین` was edited for Store IDs 3–9; current active values are separately confirmed. Store ID 2 has a deletion log.
 
 Migration rule: do not map these Vendor rows to target SUSPENDED and do not bulk-activate them. Preserve the raw legacy Boolean and provenance; resolve eligibility through the new Vendor review workflow before enforcing Vendor gating on legacy Stores. A controlled transition plan is required so the rollout does not unexpectedly hide all seven currently active Stores.
+
+
+---
+
+## 8. Implementation drift and Logistics cross-domain release blocker (verified 2026-11-30)
+
+This addendum records a source-level reconciliation against Product repository `main`. It clarifies that the target policy in Sections 3–5 is **not yet correctly implemented** in the inspected source snapshot.
+
+### 8.1 Exact source evidence
+
+Inspected source snapshot:
+- `orders/models.py` blob: `90f5543c55097bd0f0433627b7ec4b8ae1558178`
+- `orders/tests.py` blob: `1c7879a19ace29fed3dde5bcd8f42360142ee557`
+- `orders/services.py` blob: `d5b257ca19ff6eb4811d56c63bcd23828e3bcd9e`
+
+In `VendorOrder.change_status()`, whenever `new_status == 'cancelled'` and the parent Order is paid, the current code sums all OrderItem quantities and increments `Product.stock`. It does this without checking whether the previous status was `pending`, `processing` or `shipped`.
+
+The same source permits `shipped -> cancelled`. Therefore a paid VendorOrder can be physically with a Courier or recipient while a cancellation status change immediately makes its full quantity available for sale again.
+
+The test suite explicitly codifies the unsafe general behavior:
+- `StatusTests.test_cancel_after_payment_restores_stock` expects restoration after a paid cancellation.
+- `VendorOrderStatusViewTests.test_cancel_requires_reason_and_restores_stock_once` expects stock restoration for the UI cancellation flow.
+- The duplicate-cancellation test proves only that the same cancellation does not restore twice; it does not prove that the first restoration was physically justified.
+
+The existing transaction locks and duplicate-status guard are useful concurrency/idempotency controls, but they do not establish physical return or make post-dispatch stock restoration correct.
+
+### 8.2 Required correction — release blocker
+
+The target invariant already approved in Sections 3–5 remains mandatory:
+- Paid cancellation before physical handover may reverse the exact committed quantity once, subject to the authoritative no-handover result.
+- Once physical handover may have occurred, cancellation alone must not restore stock.
+- An UNKNOWN handover outcome must be reconciled before any stock effect.
+- After handover, Logistics owns physical Custody/recovery/return coordination.
+- Stores records actual return receipt and inspection.
+- Stock Owner authorizes sellable/non-sellable disposition; only accepted sellable quantities may generate stock-restoration movements.
+- Finance refund and commission/payable reversal remain independent from physical receipt and inventory disposition.
+
+The correction must preserve the approved customer cancellation window, OWNER/MANAGER authorization and STAFF restriction. Do not solve this by simply removing `shipped -> cancelled` without defining the separate commercial cancellation and physical Shipment/return representation.
+
+### 8.3 Required implementation and test work
+
+1. Replace status-only stock arithmetic with an auditable, source-linked inventory movement path.
+2. Distinguish pre-handover cancellation from post-handover cancellation/refusal/recovery using authoritative fulfillment/handover evidence; do not assume the legacy `shipped` status is sufficient proof unless explicitly mapped.
+3. Ensure the cancellation operation, inventory movement and audit record are atomic and idempotent.
+4. Add tests proving no stock restoration for confirmed handover, UNKNOWN handover, return-in-transit, receipt without inspection, and damaged/non-sellable return.
+5. Add positive tests for exact pre-handover reversal, accepted partial return, duplicate receipt/disposition and concurrent operations.
+6. Replace the existing tests that currently expect unconditional paid-cancellation restoration; preserve tests for valid pre-handover restoration.
+7. Run targeted Django tests and PostgreSQL concurrency tests; record exact commands, environment, results and commit SHA.
+
+### 8.4 Release status
+
+- Source-level defect: **CONFIRMED** in the listed inspected blobs.
+- Corrective implementation: **NOT DONE**.
+- Regression/concurrency proof for corrected behavior: **NOT DONE**.
+- Shared Product/Orders–Logistics contract: **NOT PUBLISHED**; effective version/time and approval reference **UNSET**.
+- Product delivery Section 11: remains operative until the prospective shared boundary is formally approved and effective.
+- No code, tests, migration, schema or data were changed by this documentation addendum.
+
+This is a release blocker, not a new business-policy decision and not authorization to modify production or live data.
