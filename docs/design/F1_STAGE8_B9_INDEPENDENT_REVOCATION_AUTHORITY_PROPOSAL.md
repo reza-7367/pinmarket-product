@@ -57,11 +57,12 @@ Keep a second key-registry database or asynchronous replica outside the primary 
 ### 4.1 Normal key revocation
 
 1. An authorized key operator approves a revocation event for a specific immutable key identifier and reason code.
-2. The control-plane workflow writes the event to the independent append-only journal. The event includes a unique event ID, key ID, event type, monotonic sequence, prior-head reference, timestamp, actor/approver evidence and canonical payload digest. It contains no private seed.
-3. The authority confirms durable commit and returns a verifiable event receipt/head.
-4. Only then does the controlled workflow apply the one-way REVOKED transition to the product database using the existing key-admin boundary.
-5. It verifies that the key is REVOKED and the database audit event corresponds to the external event.
-6. If step 4 or 5 fails, mark the workflow pending, keep the signed-command path disabled, alert operators and retry idempotent reconciliation. Do not report revocation as fully completed until both authorities agree.
+2. Quiesce signed-command ingress and drain or conclusively fence in-flight signed-command transactions before the authority event is committed. The gate must be outside the product database restore domain. If traffic cannot be quiesced/fenced, do not claim the revocation is effective yet.
+3. The control-plane workflow writes the event to the independent append-only journal. The event includes a unique event ID, key ID, event type, monotonic sequence, prior-head reference, timestamp, actor/approver evidence and canonical payload digest. It contains no private seed.
+4. The authority confirms durable commit and returns a verifiable event receipt/head.
+5. Only then does the controlled workflow apply the one-way REVOKED transition to the product database using the existing key-admin boundary.
+6. It verifies that the key is REVOKED and the database audit event corresponds to the external event.
+7. If step 5 or 6 fails, mark the workflow pending, keep the signed-command path disabled, alert operators and retry idempotent reconciliation. Do not report revocation as fully completed until both authorities agree.
 
 The exact two-person ceremony, approver identities and authority key custody remain governed by B5; no names or provider are selected by this proposal.
 
@@ -120,6 +121,7 @@ The exact two-person ceremony, approver identities and authority key custody rem
 6. Attempt stale snapshot, lower sequence, altered payload, invalid signature, duplicate event ID with different content and unavailable authority; all must fail closed.
 7. Simulate external event commit followed by database outage; prove signed-command traffic stays disabled until reconciliation.
 8. Simulate database transition before external journal commit; the workflow must prevent this ordering or detect and block completion.
+9. Simulate concurrent signed-command attempts during revocation; prove ingress is quiesced and in-flight work is drained/fenced before the authority event becomes effective.
 9. Verify the readiness authorization is target/restore/release/head-bound and cannot be replayed for a different target.
 10. Verify external journal and snapshot evidence survives loss/rollback of the product database and its ordinary backup.
 11. Review audit completeness, operator separation, access logs, secret redaction, backup/recovery of the authority itself and restore duration.
