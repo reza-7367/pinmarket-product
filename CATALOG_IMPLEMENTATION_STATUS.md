@@ -1867,3 +1867,11 @@ Architecture-level DM-113 choices are CLOSED. Provider, infrastructure, concrete
 Emergency re-anchor requires gate closure/quiescence, evidence preservation, ERA quorum, new Root ID under Root quorum, independent fingerprint verification, atomic verifier trust-store update, monotonic manifest, authority-state rebuild/verification against journal/Registry/two Witnesses, isolated acceptance and separately authorized reopening. Manifest authenticity derives from pinned trust, not transport. Partial trust-store updates and rollback fail closed.
 
 Contract: `docs/design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md`. DM-109 refined, not weakened. Concrete crypto/threshold technology, provider, hardware, people/sites, operational targets and proof remain implementation gates. No implementation authorized. B9 OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+## 42. F1 Stage 8 — DM-115 approved Witness independence architecture
+
+**DM-115 APPROVED BY OWNER VIA EXPLICIT DELEGATION (2026-11-30).** Two Witnesses require distinct administrative and infrastructure control planes; separate identity/privileged access, storage, backup/restore, cryptographic identity and audit evidence; and distinct physical/region disaster domains. Registry/Recovery Gate is a third independent administration/recovery domain. Separate accounts or regions under one provider-wide super-admin are insufficient. No shared privileged identity can administer both Witnesses. A common-mode dependency register is mandatory; no common dependency may let one actor/control plane alter both histories. No 1-of-2 fallback.
+
+Compromise or unverified loss of either Witness closes the gate; exact history must be restored from independently verified evidence or the authority generation remains disabled.
+
+Contract: `docs/design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md`. Provider, accounts, regions, operators, network/storage products and SLO/RTO/RPO remain infrastructure qualification gates. B9 OPEN; no implementation authorized; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
