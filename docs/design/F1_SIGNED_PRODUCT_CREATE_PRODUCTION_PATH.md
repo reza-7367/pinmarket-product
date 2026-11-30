@@ -11,6 +11,9 @@
 
 برچسب‌های ادعا: **[مستند]** فقط در این سند طراحی شده · **[سورس]** از فایل واقعی خوانده شد · **[اثبات‌شده-proof]** با تست CI فقط روی proof/stub (نه schema واقعی؛ در این مرحله دوباره اجرا نشد) · **[اثبات‌نشده]** باید در CI واقعی ثابت شود. همچنین **[تصمیم]** تصمیم صریح معمار · **[پیشنهاد]** پیشنهاد این سند (قطعی نیست) · **[باز]** نیازمند تصمیم.
 
+
+> **Current implementation supersession notice (2026-11-30):** This v4 design is retained as historical architecture/provenance. Its earlier D-F1-9 Phase-1 environment-variable signer approach and in-process Python signing flow are superseded by the approved B5 boundary and F1-P1 implementation. The current web application must never load `CATALOG_SIGNING_PRIVATE_KEY_HEX` or hold the private seed. It builds the canonical Product-create envelope and requests a detached signature from the standalone `catalog.security.signer_daemon` over a protected AF_UNIX socket; the daemon runs under a distinct OS UID, verifies the caller with `SO_PEERCRED`, and reads a signer-owned protected seed file. The current code and acceptance boundaries are recorded in `docs/design/F1_P1_SIGNER_AND_PRODUCT_CREATE_IMPLEMENTATION.md`. This notice does not authorize a real key, provider, service deployment, Staging provisioning or Feature Flag enablement. B5/B8 remain open pending CI and operational proof; B9 remains open.
+
 ---
 
 ## ۱. تصمیم‌های معمار (نهایی)
