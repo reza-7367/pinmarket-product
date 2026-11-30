@@ -10,10 +10,10 @@
 | `pinmarket_migrator` password | Secret | `manage.py migrate` | Secret store; injected only for the migration job | LOGIN role, member of `pinmarket_owner` with SET only |
 | `pinmarket_runtime` password (`DB_PASSWORD` of the app) | Secret | Application processes | Secret store -> environment | LOGIN role; the only privileges it has are listed in the census |
 | `pinmarket_key_operator` password (optional LOGIN role, member of `pinmarket_key_admin`) | Secret | Key ceremony only | Secret store, enabled only during the ceremony | Created by ops, not by the Installer |
-| `CATALOG_SIGNING_PRIVATE_KEY_HEX` | **Secret (64 hex = 32-byte Ed25519 seed)** | Dedicated signing component only | Secret Manager -> protected file/mount or in-memory retrieval for the dedicated signer identity | Never inject into Django Web Workers, the Runtime DB identity, general application environment, CI or shell; unique Staging key, never reused in Production |
-| `CATALOG_SIGNING_KEY_ID` | Config (non-secret id) | Dedicated signing component; must equal the registered public-key id | Signer-only configuration | e.g. `staging-2026-11-a`; unique, never reused after revoke |
+| Product-command signing seed file (raw 32 bytes) | **Secret** | Dedicated signer process only | Secret Manager -> signer-owned protected file/mount; mode 0400 or 0600, regular file, no symlink/hard link | Passed by protected file path to the signer process; never an environment variable, Django setting, Web Worker, Runtime DB identity, CI secret or shell argument containing seed bytes |
+| `CATALOG_SIGNING_KEY_ID` | Config (non-secret id) | Django envelope builder and dedicated signer; must match registered public-key id | Non-secret app/signer configuration | e.g. `staging-2026-11-a`; unique, never reused after revoke |
 | Ed25519 **public** key + validity window | Public data | `register_public_key` | Change record + `catalog_security.public_keys` | Safe to store; keep fingerprint in the record |
-| `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` | Config | Application | Environment | **`0`**. Default is also `0` |
+| `CATALOG_SIGNER_SOCKET_PATH` | Config (non-secret local IPC path) | Django web process | Environment/configuration | Unix-domain socket; directory protected; socket mode 0660; caller UID authenticated by SO_PEERCRED |\n| `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` | Config | Application | Environment | **`0`**. Default is also `0` |
 | `DJANGO_SECRET_KEY` | Secret | Django | Secret store | Staging-specific |
 | `DB_NAME`, `DB_HOST`, `DB_PORT`, `DB_USER` | Config | Application/migration | Environment | App `DB_USER` is `pinmarket_runtime` |
 | pgsodium server key material / `getkey` script | **Secret (server side)** | pgsodium (not used by the signed path to sign; loaded because the extension is preloaded) | DBA-managed on the DB host, outside the repository | Provider-specific; confirm for managed PostgreSQL (Blocker B2) |
@@ -43,8 +43,13 @@ Run `ops/catalog_security_installer/staging/clock_check.py --samples 7 --max-ske
 * Separation: Staging and production never share any secret, key id, or database role password.
 
 
-## 5. Independent revocation authority — architecture approved; trust bootstrap proposal pending (DM-108 / DM-109)
+## 5. Independent revocation authority — architecture and trust governance approved (DM-108 / DM-109 / DM-114)
 
 The owner approved the independent append-only revocation journal, authority-signed snapshots and external recovery gate (DM-108). The authority snapshot-signing key is a distinct key purpose; it must not be the Product-command signing key or be accessible to the dedicated Product signer.
 
-Trust bootstrap and authority-key custody remain a proposal only (DM-109). No provider, storage mechanism, authority key, root trust anchor, trust bundle or operator workflow has been selected. Do not create credentials, secrets, buckets, services or keys from these documents. See `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md` and `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`. B9 remains OPEN until implementation and isolated restore/concurrency proof pass.
+Trust bootstrap and authority-key custody are approved under DM-109 and refined by DM-114; the binding contracts are `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_CONTRACT.md` and `docs/design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md`. The proposal files remain historical design material. No provider, storage mechanism, authority key, root trust anchor, trust bundle or operator workflow has been provisioned. Do not create credentials, secrets, buckets, services or keys from these documents. B9 remains OPEN until implementation and isolated restore/concurrency proof pass.
+
+
+## 6. F1-P1 code implementation pointer (2026-11-30)
+
+The current code path is documented in `docs/design/F1_P1_SIGNER_AND_PRODUCT_CREATE_IMPLEMENTATION.md`. The web application uses `CATALOG_SIGNER_SOCKET_PATH` and non-secret `CATALOG_SIGNING_KEY_ID`; it does not read a private seed. The dedicated daemon receives a protected seed-file path via its service configuration. The example unit is `ops/signer/pinmarket-catalog-signer.service.example`. This is code only: no real seed, Secret Manager mount, service account, service installation or Staging key ceremony has been performed. Keep the Feature Flag OFF.
