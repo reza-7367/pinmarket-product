@@ -144,3 +144,22 @@ The following checks are mandatory additions to the isolated B9 acceptance suite
 - prove registry recovery cannot bootstrap itself from the journal under examination.
 
 Design history: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. Binding approved contract: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md`. DM-110 architecture is approved; implementation and isolated proof remain outstanding. B9 remains OPEN.
+
+## 10. Registry continuity and disaster-recovery rehearsal (DM-111 proposal)
+
+**This section records a proposed control only. It is not an approved operational procedure until DM-111 is approved and implementation/evidence exist.**
+
+The registry itself must not be treated as its own freshness authority. Any registry backup is an untrusted candidate until reconciled against append-only continuity receipts held outside the registry's storage, backup, administrative and restore failure domains.
+
+Proposed rehearsal cases:
+- Restore a backup older than the latest independent continuity receipt; detect staleness and advance only from authenticated contiguous evidence.
+- Alter, delete, duplicate or fork a receipt; require rejection and preserve evidence.
+- Make witnesses unavailable or inconsistent; prove that recovery gate and signed-command ingress remain closed.
+- Attempt registry rollback or continuity-evidence deletion using registry-administrator, journal-writer, Runtime and Product-signer identities; prove denial and audit.
+- Simulate registry loss and rebuild in quarantine; prove all committed revocations and pre-signed/unconsumed command rejections survive.
+- Simulate total continuity-evidence loss; prove no automatic fallback to the journal or old registry backup and no re-genesis without new authority generation, prior-key/command invalidation and separate approval.
+- Verify recovery attestation binds exact target, registry generation, release, trust epoch, manifest sequence, journal head and independent receipts.
+
+**Stop conditions:** no unique latest head; missing or conflicting receipts; witness disagreement; invalid trust manifest/signature; journal/registry mismatch; incomplete revocation reconciliation; inability to prove prior-generation key/command invalidation. In any such case, preserve evidence, keep the gate closed and do not re-enable signed-command ingress.
+
+The witness count/quorum, topology, receipt protocol, emergency re-genesis ceremony and provider remain open. Do not run this rehearsal against Staging or Production based on this proposal.
