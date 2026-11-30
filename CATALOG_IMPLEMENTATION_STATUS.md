@@ -1753,3 +1753,22 @@ No code, SQL, migration, grant, key, server configuration, restart, Staging/Prod
 - The new B9 protocol defines the disposable rehearsal, stop conditions and acceptance evidence: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
 
 B9 remains OPEN. No Staging/Production restore, key operation, role/grant change, SQL, migration, D4 or Feature Flag change was performed. Feature Flag remains OFF.
+
+
+## 33. F1 Stage 8 — B9 Independent Revocation Authority Proposal (2026-11-30)
+
+**Status: ARCHITECTURE PROPOSAL ONLY — DM-108 is not owner-approved; B9 remains OPEN.**
+
+Three patterns were compared: independent append-only journal + signed snapshot + restore gate; online external check for every signed command; and a replicated second database. Option A is the recommended Phase 1 candidate, not an approved decision.
+
+- Independent revocation event must be durably committed before the local database key is transitioned to REVOKED.
+- If the external event is committed but the database update fails, the workflow remains pending and the signed-command path must stay disabled until reconciliation.
+- After restore, retrieve the latest authority head outside the database restore domain, verify the signed snapshot, reconcile post-marker revocations and prove rejection of pre-signed/unconsumed commands.
+- A readiness marker stored only in the restored database is insufficient. The recovery gate must be external and bound to target, restore marker, release and authority head.
+- The authority signing key must be distinct from Product signing keys. Provider, trust bootstrap, event schema, endpoint, implementation and enforcement mechanism remain undecided.
+- No synchronous external lookup on every command is proposed for Phase 1; that alternative remains available if future requirements justify its availability/latency cost.
+- Replication alone is not accepted as a complete solution because lag, split-brain and stale restore risks remain.
+
+Proposal: `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`. DM-107 is the open security finding; DM-108 is the candidate architecture proposal.
+
+No code, SQL, migration, role/grant, key, Staging/Production, D4 or Feature Flag change was made. Feature Flag remains OFF.
