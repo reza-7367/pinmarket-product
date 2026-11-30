@@ -67,6 +67,9 @@ if not DEBUG:
 
 AUTH_USER_MODEL = 'accounts.User'
 
+# Stable Product-create retry intent must be stored server-side in the DB session.
+SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+
 
 INSTALLED_APPS = [
     'common',
