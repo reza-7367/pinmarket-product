@@ -396,3 +396,19 @@ Open: owner approval of event taxonomy/severity model; monitoring/logging/paging
 The proposal does not authorize code, SQL, migrations, grants, key operations, Staging/Production actions, D4 or Feature Flag enablement. Feature Flag remains OFF.
 
 *Next free decision ID: DM-106.*
+
+
+## 31. F1 Stage 8 — B2 / B10 / B11 platform preflight protocol (2026-11-30)
+
+**DM-106 — B2/B10/B11 evidence protocol clarification**  
+**Status: DOCUMENTED READINESS PROTOCOL; no provider, server version, or Staging configuration has been approved or verified.**
+
+- B2: a tested read-only preflight script does not prove managed-provider compatibility. Written DBA/provider confirmation is required for pgsodium preload, `pgsodium.enable_event_trigger=off`, extension packaging/version, provider-supported server-key/getkey configuration, and PostGIS availability. Post-provisioning extension versions, Installer v5 verification and strict privilege census must be captured.
+- B10: run the existing read-only clock checker on every application and dedicated signer host against the target Staging DB. Require median skew <1 second and separately verify positive NTP/provider synchronization; the script's exit status checks skew, not NTP state.
+- B11: record the exact PostgreSQL and extension version tuple. Current CI baseline is PG18, pgsodium 3.1.11 and PostGIS 3.6.x. If Staging uses another PostgreSQL major, same-major real-schema validation is required; minimum-version acceptance alone is not enough.
+
+Protocol: `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`.
+
+B2/B10/B11 remain OPEN / NOT PROVEN ON REAL STAGING. This protocol does not authorize provisioning, restart, key ceremony, D4, Staging deployment or Feature Flag enablement. The flag remains OFF.
+
+*Next free decision ID: DM-107.*
