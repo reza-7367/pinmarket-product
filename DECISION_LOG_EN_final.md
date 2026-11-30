@@ -344,3 +344,23 @@ Product search relevance, ranking by distance/availability/popularity, category-
 *Next free decision ID: DM-099. Next free risk ID: RISK-15.*
 
 *Note: DM-066…DM-077 are used in `ARCHITECTURE_RECONCILIATION_v3.2.md`, and DM-078…DM-094 in section A11. The earlier "DM-065" counter was stale.*
+
+
+## 28. F1 Stage 8 — Pre-Staging readiness decisions (owner-approved 2026-11-30)
+
+This section records the owner's approval of the B5 key-custody baseline and B8 stable-command caller contract. It does not claim implementation or Staging readiness. It supersedes the earlier proposal-only status of the corresponding Stage 6 runbooks.
+
+| ID | Decision | Status | Evidence / guardrail |
+|---|---|---|---|
+| **DM-099 — Signing isolation and custody** | The private Ed25519 seed is accessed only by a dedicated signing process/component with its own non-human identity. Django Web Workers and the Runtime DB identity do not hold or read the seed. Phase 1 uses a platform Secret Manager through protected file/mount or in-memory retrieval; environment-variable injection is avoided. KMS/HSM-backed non-exportable signing is a later hardening evaluation. | **CONFIRMED — architecture only** | docs/runbooks/F1_STAGE6_B5_KEY_CUSTODY_SECURITY_REVIEW.md. Actual provider, process protocol, deployment identity and tests remain open. |
+| **DM-100 — Key ceremony and audit** | Key ceremonies require two independent operators plus an observer. key_audit_log is append-only with no automatic deletion and restricted access. | **CONFIRMED — architecture only** | Operator names, archival/access policy and Staging rehearsal remain open. Key material must never enter logs/audit rows. |
+| **DM-101 — Key rotation policy** | No fixed calendar rotation cadence is selected before command validity windows and operational rehearsal are known. Compromise revocation remains immediate and one-way. | **CONFIRMED — architecture only** | Validity window and rotation triggers remain open; do not invent a duration. |
+| **DM-102 — Stable Product-create command identity** | The first real caller is the Django product-management form. It supplies a UUIDv4 command_id before the first attempt and persists/reuses it unchanged for every retry. Same ID + same semantic request replays; same ID + different request rejects; missing ID rejects while the signed-create flag is ON. Authorization is re-evaluated on replay; duplicate concurrent requests produce at most one effect. | **CONFIRMED — contract only** | No current production caller was found in the previous census. The actual view/form integration and real-schema E2E proof remain open. Future API/mobile callers reuse the same service contract; no HTTP endpoint/header is selected here. |
+
+### Stage 8 status and safety boundary
+
+Stage 8 is the working name for **Pre-Staging Architecture & Production Readiness Closure**; it is a readiness workstream, not a claim that Staging has begun. B5 and B8 policy selection is now closed at architecture level. B6 retention/capacity, B7 monitoring/alerting, B2/B10/B11 environment preflight, B9 restore/revocation rehearsal, and the final D4 gate remain to be closed with evidence.
+
+Stage 7 Installer v5 remains **FUNCTIONALLY VERIFIED / ACCEPTANCE READY** on the evidence recorded in docs/runbooks/F1_STAGE7_FINAL_VERIFICATION_ADDENDUM.md; it is not a Staging/Production deployment. Feature Flag CATALOG_SIGNED_PRODUCT_CREATE_ENABLED remains OFF. D4 Runtime INSERT revocation has not been executed. No Staging/Production DB, credentials, roles/grants, keys, migrations or deployment were changed by these decisions.
+
+*Next free decision ID: DM-103.*
