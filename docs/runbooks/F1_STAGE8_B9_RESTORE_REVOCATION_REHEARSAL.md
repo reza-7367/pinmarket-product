@@ -177,3 +177,9 @@ Before any implementation approval, add isolated fault-injection coverage for:
 - final revocation acknowledgement only after durable journal, Registry and Witness evidence.
 
 For every ambiguous state, the expected outcome is quarantine/closed gate, preserved evidence and no manual sequence reset. These are proposed acceptance criteria, not permission to run a rehearsal against Staging or Production. DM-113 remains pending owner approval.
+
+## 12. DM-113 approved two-Witness protocol rehearsal
+
+Phase 1 acceptance requires two independently administered Witness domains (2-of-2): both durable PREPARED receipts before Registry CAS and both durable COMMITTED receipts after verification of the same Registry receipt. Inject loss/unavailability at each boundary. No 1-of-2 fallback, synthetic receipt, timeout abort, silent replacement or Registry-only success is permitted.
+
+Test stable advancement_id retry, conflicting payload rejection, Registry linearizability, durable lookup/read-after-write, coordinator restart, exact-history restoration of a failed Witness, and permanent Witness loss. If exact witness history cannot be independently restored, the authority generation remains disabled. Verify separate administration/credentials and restricted coordinator permissions. These remain isolated pre-implementation acceptance criteria; this runbook does not authorize Staging or Production execution.
