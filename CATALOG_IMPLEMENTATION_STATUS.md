@@ -1740,3 +1740,16 @@ Protocol: `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`.
 A related documentation drift was corrected: the Stage 6 checklist now describes Installer v5; the legacy v1 provisioning runbook is explicitly marked historical; and the secrets inventory now enforces the owner-approved B5 signer isolation (seed accessible only to the dedicated signer, not Web Workers or Runtime).
 
 No code, SQL, migration, grant, key, server configuration, restart, Staging/Production or Feature Flag change was made. Feature Flag remains OFF; D4 remains unexecuted.
+
+
+## 32. F1 Stage 8 — B9 restore and key-revocation recovery (2026-11-30)
+
+**Status: OPEN — disposable mechanisms are tested; Staging-like recovery and post-marker revocation reconciliation are not proven.**
+
+- Recovery cases are now separated: a pre-install marker must restore to an uninstalled state; an installed-state backup must pass Installer v5 verification with only the documented five CHECK-expression renderings accepted.
+- A restore older than a key revocation can restore the public-key row and key audit log to their earlier state. Secret deletion alone does not prove that previously signed, unconsumed commands remain rejected.
+- An independent durable revocation source and fail-closed restore-time reconciliation contract are not yet approved. This is an explicit owner decision, DM-107.
+- PostgreSQL database dumps do not include cluster-global roles/tablespaces; target roles, memberships, ownership and grants require separate provider/DBA reconciliation.
+- The new B9 protocol defines the disposable rehearsal, stop conditions and acceptance evidence: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`.
+
+B9 remains OPEN. No Staging/Production restore, key operation, role/grant change, SQL, migration, D4 or Feature Flag change was performed. Feature Flag remains OFF.
