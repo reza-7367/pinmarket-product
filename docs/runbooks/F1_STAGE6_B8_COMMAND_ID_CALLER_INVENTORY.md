@@ -44,3 +44,8 @@ This is deliberately **not** an HTTP-specific decision. No endpoint, REST route,
 B8 closes only when the real Django form is the verified production caller, the ID survives the complete retry lifecycle, the end-to-end proof passes against the real schema and Runtime identity, and the feature remains disabled until the separate Staging/rollout approvals.
 
 No implementation, migration, database, credential, role/grant, deployment or feature-flag change is authorized by this contract approval.
+
+
+## 5. Source-level readiness audit (2026-11-30)
+
+Read-only inspection confirms that `catalog/services/signed_product_create.py` accepts a caller-provided command_id and derives nonce/correlation from it, but still generates a new UUID when command_id is omitted. This fallback is not evidence of a durable caller retry contract. The actual production Django form/view caller and durable retry intent remain unproven; no signed Product-management form integration is claimed. Before B8 closure, the signed entry boundary must require the caller-owned stable ID and pass the same ID through refresh, timeout, response-loss and resubmission paths. See `docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md`.
