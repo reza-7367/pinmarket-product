@@ -59,8 +59,10 @@ class UnixCommandSigner:
             raise RuntimeError("Linux SO_PEERCRED is required for signer peer authentication")
         if allowed_uid == os.geteuid():
             raise RuntimeError("signer and web-worker OS identities must be different")
-        if socket_mode not in (0o660, 0o666):
-            raise ValueError("socket mode must be 0660 (production) or 0666 (CI only)")
+        if socket_mode != 0o660:
+            raise ValueError("signer socket mode must be exactly 0660")
+        if allowed_uid < 0 or allowed_gid < 0:
+            raise ValueError("signer peer UID/GID must be non-negative")
         self.socket_path = socket_path
         self.allowed_uid = allowed_uid
         self.allowed_gid = allowed_gid
@@ -73,7 +75,7 @@ class UnixCommandSigner:
     def open(self) -> None:
         path = Path(self.socket_path)
         info = os.stat(path.parent, follow_symlinks=False)
-        if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o002:
+        if not stat.S_ISDIR(info.st_mode) or info.st_mode & 0o022 or info.st_uid not in (os.geteuid(), 0):
             raise RuntimeError("signer socket directory must be a non-world-writable directory")
         try:
             old = os.lstat(self.socket_path)
