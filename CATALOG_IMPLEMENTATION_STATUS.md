@@ -2,8 +2,8 @@
 
 **Project:** PinMarket  
 **Scope:** Product Catalog, Catalog Governance, and directly required measurement/taxonomy infrastructure.  
-**Branch:** `architecture/reconciliation-v3.2`  
-**Last updated:** 2026-11-22  
+**Active audit branch:** `feature/f1-provisioning-installer`  
+**Last updated:** 2026-11-30  
 **Purpose:** Durable handoff record. This file distinguishes implemented work, locally verified results, and pending work. Git commits and migrations remain the source of truth for code changes.
 
 ## Working rules
@@ -1884,3 +1884,20 @@ Contract: `docs/design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE
 Current truth: architecture decisions DM-108…116 are approved; independent authority implementation, provider/failure-domain qualification, command_id and signer integration, B6 measured capacity, B7 monitoring, B2/B10/B11 real-environment preflight, adversarial security tests and isolated restore/revocation rehearsal are NOT proven complete. **B9 remains OPEN.**
 
 No implementation or operational authorization is granted. No provider, keys/secrets, infrastructure, code/schema/SQL/migrations, role/grant changes, Staging/Production, restore, D4 or deployment may be inferred. `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0` remains mandatory until separate explicit rollout approval.
+
+
+## 44. F1 repository readiness audit (2026-11-30)
+
+**Audit disposition:** Installer v5 foundation is functionally verified/acceptance ready; broader signed Product-create operational readiness is NOT READY; B9 remains OPEN; Feature Flag remains OFF.
+
+Read-only audit report: `docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md`.
+
+Key source-level gaps:
+- B5: `catalog/security/signing.py` still loads the private seed through Django settings sourced from process environment; dedicated signer isolation/Secret Manager retrieval is not implemented/proven.
+- B8: the signed service can mint a UUID when command_id is omitted; the real Django product-management form caller and durable retry lifecycle are not implemented/proven.
+- B9: approved architecture/contracts exist, but independent journal, monotonic Registry, two Witnesses and external Recovery Gate implementation are not present/proven.
+- B6 measured capacity, B7 operational monitoring and B2/B10/B11 real-Staging qualification remain open.
+
+Latest successful PG18 workflow run: `46354693217`, tested code commit `3893ae56e70d3b33de79ca3e76d6269010bf9ad1`; all three jobs passed. The current branch HEAD `b821c33a71f1562acad1b53fafd652930a6bba02` is a documentation-only descendant of that tested code commit; no application code or Installer files changed after the tested commit.
+
+This is a read-only audit record, not implementation authorization. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`; B9 OPEN.
