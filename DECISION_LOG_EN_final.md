@@ -368,3 +368,13 @@ The correction and acceptance requirements are documented in Section 8 of `VENDO
 - No code, migration, schema or data changed by this reconciliation.
 
 The next Product/Orders work item is the bounded remediation of post-dispatch stock effects and the associated tests, followed by shared-contract approval. Do not mark the Logistics delivery mode as effective or available in Product until that release gate is met.
+
+
+### F4. Stores source-contract gaps found in Logistics V1 inspection (2026-11-30)
+
+Read-only inspection of `stores/models.py` blob `c1912811a263e00874874a8f028ae3247a2cae0a`, `stores/permissions.py` blob `4e95e44b90bcd4e166fddc036e3a6daea5e15f4d`, `stores/services.py` blob `4d3651dcc1aabe52e35763169d6c4aac62e8c825` and `orders/views.py` blob `085b090a5c066e430bf5e042f2a9666b5bab1b3d` found:
+- Store weekly hours and a manual `is_open` flag exist, but no preparation lead-time field or date-specific holiday/exception schedule was found in the inspected model.
+- `Store.delivery_mode` means free/paid fee pricing, not Store-vs-PinMarket Courier responsibility.
+- No Store-introduced Courier identity/qualification relation, revisioned readiness snapshot, or VendorOrder Courier-responsibility snapshot was found in the inspected source.
+
+The full source gap and interpretation are recorded in Section 14 of `DELIVERY_RESPONSIBILITY_AND_FULFILLMENT_DESIGN_v1.md`. These are open source-contract requirements, not approval for an inferred schema. No code/schema/migration/data changed.
