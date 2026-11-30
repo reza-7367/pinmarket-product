@@ -73,8 +73,8 @@ class RealDjangoAdapterTests(DbCase):
         subprocess.run(["sudo", "-n", "chown", f"root:{os.getgid()}", str(root)], check=True)
         subprocess.run(["sudo", "-n", "chmod", "0750", str(root)], check=True)
         self.signer_socket_path = str(root / "command.sock")
-        env = dict(os.environ)
-        env["PYTHONPATH"] = str(REPO) + os.pathsep + env.get("PYTHONPATH", "")
+        # The signer test process receives no Django or database credentials.
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
         self.signer_process = subprocess.Popen(
             ["sudo", "-n", sys.executable, "-m", "catalog.security.signer_daemon",
              "--socket-path", self.signer_socket_path, "--seed-file", str(seed_file),
