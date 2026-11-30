@@ -122,9 +122,9 @@ The exact two-person ceremony, approver identities and authority key custody rem
 7. Simulate external event commit followed by database outage; prove signed-command traffic stays disabled until reconciliation.
 8. Simulate database transition before external journal commit; the workflow must prevent this ordering or detect and block completion.
 9. Simulate concurrent signed-command attempts during revocation; prove ingress is quiesced and in-flight work is drained/fenced before the authority event becomes effective.
-9. Verify the readiness authorization is target/restore/release/head-bound and cannot be replayed for a different target.
-10. Verify external journal and snapshot evidence survives loss/rollback of the product database and its ordinary backup.
-11. Review audit completeness, operator separation, access logs, secret redaction, backup/recovery of the authority itself and restore duration.
+10. Verify the readiness authorization is target/restore/release/head-bound and cannot be replayed for a different target.
+11. Verify external journal and snapshot evidence survives loss/rollback of the product database and its ordinary backup.
+12. Review audit completeness, operator separation, access logs, secret redaction, backup/recovery of the authority itself and restore duration.
 
 ## 8. Open owner decisions
 
