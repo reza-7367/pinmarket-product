@@ -332,3 +332,39 @@ Product search relevance, ranking by distance/availability/popularity, category-
 *Next free decision ID: DM-095. Next free risk ID: RISK-15.*
 
 *Note: DM-066…DM-077 are used in `ARCHITECTURE_RECONCILIATION_v3.2.md`, and DM-078…DM-094 in section A11. The earlier "DM-065" counter was stale.*
+
+
+---
+
+# PART F — LOGISTICS V1 CROSS-DOMAIN RELEASE RECONCILIATION (2026-11-30)
+
+This is a release-readiness record, not a new commercial policy decision and not an implementation authorization.
+
+## F1. Delivery responsibility alignment
+
+The central owner-approved direction for the new Logistics V1 permits PinMarket-managed Couriers and qualified Store-introduced Couriers under PinMarket Logistics control. The prior Store-managed-only delivery policy is preserved for historical orders/fulfillment generations and remains operative for new Product orders until a shared Product/Orders–Logistics contract is formally approved, versioned and published with a timezone-aware effective boundary.
+
+See the prospective addendum in `DELIVERY_RESPONSIBILITY_AND_FULFILLMENT_DESIGN_v1.md` Section 13. No third-party carrier integration or customer pickup is implied. No effective version/date or approval reference is currently set.
+
+## F2. Confirmed post-dispatch stock-restoration defect
+
+Read-only source reconciliation on Product `main` confirmed:
+- `orders/models.py` blob `90f5543c55097bd0f0433627b7ec4b8ae1558178`: paid `VendorOrder.change_status('cancelled')` restores all OrderItem quantities without distinguishing pre-dispatch from post-dispatch.
+- `orders/tests.py` blob `1c7879a19ace29fed3dde5bcd8f42360142ee557`: tests explicitly expect unconditional paid-cancellation stock restoration.
+- `orders/services.py` blob `d5b257ca19ff6eb4811d56c63bcd23828e3bcd9e`: payment/cancel-unpaid transaction guard is present but does not solve paid post-dispatch cancellation.
+
+This conflicts with the already approved lifecycle and Finance policy: after physical handover, cancellation/refusal does not restore stock; physical return, Store receipt/inspection and Stock Owner disposition must precede restoration of accepted sellable quantity. Refund is independent of inventory.
+
+The correction and acceptance requirements are documented in Section 8 of `VENDOR_STATUS_AND_ORDER_LIFECYCLE_REMEDIATION_DESIGN_v1.md`.
+
+## F3. Status and non-claims
+
+- Documentation alignment addenda: RECORDED.
+- Product runtime correction: NOT IMPLEMENTED.
+- Corrected targeted/concurrency tests: NOT RUN.
+- Shared Product/Orders–Logistics contract: NOT PUBLISHED.
+- Effective version/time and cross-repository approval: UNSET.
+- Historical Product Store-managed-only policy: preserved; prospective supersession only.
+- No code, migration, schema or data changed by this reconciliation.
+
+The next Product/Orders work item is the bounded remediation of post-dispatch stock effects and the associated tests, followed by shared-contract approval. Do not mark the Logistics delivery mode as effective or available in Product until that release gate is met.
