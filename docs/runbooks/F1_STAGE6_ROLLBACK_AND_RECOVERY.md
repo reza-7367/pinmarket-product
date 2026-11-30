@@ -7,9 +7,9 @@
 | Change | Reversible? | How / why not |
 |---|---|---|
 | Feature Flag ON -> OFF | **Yes, immediately** | Environment setting; legacy ORM path resumes because Runtime INSERT is intact (D4 not done) |
-| Application build | Yes | Redeploy previous build; v4 database objects are inert without the flag |
+| Application build | Yes | Redeploy previous build; Installer v5 database objects are inert without the flag |
 | A signing key becoming usable | Yes (forward-only status) | `transition_key_status(..., 'REVOKED', ...)`: verification fails closed for that key. A revoked key can never be re-activated (by design) |
-| Installer v1->v4 objects (roles, functions, schema, tables, grants) | **No in-place downgrade** | Installer refuses an older package than installed; tables are never dropped by it. Only **restore from backup/PITR** returns to the pre-install state |
+| Installer-managed objects (roles, functions, schema, tables, grants) | **No in-place downgrade** | Installer refuses an older package than installed; tables are never dropped by it. Only **restore from backup/PITR** returns to the pre-install state |
 | `installer_state`, `key_audit_log`, `command_ledger`, `nonce_ledger`, `command_outcomes` rows | **No** | Append-only by trigger (UPDATE/DELETE/TRUNCATE rejected). They are evidence; never edited |
 | Products created through the signed path | Not undone by rollback | Normal Products; handled by normal catalog processes (not by the Installer). Their ledger rows remain |
 | The legacy history trigger becoming SECURITY DEFINER (v1) | Only by restore | Behavioural change of the legacy path (runbook §3) |
@@ -36,7 +36,7 @@ Connect as the key operator (member of `pinmarket_key_admin`), then call `catalo
 Then remove the private seed from the application secret store and rotate per `F1_STAGE6_SECRETS_AND_CONFIGURATION.md` §3.
 **Limit:** status transitions are one-way and audited; there is no "undo".
 
-### R-3 Restore the database to the pre-install point **[APPROVAL]**
+### R-3 Restore the database into a new target **[APPROVAL]**
 Use only when the database state itself must return to before step 7 (e.g. the Installer was bypassed, or data corruption is suspected).
 1. Flag OFF (R-1); stop application writers.
 2. Restore the backup/PITR marker recorded in checklist step 2 **into a new database**, never over the failing one.
@@ -50,11 +50,11 @@ Use only when the database state itself must return to before step 7 (e.g. the I
 Re-run the checklist from step 1 on the restored or fresh database. Never re-use a revoked key id; register a new key.
 
 ## 4. Rehearsal requirement (Staging acceptance 4)
-Execute R-1, R-2 (on a throw-away key) and R-3 (on a restored copy) once, record durations and observations. R-3 must show the restored copy passing `installer verify` (apart from the known F-B CHECK-parenthesisation drift) and the legacy smoke test. Mechanism rehearsed on a disposable copy in Stage 6; real Staging drill still to be done.
+Execute R-1, R-2 (on a throw-away key) and both R-3 restore modes on a disposable restored copy; follow `F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. For a pre-install marker, the expected Installer state is “not installed”; for an installed-state marker, Installer v5 `verify` must exit 0 with only its documented five CHECK-expression forms accepted. The rehearsal must also prove that a key revoked after the selected marker remains rejected after restore, including a pre-signed, unconsumed command. This last proof is blocked until the independent revocation reconciliation contract is approved. Mechanism tests on disposable copies are not Staging acceptance.
 
 ## 5. Recovery limitations to state in the change record
 * No automatic downgrade; the only path back is restore.
-* Ledgers and key audit are permanent evidence; there is no purge and no retention policy defined yet (Blocker B6).
+* Command/nonce/outcome ledgers remain online with no automatic cleanup; `key_audit_log` is append-only with no automatic deletion. B6 policy baseline is recorded; measured capacity and backup/PITR evidence remain open.
 * The Installer never repairs drift: if `verify` fails, the fix is a reviewed, explicit change or a restore — not a script that "makes it pass".
 
 
