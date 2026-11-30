@@ -124,8 +124,8 @@ def main(mode):
     out["history_rows"] = observe(f"SELECT count(*) FROM catalog_productcategoryassignment WHERE product_id = {first.get('product_id', 0)} AND assignment_type='INITIAL'")
     out["products_after_replay"] = count("SELECT count(*) FROM catalog_product")
 
-    out["fresh_a"] = call(category_id=category_id, actor=user)
-    out["fresh_b"] = call(category_id=category_id, actor=user)
+    out["fresh_a"] = call(category_id=category_id, actor=user, command_id=uuid.uuid4())
+    out["fresh_b"] = call(category_id=category_id, actor=user, command_id=uuid.uuid4())
     out["outsider"] = call(category_id=category_id, actor=outsider)
     out["missing_category"] = call(category_id=category_id + 100000, actor=user)
 
@@ -153,7 +153,7 @@ def main(mode):
 
     # outside an outer transaction the adapter refuses before touching the database
     try:
-        spc.create_product_signed(category_id=category_id, actor=user)
+        spc.create_product_signed(category_id=category_id, actor=user, command_id=uuid.uuid4())
         out["no_atomic"] = "no error"
     except RuntimeError:
         out["no_atomic"] = "RuntimeError"
