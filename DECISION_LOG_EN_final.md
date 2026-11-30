@@ -548,9 +548,25 @@ Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTO
 
 **No implementation or operational action is authorized.** B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
+
+
 *Next free decision ID: DM-114.*
 
+## 40. F1 Stage 8 — DM-113 approved Registry/Witness protocol (2026-11-30)
+
+**OWNER APPROVAL RECORDED — DM-113 APPROVED; architecture-level decisions CLOSED.** The owner explicitly delegated approval and closure of the DM-113 design decisions to the architecture lead.
+
+Binding Phase 1 rules:
+- Stable immutable `advancement_id`; same ID/same semantics is idempotent, same ID/different semantics fails closed.
+- **Two independently administered Witness domains; 2-of-2 required.** Both durable PREPARED receipts precede Registry CAS; both durable COMMITTED receipts follow independent verification of the exact Registry receipt. No 1-of-2 fallback, majority/degraded mode or silent witness substitution.
+- Registry CAS must be linearizable per authority generation and backed by durable authenticated read-after-write verification.
+- Registry and each Witness must provide authenticated durable lookup by advancement_id. Requests/receipts use versioned deterministic canonical serialization and domain-separated cryptographic binding; concrete suite/library is subject to implementation security review, with no bespoke crypto.
+- Unknown outcome, unavailable Witness, missing receipt, permanent evidence loss or conflicting heads remain unresolved/fail-closed. No timeout-based abort, synthetic receipt, backdating, or success based on Registry alone.
+- Dedicated non-human reconciliation coordinator is restricted to submit/retry/read/verify; it cannot administer trust, storage, journal, signing keys or Recovery Gate policy. Registry and Witness administrators/credentials remain separate.
+- Permanent Witness loss requires restoration of that exact witness history from independently verified evidence. If impossible, the affected authority generation remains disabled; any new generation/re-genesis requires DM-109/DM-111 controls and separate approval.
+
+The binding contract is `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`. This supersedes DM-113's earlier non-binding/pending status. Provider, infrastructure, concrete crypto suite, operational SLO/RTO/RPO, named operators and isolated acceptance evidence remain implementation/operational gates, not unresolved architecture choices.
+
+**Authorization boundary:** DM-113 approves architecture only. No implementation, provider selection, key/secret operation, provisioning, schema/SQL/migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN pending implementation and isolated proof; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
 *Next free decision ID: DM-114.*
-
-
-
