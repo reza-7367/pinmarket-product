@@ -364,3 +364,17 @@ Stage 8 is the working name for **Pre-Staging Architecture & Production Readines
 Stage 7 Installer v5 remains **FUNCTIONALLY VERIFIED / ACCEPTANCE READY** on the evidence recorded in docs/runbooks/F1_STAGE7_FINAL_VERIFICATION_ADDENDUM.md; it is not a Staging/Production deployment. Feature Flag CATALOG_SIGNED_PRODUCT_CREATE_ENABLED remains OFF. D4 Runtime INSERT revocation has not been executed. No Staging/Production DB, credentials, roles/grants, keys, migrations or deployment were changed by these decisions.
 
 *Next free decision ID: DM-103.*
+
+
+## 29. F1 Stage 8 — B6 retention and capacity baseline (2026-11-30)
+
+| ID | Decision | Status | Evidence / remaining work |
+|---|---|---|---|
+| **DM-103 — Phase-1 security-record retention** | Reaffirm D-F1-7: command ledger, nonce ledger and command outcomes remain online with no automatic cleanup/deletion; stable command identity and replay/conflict detection must hold across the complete history. Reaffirm B5-D4/DM-100: key_audit_log remains append-only with no automatic deletion. No TTL or arbitrary calendar retention period is introduced. | **CONFIRMED — policy baseline** | docs/runbooks/F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md. Real-schema baseline, load measurements, growth forecast, platform capacity and backup/PITR evidence remain open. |
+| **DM-104 — Archive/partitioning gate** | Archive and partitioning are not authorized in Phase 1. Any future proposal must preserve global command_id uniqueness, nonce non-reuse, replay outcome recovery, append-only audit integrity, and verified restore/rollback; it requires separate design and explicit owner approval. | **CONFIRMED — guardrail** | No archive/partition implementation is authorized. |
+
+### B6 completion status
+
+The retention policy baseline is now closed at architecture level. B6 is **not fully closed** until measured growth/capacity evidence, platform/DBA capacity confirmation, backup/PITR policy and B9 restore evidence are recorded. Backup retention is a separate operational policy and does not authorize deleting live security records.
+
+*Next free decision ID: DM-105.*
