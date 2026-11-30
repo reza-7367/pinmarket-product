@@ -189,3 +189,9 @@ Test stable advancement_id retry, conflicting payload rejection, Registry linear
 Before B9 closure, isolated tests must verify Root 2-of-3 and ERA 2-of-3 quorum enforcement, independent observer evidence and zero personnel overlap; single-custodian/trustee denial; Root/ERA isolation from Product and online authority systems; loss/compromise fail-closed behavior; dual-channel fingerprint verification; tampered/replayed emergency authorization rejection; atomic verifier trust-store update; monotonic manifest anti-rollback; no fabricated predecessor continuity; and full DM-110/111/113 authority-head reconciliation before any separately authorized reopening.
 
 These are design acceptance criteria. This runbook does not authorize key ceremonies, provider provisioning or Staging/Production execution.
+
+## 14. DM-115 Witness independence and common-mode fault-injection evidence
+
+Before infrastructure qualification, produce the failure-domain diagram, identity/admin matrix, storage/backup/restore evidence, region/facility evidence and common-mode dependency register. In isolated testing, compromise each Witness admin/control plane separately; attempt cross-domain privilege escalation; lose/rollback one Witness backup; interrupt shared DNS/network/time/monitoring dependencies; and prove no single actor can alter both histories. Verify third-domain Registry/Gate separation, 2-of-2 receipts and fail-closed behavior. Do not accept account/region labels as proof of independence.
+
+These are acceptance requirements, not permission to provision infrastructure or run Staging/Production exercises.
