@@ -16,12 +16,14 @@ from __future__ import annotations
 import hashlib
 import uuid
 
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.conf import settings
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import DatabaseError, connection
 
 from catalog.models import Product
-from catalog.security.product_create import sign_product_create_command
-from catalog.security.signing import Ed25519CommandSigner
+from catalog.security.envelope import encode
+from catalog.security.product_create import build_product_create_envelope
+from catalog.security.signer_client import request_signature
 
 
 class SignedCommandRejected(DatabaseError):
@@ -68,7 +70,7 @@ def create_product_signed(*, category_id: int, actor, command_id: uuid.UUID | No
     ):
         raise PermissionDenied("An authenticated active Actor is required")
     if command_id is None:
-        command_id = uuid.uuid4()
+        raise ValidationError("command_id is required for signed Product creation")
     if not isinstance(command_id, uuid.UUID) or command_id.int == 0:
         raise ValidationError("command_id must be a non-zero UUID")
 
@@ -78,9 +80,11 @@ def create_product_signed(*, category_id: int, actor, command_id: uuid.UUID | No
     if authority is None:
         raise PermissionDenied("Actor has no current Product-create authority for this Category")
 
-    signer = Ed25519CommandSigner.from_settings()
-    envelope, signature = sign_product_create_command(
-        signer=signer,
+    key_id = getattr(settings, "CATALOG_SIGNING_KEY_ID", None)
+    if not key_id:
+        raise ImproperlyConfigured("CATALOG_SIGNING_KEY_ID must identify the active signer key")
+    envelope = build_product_create_envelope(
+        key_id=key_id,
         actor_id=actor.pk,
         category_id=category_id,
         authority_scope_type=authority[0],
@@ -89,6 +93,8 @@ def create_product_signed(*, category_id: int, actor, command_id: uuid.UUID | No
         nonce=derived_nonce(command_id),
         correlation_id=derived_correlation_id(command_id),
     )
+    message = encode(envelope)
+    signature = request_signature(message)
 
     try:
         with connection.cursor() as cursor:
@@ -97,7 +103,7 @@ def create_product_signed(*, category_id: int, actor, command_id: uuid.UUID | No
                 SELECT result_entity_type, result_entity_id, result_history_id
                 FROM catalog_security.consume_signed_command(%s, %s)
                 """,
-                [envelope, signature],
+                [message, signature],
             )
             result = cursor.fetchone()
     except DatabaseError as exc:
