@@ -1,38 +1,46 @@
-# F1 Stage 6 / B8 — Stable `command_id`: caller inventory and contract-gap report
+# F1 Stage 6 / B8 — Stable command_id: caller inventory and approved contract
 
-Status: **INVENTORY ONLY. Nothing is implemented. The blocker stays open. Feature Flag stays OFF; production enablement is forbidden** until the
-end-to-end proof below exists. HEAD at time of writing: see the Stage 6 report.
+Status: **CONTRACT APPROVED / IMPLEMENTATION OPEN.** The repository inventory recorded no production caller at the time of review. The first production caller is now selected as the Django product-management form. No endpoint or UI implementation is claimed to exist. Feature Flag CATALOG_SIGNED_PRODUCT_CREATE_ENABLED remains **OFF**.
 
-## 1. Contract (Stage 5)
-`create_product(*, category_id, actor=None, command_id=None)` (`catalog/services/revisions.py`). With `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` ON it
-calls `create_product_signed(...)`, which derives the nonce and the correlation id from `command_id` (RP-2). A retry with the **same** `command_id`
-is a semantic replay: it returns the same Product and creates nothing new. This protection exists **only if the caller keeps and re-sends the id**.
+## 1. Existing service contract and evidence
 
-## 2. Caller inventory (grep of `create_product(` over the whole repository)
-| Kind | Location | Passes `command_id`? |
-|---|---|---|
-| Production code (views, API, admin, management commands, tasks) | **none found** — the service has no production caller in this repository | n/a |
-| Tests (legacy path) | `catalog/test_service_authorization.py` (5 calls), `test_category_transfer.py` (4), `test_category_inventory_postgres.py` (3) | no (flag OFF, legacy path; not applicable) |
-| Tests (signed adapter) | `catalog/test_signed_product_create_service.py:153` (no id: asserts a fresh id per call), `:162` (id supplied) | one of each, deliberately |
-| Probes | `ops/.../tests/django_adapter_probe.py:137,139` (same id twice: proves replay), `real_product_probe.py:60` (no id) | mixed, deliberately |
+The create_product service accepts command_id. With the signed-create flag ON, the signed adapter derives nonce and correlation identity from command_id. Exact replay with the same ID is intended to return the same Product without a second business effect. This protection works only when the caller persists and resends the same ID.
 
-Conclusion: **no real caller exists today**, so there is nothing to migrate — and nothing that proves a real client can retry safely.
+The earlier caller census found no production caller in views, API, admin, management commands or tasks. Test/probe callers are not evidence of a real user-facing retry contract.
 
-## 3. Contract gaps
-- **G1 — `command_id=None` is not retry-safe.** When omitted, the adapter generates a fresh id per call. A caller that times out and retries creates
-  a second Product. This is by design for tests but is a trap for real callers.
-- **G2 — Nothing forces the caller to persist the id before the first attempt.** If the id is generated inside the request handler and lost on crash,
-  the retry gets a new id.
-- **G3 — No HTTP/API contract exists** (no endpoint, no header such as `Idempotency-Key`, no validation, no documented error mapping for
-  `SignedCommandRejected`).
-- **G4 — No end-to-end test through a real entry point** (client → view → service → ledger) showing: same id twice → one Product; lost response →
-  retry → same Product.
-- **G5 — Id lifetime/format is undefined** (UUID? length? who may reuse? is an id scoped per actor?). The ledger keys on the id's derived nonce; an
-  id reused by a *different* actor/category must be rejected, and that rejection must be defined as a caller-visible error.
+## 2. Owner-approved caller and contract (2026-11-30)
 
-## 4. Proposal (NOT implemented; needs an owner decision)
-1. With the flag ON, `create_product` **requires** `command_id` (raise `ValueError` if `None`); `None` remains legal only with the flag OFF.
-2. Define the entry-point contract: the client sends `Idempotency-Key: <UUIDv4>`; the server stores nothing before the call; the ledger is the memory.
-3. Map `SignedCommandRejected` codes to stable client errors; document that the same key + different payload is an error.
-4. Add the E2E proof (G4) against the real schema as Runtime, then re-run census.
-Until 1–4 are accepted and proven: flag OFF, no production enablement.
+### First caller
+
+The first real caller will be the **Django product-management form**. Future API/mobile entry points must call the same application service and obey the same transport-independent contract. This decision does not claim that the form is already wired to the service; the actual view/form path must be located and integrated during implementation.
+
+### Stable identifier
+
+1. The caller creates a UUIDv4 command_id before the first signed-create attempt.
+2. The caller durably retains that ID across timeout, lost response, refresh/retry and resubmission. A newly generated ID on retry is forbidden.
+3. The same ID is passed unchanged through the Django entry point and service to the signed adapter/ledger.
+4. Same ID + same canonical semantic request = replay of the original result; no second Product or other business effect.
+5. Same ID + different semantic request = deterministic rejection; the ID must not be repurposed.
+6. Missing command_id is rejected when the signed-create feature flag is ON. Legacy flag-OFF behavior is unchanged.
+7. Authorization is re-evaluated on replay. A caller whose current permission has been revoked must not receive a protected prior result merely because it knows the ID.
+8. Concurrent submissions with the same ID must produce at most one business effect.
+9. The identifier is scoped to the signed Product-create operation and its authenticated actor context; cross-actor or cross-operation reuse must fail closed.
+
+### Transport boundary
+
+This is deliberately **not** an HTTP-specific decision. No endpoint, REST route, header name, or API error schema is approved by this record. If/when an HTTP API is introduced, an Idempotency-Key: <UUIDv4> header is a compatible candidate, but it must map unchanged to the same service contract and receive a separate API design review.
+
+## 3. Implementation requirements still open
+
+- Locate the actual product-management view/form and confirm its create flow, validation, CSRF and transaction boundaries.
+- Design durable browser retry state. A hidden field alone is not sufficient evidence that an ID survives a lost response, refresh or reopened form. Choose and test an appropriate server-side intent/session-backed mechanism; do not assume browser storage without a security and lifecycle review.
+- Pass the stable ID unchanged to create_product(); do not generate it inside the service for a real signed caller.
+- Define stable user-visible error mapping for SignedCommandRejected without leaking sensitive ledger or authorization details.
+- Add entry-point E2E proof against the real Django-migrated PostgreSQL schema under the candidate Runtime identity: first request, response loss, same-ID retry, same-ID/different-payload rejection, permission revocation before replay, and concurrent duplicate submissions.
+- Re-run caller census after implementation and update this document with exact source paths and CI evidence.
+
+## 4. Acceptance gate
+
+B8 closes only when the real Django form is the verified production caller, the ID survives the complete retry lifecycle, the end-to-end proof passes against the real schema and Runtime identity, and the feature remains disabled until the separate Staging/rollout approvals.
+
+No implementation, migration, database, credential, role/grant, deployment or feature-flag change is authorized by this contract approval.
