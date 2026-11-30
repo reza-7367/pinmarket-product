@@ -162,7 +162,7 @@ Proposed rehearsal cases:
 
 **Stop conditions:** no unique latest head; missing or conflicting receipts; witness disagreement; invalid trust manifest/signature; journal/registry mismatch; incomplete revocation reconciliation; inability to prove prior-generation key/command invalidation. In any such case, preserve evidence, keep the gate closed and do not re-enable signed-command ingress.
 
-The witness count/quorum, topology, receipt protocol, emergency re-genesis ceremony and provider remain open. Do not run this rehearsal against Staging or Production based on this proposal.
+DM-113 subsequently approved the two-Witness 2-of-2 protocol and its receipt/reconciliation rules. Emergency re-genesis ceremony, provider and operational execution remain separately gated. Do not run this rehearsal against Staging or Production without separate authorization.
 
 ## 11. DM-113 protocol rehearsal additions (design-only)
 
@@ -176,7 +176,7 @@ Before any implementation approval, add isolated fault-injection coverage for:
 - permanent loss/restore of either side without self-bootstrap;
 - final revocation acknowledgement only after durable journal, Registry and Witness evidence.
 
-For every ambiguous state, the expected outcome is quarantine/closed gate, preserved evidence and no manual sequence reset. These are proposed acceptance criteria, not permission to run a rehearsal against Staging or Production. DM-113 remains pending owner approval.
+For every ambiguous state, the expected outcome is quarantine/closed gate, preserved evidence and no manual sequence reset. These are acceptance criteria under the approved DM-113 architecture, not permission to run a rehearsal against Staging or Production.
 
 ## 12. DM-113 approved two-Witness protocol rehearsal
 
