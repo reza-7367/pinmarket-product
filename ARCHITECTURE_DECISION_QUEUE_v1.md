@@ -410,3 +410,19 @@ DM-113 adds crash/retry/concurrency/recovery tests and integrates with the exist
 Document: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
 
 **No implementation authorized.** B9 OPEN; Feature Flag OFF.
+
+## 21. F1 Stage 8 — DM-113 APPROVED; architecture decisions closed
+
+Owner approval recorded 2026-11-30 by explicit delegation to the architecture lead.
+
+- Phase 1 requires two independently administered Witness domains, **both required (2-of-2)**. Both PREPARED receipts precede Registry CAS; both COMMITTED receipts follow verification of the same Registry receipt. No fallback, majority/degraded success or silent substitution.
+- Stable immutable advancement_id and exact-payload idempotency; conflicting reuse fails closed.
+- Linearizable Registry CAS per authority generation; durable authenticated lookup/read-after-write at Registry and both Witnesses.
+- Versioned deterministic canonical serialization and domain-separated cryptographic binding; concrete vetted suite/library is an implementation security-review gate; no bespoke crypto.
+- Unknown outcomes, unavailable/permanently lost Witness, missing receipts or conflicting heads remain unresolved and fail closed. No timeout abort or synthetic receipt.
+- Dedicated restricted non-human reconciliation coordinator; separate Registry/Witness administrators and credentials.
+- If a Witness cannot be restored with independently verified exact history, affected authority generation remains disabled; any re-genesis follows DM-109/DM-111 and separate approval.
+
+Binding contract: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md`.
+
+**DM-113 status:** APPROVED; architecture-level decisions CLOSED. Provider, infrastructure, concrete crypto suite, operational SLO/RTO/RPO, named operators and isolated proof remain implementation/operational gates. B9 remains OPEN pending implementation and proof. Feature Flag OFF.
