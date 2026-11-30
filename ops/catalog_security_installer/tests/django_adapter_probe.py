@@ -61,6 +61,8 @@ def observe(sql):
 def main(mode):
     assert settings.CATALOG_SIGNED_PRODUCT_CREATE_ENABLED is False, "Feature Flag must stay OFF"
     from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import update_last_login
+    from django.contrib.auth.signals import user_logged_in
     from catalog.models import Category
 
     if mode == "seed":
@@ -170,7 +172,14 @@ def main(mode):
     # Exercise the real browser-facing form, DB-backed server session and
     # signed adapter while every Django DB connection is SESSION AUTHORIZATION pinmarket_runtime.
     client = Client(HTTP_HOST="localhost")
-    client.force_login(user)
+    # Django's default user_logged_in receiver updates accounts_user.last_login.
+    # That is unrelated to this form/session proof and would require broadening
+    # Runtime beyond its intentionally read-only identity-table grant.
+    user_logged_in.disconnect(dispatch_uid="update_last_login")
+    try:
+        client.force_login(user)
+    finally:
+        user_logged_in.connect(update_last_login, dispatch_uid="update_last_login", weak=False)
     before_form = count("SELECT count(*) FROM catalog_product")
     with override_settings(CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=True):
         get_response = client.get("/catalog/products/create/")
