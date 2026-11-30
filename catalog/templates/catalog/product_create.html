@@ -8,7 +8,7 @@
     <div class="card-body p-4">
       <h1 class="h4 fw-bold mb-3">ایجاد هویت محصول در کاتالوگ</h1>
       <p class="text-muted">این فرم هویت مرجع محصول را در کاتالوگ PinMarket ایجاد می‌کند؛ با ثبت کالای قابل فروش و موجودی فروشگاه متفاوت است.</p>
-      <form method="post">
+      <form method="post" action="?intent={{ form.command_id.value }}">
         {% csrf_token %}
         {{ form.command_id }}
         {% if form.non_field_errors %}
