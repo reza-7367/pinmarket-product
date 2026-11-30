@@ -296,3 +296,10 @@ MAP_TILE_URL="https://.../{z}/{x}/{y}.png" MAP_TILE_ATTRIBUTION="© ..." python 
 - اعلان پیامکی/ایمیلی، لغو سفارش توسط مشتری، انقضای سفارش‌های پرداخت‌نشده
 - PostGIS (فعلاً Haversine)، صفحه‌بندی لیست‌ها، رتبه‌بندی جستجو
 - نظر و امتیاز، API (DRF) و اپ موبایل
+
+
+### Logistics V1 — cross-domain release status (2026-11-30)
+
+- Current Product delivery policy remains Store-managed-only until the prospective shared Product/Orders–Logistics contract is approved and effective. The new Logistics V1 direction supports PinMarket-managed and qualified Store-introduced Couriers under Logistics control only after that boundary; see Section 13 of `DELIVERY_RESPONSIBILITY_AND_FULFILLMENT_DESIGN_v1.md`.
+- **Known critical lifecycle defect:** paid VendorOrder cancellation currently restores stock even from `shipped`. Post-dispatch cancellation must not restore inventory before physical return, Store receipt/inspection and Stock Owner disposition. See Section 8 of `VENDOR_STATUS_AND_ORDER_LIFECYCLE_REMEDIATION_DESIGN_v1.md`.
+- The documentation records the required target behavior; runtime correction and corrected tests have **not** been implemented/run. No shared effective contract version/date is set.
