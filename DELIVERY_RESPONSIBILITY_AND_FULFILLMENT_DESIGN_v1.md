@@ -172,3 +172,48 @@ Delivery fee is a Store pass-through and not commissionable. Platform promotions
 ## 12. Normative v1 implementation boundary
 
 The normative v1 policy is Section 11. Sections 2 and 3 retain option history only. Do not expose or accept non-STORE_DELIVERY methods in v1. One VendorOrder maps to one full Shipment; no partial shipment. Store-managed delivery fee is pass-through and excluded from commission. The shipment event model must distinguish dispatch, attempted delivery, delivered, failed, return initiated, physically received, and inspected. `deliver_at_opening` remains an operational scheduling choice and is not a fulfillment event or delivery timestamp.
+
+
+---
+
+## 13. Cross-domain Logistics V1 alignment — prospective, not yet effective (2026-11-30)
+
+This section records the central owner's approved direction for the **new PinMarket Logistics V1**. It does not silently amend the currently effective Section 11 policy and does not authorize implementation.
+
+### 13.1 Current effective policy versus target policy
+
+- Until a shared Product/Orders–Logistics contract is formally approved, versioned and published with an explicit timezone-aware effective timestamp, **Section 11 remains the operative Product V1 delivery policy** for newly authorized Product fulfillment.
+- The Store-managed-only rule is retained as historical policy for orders and fulfillment generations authorized before the shared effective boundary.
+- Once the shared contract is approved and effective, the new Logistics V1 scope may prospectively support:
+  1. PinMarket-managed Courier delivery; and
+  2. Store-introduced Couriers who are identified, admitted and controlled under PinMarket Logistics rules.
+- A Store-introduced Courier is not a Store-only delivery process and is not exempt from Logistics assignment, custody, operational controls, tracking or proof requirements.
+- No third-party carrier integration or customer pickup is implied by this alignment.
+
+### 13.2 Domain responsibility boundary
+
+- **Product/Orders:** owns Parent Order, VendorOrder, commercial status, customer payment relationship and authorization of each fulfillment generation.
+- **Stores:** owns Store readiness, package preparation, physical handover confirmation, return receipt and inspection evidence.
+- **Logistics:** owns Shipment, Mission, Courier eligibility/assignment, operational execution, Custody, tracking, delivery attempt, final delivery proof, recovery and return transport.
+- **Stock Owner / Inventory:** owns inventory disposition and the decision whether received goods may return to sellable stock.
+- **Finance:** owns refund, Vendor payable, Courier earning, commission and settlement records. A refund is not evidence of physical return or inventory acceptance.
+
+The commercial Parent Order and one VendorOrder per Store remain intact. Each authorized VendorOrder fulfillment generation retains its own Shipment identity; multiple Shipments may be coordinated in one Mission without merging their commercial or custody identities.
+
+### 13.3 Historical and in-flight compatibility
+
+- Orders and fulfillment generations authorized before the effective timestamp retain the delivery policy applicable at authorization.
+- Publication of the shared contract does not retroactively convert an in-flight Store-managed delivery into a Logistics-managed Shipment.
+- No silent migration, mode conversion, or reinterpretation of historical delivery fees, liability, status or proof is permitted.
+- The exact effective timestamp, contract ID/version and approval references remain **UNSET / PENDING** until the same immutable contract release is recorded in both repositories.
+
+### 13.4 Release gates
+
+Before this target policy becomes normative:
+1. Product/Orders and Logistics must reference the same immutable contract ID and version.
+2. Each repository must record the same effective timestamp/timezone and approval reference.
+3. Product/Orders must explicitly accept the fulfillment-generation and historical-compatibility clauses.
+4. The post-dispatch cancellation/stock defect recorded in the lifecycle remediation design must be corrected and accepted independently.
+5. The release must not claim runtime support until implementation and relevant acceptance tests pass.
+
+**Status:** target direction owner-approved; shared release NOT PUBLISHED; Section 11 remains currently operative; no Product code/schema/migration changed by this addendum.
