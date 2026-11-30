@@ -251,10 +251,10 @@ In `VendorOrder.change_status()`, whenever `new_status == 'cancelled'` and the p
 
 The same source permits `shipped -> cancelled`. Therefore a paid VendorOrder can be physically with a Courier or recipient while a cancellation status change immediately makes its full quantity available for sale again.
 
-The test suite explicitly codifies the unsafe general behavior:
-- `StatusTests.test_cancel_after_payment_restores_stock` expects restoration after a paid cancellation.
-- `VendorOrderStatusViewTests.test_cancel_requires_reason_and_restores_stock_once` expects stock restoration for the UI cancellation flow.
-- The duplicate-cancellation test proves only that the same cancellation does not restore twice; it does not prove that the first restoration was physically justified.
+The test suite verifies stock restoration for paid cancellation while the VendorOrder is still in its initial `pending` state:
+- `StatusTests.test_cancel_after_payment_restores_stock` exercises a pending paid VendorOrder.
+- `VendorOrderStatusViewTests.test_cancel_requires_reason_and_restores_stock_once` also exercises the pending-state UI cancellation flow.
+- The duplicate-cancellation test proves only that the same cancellation does not restore twice. The inspected test suite does not include a shipped-to-cancelled stock-safety test. The implementation branch is nevertheless unconditional for every prior status, so the missing shipped-path test leaves the defect undetected.
 
 The existing transaction locks and duplicate-status guard are useful concurrency/idempotency controls, but they do not establish physical return or make post-dispatch stock restoration correct.
 
