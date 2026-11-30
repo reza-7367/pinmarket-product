@@ -1,7 +1,7 @@
 # F1 Stage 8 — DM-112: Checkpoint Registry and Witness Topology Assessment
 
 **Date:** 2026-11-30  
-**Status:** TECHNICAL ASSESSMENT / NON-BINDING RECOMMENDATION. No owner decision recorded.  
+**Status:** OPTION C DIRECTION APPROVED BY OWNER — detailed architecture direction only; implementation and provider selection remain unauthorized.  
 **Depends on:** approved DM-108, DM-109, DM-110; proposed, not-yet-approved DM-111.  
 **Scope:** compare architectural placement and acknowledgement patterns for the monotonic checkpoint registry and independent continuity witnesses.
 
@@ -140,6 +140,6 @@ Do not choose a numeric witness count, quorum threshold, provider, cloud account
 
 ## 8. Status and authorization
 
-**DM-112 is a non-binding technical assessment. DM-111 remains PROPOSAL ONLY unless explicitly approved by the owner.** DM-108/109/110 remain the approved architectural baseline. B9 remains OPEN.
+**DM-112 — OPTION C APPROVED BY OWNER as the architectural direction for detailed design.** The hybrid registry/enforcement point plus independently administered witness evidence is the selected direction. DM-111 is approved as a binding architecture baseline. This does not select a numeric witness count/quorum, provider, cloud account, storage technology, region, algorithm, RTO/RPO or named operator, and does not authorize implementation. DM-108/109/110 remain in force. B9 remains OPEN.
 
 No code, schema, SQL, migration, key/secret, role/grant, provider provisioning, restore, deployment, D4 or Feature Flag action is authorized. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
