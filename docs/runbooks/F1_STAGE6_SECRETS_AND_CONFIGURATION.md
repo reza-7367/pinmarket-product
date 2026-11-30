@@ -43,8 +43,8 @@ Run `ops/catalog_security_installer/staging/clock_check.py --samples 7 --max-ske
 * Separation: Staging and production never share any secret, key id, or database role password.
 
 
-## 5. Independent revocation authority — proposed, not approved (DM-108)
+## 5. Independent revocation authority — architecture approved; trust bootstrap proposal pending (DM-108 / DM-109)
 
-The B9 proposal recommends an independent append-only revocation journal and signed snapshots, separate from the Product signing-key Secret Manager and outside the product database backup/restore domain. The authority snapshot-signing key is a distinct key purpose; it must not be the Product-command signing key or be accessible to the dedicated Product signer.
+The owner approved the independent append-only revocation journal, authority-signed snapshots and external recovery gate (DM-108). The authority snapshot-signing key is a distinct key purpose; it must not be the Product-command signing key or be accessible to the dedicated Product signer. The authority snapshot-signing key is a distinct key purpose; it must not be the Product-command signing key or be accessible to the dedicated Product signer.
 
-No provider, storage mechanism, authority key, trust bootstrap or operator workflow has been selected. Do not create credentials, secrets, buckets, services or keys from this proposal. See `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md`.
+Trust bootstrap and authority-key custody remain a proposal only (DM-109). No provider, storage mechanism, authority key, root trust anchor, trust bundle or operator workflow has been selected. Do not create credentials, secrets, buckets, services or keys from these documents. See `docs/design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_PROPOSAL.md` and `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`.
