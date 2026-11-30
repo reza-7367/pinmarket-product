@@ -4,11 +4,12 @@
 > `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` stays **OFF** throughout this document. **D4 (Runtime INSERT revocation) is out of scope**
 > and is a separate, later gate. No production deployment is covered. Every step marked **[APPROVAL]** needs explicit owner approval.
 > Source of truth: Frozen Design v4.1, Amendment 001, Stage 5 signed-command contract, and the current Stage 7 Installer v5 contract. The legacy `F1_PROVISIONING_RUNBOOK.md` is historical v1 material; do not use its old version-specific instructions as the current execution guide. See `F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md` and the current Installer v5 contract.
-> Reference revision: branch `feature/f1-provisioning-installer`, commit `32f2508142f85c2ea968c109963c3c785104f3bd` (CI run 46121050885, three jobs green).
+> Reference revision: **no final Staging candidate selected**. At approval time record the exact candidate commit SHA and manifest SHA-256. The historical 32f2508 reference is not deployment evidence.
 
 ## 0. Hard preconditions (all must be true, or Staging does not start)
 
 **Current package is Installer v5, not v4.** Before any approved provisioning step, complete the read-only B2/B10/B11 protocol in `F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`. The preflight script mechanism passing in CI is not evidence that the real provider/hosts pass.
+
 | # | Precondition | How to check | Owner |
 |---|---|---|---|
 | P0.1 | PostgreSQL >= 16 (current CI baseline: PG18); exact server/extension tuple recorded; `pgsodium` available and loadable through `shared_preload_libraries` | `SELECT * FROM pg_available_extensions WHERE name='pgsodium'`; `SHOW shared_preload_libraries` | Platform/DBA |
@@ -30,7 +31,7 @@ All commands run from the repository root at the reviewed commit. "SU" = bootstr
 | 2 | **[APPROVAL]** Take the backup/PITR marker (P0.5). Record its id | DBA | Marker id in the change record |
 | 3 | Run `python -m ops.catalog_security_installer verify` on the **current** Staging DB (if previously installed) | SU | Exit 0 for the installed version, or "not installed" |
 | 4 | **[APPROVAL]** `python -m ops.catalog_security_installer install --phase roles` (first install) — creates roles incl. `pinmarket_key_registry`, `pinmarket_command_ledger` (NOLOGIN) | SU | Exit 0; roles census (section 3) matches |
-| 5 | Set passwords of LOGIN roles from the secret store; `GRANT CONNECT`; create DB `OWNER pinmarket_owner`; `CREATE EXTENSION postgis, pgsodium` | SU | `\du`, `\dx` as expected |
+| 5 | Set passwords of LOGIN roles from the secret store; `GRANT CONNECT`; create DB `OWNER pinmarket_owner`; `CREATE EXTENSION postgis;` then `CREATE EXTENSION pgsodium;` | SU | `\du`, `\dx` as expected |
 | 6 | Run Django migrations as `pinmarket_migrator` with `role=pinmarket_owner` (`ops/catalog_security_installer/tests/ci_migrate.py` is the reference) | Operator | Migration list identical to the reviewed commit; no migration is edited |
 | 7 | **[APPROVAL]** `python -m ops.catalog_security_installer install --phase objects` (installs/upgrades to v5 in one transaction) | SU | Exit 0; `installer_state` has a new row with version 5 and the recorded manifest SHA |
 | 8 | `python -m ops.catalog_security_installer verify` | SU | Exit 0 |
