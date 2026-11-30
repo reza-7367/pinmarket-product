@@ -1,4 +1,4 @@
-# F1 Stage 7 — verification results
+# F1 Stage 7 — verification results (historical pre-final record)
 
 Baseline: HEAD `b689c78f444b9b2507ad81d626110be0720a4532` (local = origin at the start). All Stage 7 work is **uncommitted** in the working tree (owner: no commit/push yet).
 
@@ -33,3 +33,6 @@ Server stability: the local PG16 server was found stopped at the start of this f
 | B10 | clock sync on real hosts unproven |
 | B6, B7, B12, B13 | unchanged, open |
 Stage 7 must not be declared closed until the PG18 + real-schema CI and Full Suite pass on the committed SHA.
+
+
+> **Historical status notice (2026-11-30):** This document records the pre-final Stage 7 verification state and is retained as history. Its pending PG18/real-schema status is superseded by `F1_STAGE7_FINAL_VERIFICATION_ADDENDUM.md` and successful GitHub Actions run [46354693217](https://github.com/reza-7367/pinmarket-product/actions/runs/46354693217), tested at commit `3893ae56e70d3b33de79ca3e76d6269010bf9ad1`. Do not use this earlier PG16 synthetic-only report as the current Stage 7 status.
