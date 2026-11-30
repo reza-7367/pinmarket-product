@@ -438,3 +438,13 @@ Binding contract: `docs/design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATI
 - Manifest distribution may use multiple channels; no transport is trusted as root of authenticity. Atomic trust-store update and anti-rollback are mandatory.
 
 Contract: `docs/design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md`. DM-109 refined, not weakened. Concrete cryptographic/threshold technology, provider, hardware, people/sites, operational targets and proof remain implementation gates. No implementation authorized; B9 OPEN; Feature Flag OFF.
+
+## 23. F1 Stage 8 — DM-115 APPROVED: Witness independence and common-mode failure controls
+
+**Status: APPROVED architecture contract; infrastructure qualification remains open.**
+
+The two Witnesses must use distinct administrative and infrastructure control planes, separate identity/privileged access, storage, backup/restore, cryptographic identities and audit evidence, and distinct physical/region disaster domains. Registry/Recovery Gate is a third independent administration/recovery domain. Separate accounts/regions under one provider-wide super-admin are insufficient. No shared privileged identity can administer both Witnesses. Maintain a common-mode dependency register; no shared dependency may let one actor/control plane alter both histories. No 1-of-2 fallback.
+
+Compromise/unverified loss of either Witness closes the gate; restore exact history only from independent evidence. If impossible, authority generation remains disabled.
+
+Contract: `docs/design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md`. Provider/accounts/regions/operators/network/storage and SLO/RTO/RPO remain qualification gates. B9 OPEN; Feature Flag OFF.
