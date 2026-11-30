@@ -596,3 +596,14 @@ Binding contract: `docs/design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE
 No provider/infrastructure provisioning, credentials, keys/secrets, code, schema, SQL, migration, role/grant, deployment, restore, D4 or Feature Flag action is authorized. B9 remains OPEN; `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
 
 *Next free decision ID: DM-116.*
+
+
+## 43. F1 Stage 8 — DM-116 approved Final B9 Execution Readiness and Acceptance Package (2026-11-30)
+
+**APPROVED BY OWNER VIA EXPLICIT DELEGATION — architecture/acceptance documentation baseline closed.** DM-116 consolidates approved DM-108…DM-115 into a traceable readiness package with separate readiness dimensions, mandatory dependency order, 20 acceptance test families, evidence provenance, severity policy and all-or-nothing B9 exit criteria.
+
+Binding package: `docs/design/F1_STAGE8_B9_FINAL_EXECUTION_READINESS_AND_ACCEPTANCE_PACKAGE.md`.
+
+DM-116 confirms that architecture approval is not implementation, infrastructure qualification, security acceptance, recovery rehearsal or rollout approval. Provider, concrete cryptographic implementation, quantitative SLO/RTO/RPO/capacity thresholds, named operators and all operational activities remain gated. Critical/High findings block acceptance; no exception may weaken DM-108…115 invariants. B9 remains OPEN until every exit criterion is evidenced and separately reviewed.
+
+**Authorization boundary:** no code, SQL/schema/migration, role/grant, key/secret, provider, infrastructure, Staging/Production, restore, D4, deployment or Feature Flag action is authorized. `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
