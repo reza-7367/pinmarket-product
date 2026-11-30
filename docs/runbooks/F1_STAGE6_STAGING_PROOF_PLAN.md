@@ -57,3 +57,6 @@ The following evidence is required if DM-108 Option A is approved and implemente
 | S-17 | Post-marker revocation | Revoke after backup marker, restore older marker, reconcile latest external snapshot, submit pre-signed/unconsumed command | Key remains REVOKED; command rejected; no Product/history/ledger/nonce/outcome side effect |
 
 All evidence must be produced on an isolated disposable target with throw-away keys. No real Staging rehearsal is authorized by this proof plan. B9 remains OPEN until the owner approves the architecture and all applicable evidence passes.
+
+
+| S-18 | Revocation concurrency fence | Attempt signed-command execution while a synthetic key revocation is being committed to the independent authority and local database | Ingress is quiesced and in-flight transactions are drained/fenced before the authority event is effective; no command slips through the external/local transition interval |
