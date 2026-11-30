@@ -195,3 +195,10 @@ These are design acceptance criteria. This runbook does not authorize key ceremo
 Before infrastructure qualification, produce the failure-domain diagram, identity/admin matrix, storage/backup/restore evidence, region/facility evidence and common-mode dependency register. In isolated testing, compromise each Witness admin/control plane separately; attempt cross-domain privilege escalation; lose/rollback one Witness backup; interrupt shared DNS/network/time/monitoring dependencies; and prove no single actor can alter both histories. Verify third-domain Registry/Gate separation, 2-of-2 receipts and fail-closed behavior. Do not accept account/region labels as proof of independence.
 
 These are acceptance requirements, not permission to provision infrastructure or run Staging/Production exercises.
+
+
+## 15. DM-116 final readiness and acceptance gate
+
+The binding cross-DM execution-readiness matrix, dependency order, 20 acceptance test families, evidence provenance, severity policy and B9 exit criteria are maintained in `docs/design/F1_STAGE8_B9_FINAL_EXECUTION_READINESS_AND_ACCEPTANCE_PACKAGE.md`. Use that package as the acceptance index; this runbook remains the operational rehearsal procedure.
+
+B9 remains OPEN until every mandatory exit criterion is evidenced, reviewed and separately recorded. Architecture approval does not authorize execution. No Staging/Production restore, provider provisioning, key/secret ceremony, code/schema/SQL/migration, role/grant change, D4, deployment or Feature Flag change is authorized by DM-116. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
