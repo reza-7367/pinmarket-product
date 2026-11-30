@@ -9,8 +9,11 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 import uuid
+from pathlib import Path
 
 from ops.catalog_security_installer.tests import harness as h
 from ops.catalog_security_installer.tests.test_installer import DbCase, REPO, needs_db, real_only
@@ -29,7 +32,7 @@ class RealDjangoAdapterTests(DbCase):
         env.update({"DB_NAME": self.db, "DB_USER": "postgres", "DB_PASSWORD": os.environ.get("PGPASSWORD", ""),
                     "DB_HOST": os.environ.get("PGHOST", "localhost"), "DB_PORT": os.environ.get("PGPORT", "5432"),
                     "CATALOG_SIGNED_PRODUCT_CREATE_ENABLED": "0", "CATALOG_SIGNING_KEY_ID": "k1",
-                    "CATALOG_SIGNING_PRIVATE_KEY_HEX": SEED.hex()})
+                    "CATALOG_SIGNER_SOCKET_PATH": self.signer_socket_path})
         env.update({k: str(v) for k, v in extra.items()})
         proc = subprocess.run([sys.executable, PROBE, mode], capture_output=True, text=True, env=env, cwd=str(REPO))
         self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
@@ -56,6 +59,52 @@ class RealDjangoAdapterTests(DbCase):
                               capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.sql("REVOKE INSERT ON public.catalog_product FROM pinmarket_runtime")  # the proof also removes any legacy direct INSERT
+        self._start_signer()
+
+    def _start_signer(self):
+        self._signer_tmp = tempfile.TemporaryDirectory(prefix="pm-catalog-signer-")
+        root = Path(self._signer_tmp.name)
+        seed_file = root / "seed"
+        seed_file.write_bytes(SEED)
+        os.chmod(seed_file, 0o600)
+        # CI only: the synthetic test key is held by a root-owned test daemon;
+        # the Django test process connects as the distinct unprivileged runner UID.
+        subprocess.run(["sudo", "-n", "chown", "root:root", str(seed_file)], check=True)
+        subprocess.run(["sudo", "-n", "chown", f"root:{os.getgid()}", str(root)], check=True)
+        subprocess.run(["sudo", "-n", "chmod", "0750", str(root)], check=True)
+        self.signer_socket_path = str(root / "command.sock")
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(REPO) + os.pathsep + env.get("PYTHONPATH", "")
+        self.signer_process = subprocess.Popen(
+            ["sudo", "-n", sys.executable, "-m", "catalog.security.signer_daemon",
+             "--socket-path", self.signer_socket_path, "--seed-file", str(seed_file),
+             "--key-id", "k1", "--allowed-uid", str(os.getuid()),
+             "--allowed-gid", str(os.getgid())],
+            cwd=str(REPO), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        self.addCleanup(self._stop_signer)
+        for _ in range(100):
+            if Path(self.signer_socket_path).exists():
+                return
+            if self.signer_process.poll() is not None:
+                out, err = self.signer_process.communicate()
+                self.fail(f"CI signer daemon exited early: {out} {err}")
+            time.sleep(0.05)
+        self.fail("CI signer daemon socket did not become ready")
+
+    def _stop_signer(self):
+        process = getattr(self, "signer_process", None)
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+        directory = getattr(self, "_signer_tmp", None)
+        if directory is not None:
+            subprocess.run(["sudo", "-n", "rm", "-rf", directory.name], check=False)
+            directory.cleanup()
 
     def test_adapter_end_to_end_as_runtime(self):
         out = self.probe("scenarios", **self.ids)
