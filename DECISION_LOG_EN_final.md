@@ -484,3 +484,17 @@ Proposal and binding approved contract: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGR
 No hash/signature algorithm, canonical serialization, provider, separate-witness topology, registry replication model, API or implementation is selected. DM-110 approves the integrity/freshness invariants and revocation completion ordering only. Registry topology, algorithms, serialization, provider and implementation remain deferred. No implementation is authorized. B9 remains OPEN; Feature Flag remains OFF.
 
 *Next free decision ID: DM-111.*
+
+## 36. F1 Stage 8 — DM-111 proposal: disaster recovery of the independent authority registry (2026-11-30)
+
+**Status: PROPOSAL ONLY — owner approval pending.**
+
+DM-111 addresses the remaining circularity in recovering the monotonic checkpoint registry itself. A registry cannot establish its own latest state by consulting only its journal or its own backup. The proposal requires independent append-only continuity evidence for each accepted registry advancement, independently controlled witnesses/evidence repositories, monotonic receipt verification, quarantined restore, and fail-closed behavior whenever a unique latest head cannot be proven.
+
+A registry backup is only a candidate until reconciled against independent continuity evidence. Total loss or disagreement of that evidence must not permit rollback to an old backup or self-bootstrap from the journal. A separately governed emergency re-genesis may be considered only as a new authority generation with new key identities and invalidation of all prior-generation keys/commands; it is not a continuity-preserving shortcut.
+
+Proposal: `docs/design/F1_STAGE8_B9_REGISTRY_DISASTER_RECOVERY_PROPOSAL.md`.
+
+**Open for owner decision:** whether to approve these invariants; witness independence/quorum model; receipt/acknowledgement protocol; emergency re-genesis policy. No implementation/provider/topology is selected or authorized. B9 remains OPEN; Feature Flag remains OFF.
+
+*Next free decision ID: DM-112.*
