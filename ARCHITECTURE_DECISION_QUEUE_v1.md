@@ -344,12 +344,12 @@ Proposal: `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PR
 **Status: ARCHITECTURE APPROVED; implementation not authorized.** Provider, algorithms, quorum/recovery-anchor model, trust-store transport, named custodians and implementation remain undecided. No key or secret is to be generated/provisioned from this approval. B9 remains OPEN.
 
 
-## 16. F1 Stage 8 — B9 journal integrity and freshness assurance (DM-110 proposal)
+## 16. F1 Stage 8 — B9 journal integrity and freshness assurance (DM-110 approved)
 
-A provider-neutral proposal addresses journal tampering, event reordering, suffix truncation, forked histories and stale signed checkpoints. It proposes a contiguous predecessor-linked event chain, signed head checkpoints and an independently retained monotonic checkpoint registry outside the Product DB restore domain and journal-writer administrative domain.
+The owner approved a provider-neutral architecture addressing journal tampering, event reordering, suffix truncation, forked histories and stale signed checkpoints. It proposes a contiguous predecessor-linked event chain, signed head checkpoints and an independently retained monotonic checkpoint registry outside the Product DB restore domain and journal-writer administrative domain.
 
 The proposed revocation ordering requires both durable journal append and independent checkpoint receipt before the event is declared effective and local REVOKED projection proceeds. Restore verifies the entire journal through the latest independently discovered registry head. Any mismatch or unavailable registry fails closed.
 
 Proposal: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`.
 
-**Status: NOT APPROVED — owner decision required.** Hash/signature algorithms, canonical serialization, registry-vs-witness topology, replication/durability model, provider and implementation remain open. No implementation or operational action is authorized. B9 remains OPEN.
+**Status: ARCHITECTURE APPROVED; implementation not authorized.** Hash/signature algorithms, canonical serialization, registry-vs-witness topology, replication/durability model, provider and implementation remain open. No implementation or operational action is authorized. B9 remains OPEN.
