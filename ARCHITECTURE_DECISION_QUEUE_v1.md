@@ -308,3 +308,14 @@ Readiness protocol documented; real Staging evidence remains absent.
 Detailed protocol: `docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`.
 
 **Status: B2/B10/B11 OPEN / NOT PROVEN ON REAL STAGING.** No provider or version is selected. No provisioning, restart, key ceremony, D4 or Feature Flag action is authorized.
+
+
+## 13. F1 Stage 8 — B9 restore-time key revocation reconciliation (2026-11-30)
+
+A restore marker older than a key revocation can roll the key registry and key audit log back to the pre-revocation state. Removing the private seed alone is not sufficient proof that already-signed, unconsumed commands will be rejected by a restored ACTIVE public-key row.
+
+**Open owner decision:** select an independent durable revocation source and a fail-closed, auditable reconciliation procedure that must complete before the restored signed-command path is enabled. The procedure must be idempotent, ordered, access-controlled, integrity-protected and tested against a post-marker revocation.
+
+Do not infer this source from the restored database itself, assume Secret Manager deletion is enough, or invent a fixed mechanism. B9 is not closed until the owner approves the contract and the isolated restore proof demonstrates post-marker revocation remains effective.
+
+Protocol: `docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md`. Finding recorded as DM-107. No restore, key, SQL, grant, deployment, D4 or Feature Flag action is authorized.
