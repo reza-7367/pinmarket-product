@@ -116,3 +116,6 @@ The required event ordering is external durable revocation event first, local on
 A readiness bit stored only in the restored database is not a sufficient gate. The external gate must be bound to the exact target, restore marker, release and authority head. The authority signing key must be separate from Product signing keys. Provider, trust bootstrap, storage schema, endpoint and implementation are intentionally not selected.
 
 This is a proposal, not an approved contract. B9 remains OPEN until the owner approves the design, implementation gates are defined and the isolated rehearsal passes.
+
+
+**Concurrency control for any future revocation workflow:** before the independent authority records a revocation as effective, signed-command ingress must be quiesced and in-flight signed-command transactions drained or conclusively fenced. Otherwise a command could be accepted in the interval between external event commit and the local database REVOKED transition. This gate must be outside the database restore domain. The concurrency test is mandatory before B9 closure.
