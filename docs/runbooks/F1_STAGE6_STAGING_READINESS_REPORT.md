@@ -26,16 +26,16 @@
 | ID | Blocker / open item | Blocks | Needed to clear |
 |---|---|---|---|
 | B1 | **Cleared for 32f2508.** The project's Full Suite workflow (`catalog-postgres-tests.yml`) does not trigger on this branch automatically; a manual full-scope dispatch (run 46124417303, job `django-postgres-tests`) finished **success**. It must be repeated on the final deployable commit | Staging start | Repeat on the exact commit to be deployed |
-| B2 | pgsodium availability on the Staging platform (preload + `pgsodium.enable_event_trigger=off`) is unconfirmed; the design made it conditional on managed-PostgreSQL compatibility | Staging start | DBA/provider confirmation, then checklist P0.1/P0.2 |
-| B3 | pgsodium PUBLIC exposure (section 3, F-1) | Production; decision needed for Staging | Owner decision: accept with WARNING, or approve the hardening rehearsal |
-| B4 | Runtime/application table-grant provisioning exists only as a devtools proof pattern, not as a versioned operations script | Staging step 10 | Approved provisioning script/runbook entry (no new privileges beyond what legacy ORM needs) |
-| B5 | Key ceremony is a manual SQL procedure; the signing seed lives in the application environment (same trust zone as Runtime) | Production; security review for Staging | Security sign-off of the custody model; rotation drill |
+| B2 | Read-only preflight mechanism is tested; real provider support for pgsodium preload, `pgsodium.enable_event_trigger=off`, package/version and provider-side key/getkey mechanism is unknown. PostGIS availability is also unproven. | Staging start | Written provider/DBA confirmation; run `server_preflight.sql`; after separately approved provisioning verify installed extension versions, Installer v5 and strict census. See `F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md`. |
+| B3 | Installer v5 pgsodium hardening contract and strict census functionally verified on PG18 synthetic and real Django-migrated schemas. Real Staging provider validation remains B2. | Staging/Production assurance | B2 provider compatibility plus v5 verification/census on the authorized target; no use of superseded hardening SQL. |
+| B4 | Versioned, idempotent `staging/provision_runtime_v1.sql` exists and is wired into real-schema Django E2E; real target execution remains unproven. | Staging step 10 | Execute only after explicit approval; verify exact seven SELECT grants/no DML and rerun strict census. |
+| B5 | Owner-approved architecture baseline: dedicated signer identity, Secret Manager, two operators plus observer, append-only audit and one-way compromise revocation. Implementation/provider and rehearsal remain open. | Staging key rehearsal / Production readiness | Select provider; implement signer isolation and protected seed retrieval; prove Web Workers/Runtime cannot read seed; rehearse with disposable Staging key. |
 | B6 | **Policy baseline recorded; capacity evidence open.** D-F1-7 remains in force: no automatic cleanup of command ledger, nonce ledger or outcomes; key_audit_log is append-only with no automatic deletion. Archive/partitioning is not authorized in Phase 1. | Production readiness / capacity sign-off | Complete measured real-schema baseline, sustained/burst growth forecast, DBA/platform capacity confirmation, separate backup/PITR policy and B9 restore evidence. See `F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md`. |
 | B7 | **Proposal drafted; operational closure open.** SQLSTATE semantics, signal catalogue, severity model, telemetry redaction, least-privilege observer boundary and acceptance evidence documented. | Operational acceptance / before Flag ON | Owner approval; named owners/provider; measured thresholds; Secret Manager audit integration; alert/noise tests; log-leakage review; read-only observer proof and incident drills. See F1_STAGE8_B7_MONITORING_AND_ALERTING.md. |
-| B8 | Callers of `create_product` do not supply a stable `command_id`; end-to-end retry idempotency therefore does not exist yet for real requests (the database and adapter support it) | Flag ON (not Staging proofs) | Design decision on where `command_id` is generated/persisted per user action |
+| B8 | Owner-approved stable `command_id` contract; real Django form caller, durable retry state and real-schema E2E wiring are not implemented/proven. | Flag ON | Implement approved caller contract and prove ID survives timeout/lost response/refresh; same-ID replay and different-request rejection. |
 | B9 | Backup/restore (R-3) and key-revocation (R-2) drills not yet rehearsed | Staging acceptance | Execute on a restored copy |
-| B10 | Clock synchronisation on DB/app hosts unverified | Staging start | P0.6 |
-| B11 | Real-schema proofs run only on PG18 in CI; Staging's PostgreSQL major version may differ (Installer requires >= 16) | Staging start | Record version; rerun real-schema job on that version if different |
+| B10 | No real application/signer/DB host skew or NTP evidence recorded. | Staging start | Run clock checker from every app and dedicated signer host; require median skew <1 s plus independent positive NTP/provider evidence. |
+| B11 | CI baseline is PG18 + pgsodium 3.1.11 + PostGIS 3.6.x; actual Staging major/minor and exact extension versions are unknown. | Staging start | Record full version tuple; if PostgreSQL major differs from PG18, run same-major real-schema tests on the candidate commit. PG >=16 alone is insufficient. |
 | B12 | D4 (Runtime INSERT revocation) is a separate final gate and is not done | Production enablement | Own gate with rollback plan |
 | B13 | The Django `django-tests` job lives only in this branch's workflow; nothing was merged | Integration | Merge decision (not taken) |
 
@@ -47,8 +47,8 @@
 5. Obtain explicit written approval for each **[APPROVAL]** step in the checklist.
 Staging remains **not started**; the Feature Flag is OFF and D4 is untouched.
 
-## 6. Addendum — architecture decisions batch (2026-11-28)
-Decisions received: B3 hardening approved for **rehearsal only** (no revoke on real Staging; a WARNING alone is not acceptance); B5 needs a Phase-1 review; B8 stays a blocker (inventory first, flag OFF).
+## 6. Historical addendum — architecture decisions batch (2026-11-28)
+This is a point-in-time snapshot. Later Stage 7 and 2026-11-30 B5/B8 decisions in sections 7–9 supersede the older status statements below. Decisions at that time: B3 hardening approved for **rehearsal only**; B5 needed a Phase-1 review; B8 inventory was pending.
 | ID | Status after this batch |
 |---|---|
 | B3 | **Installer v5 contract and hardening functionally verified** on PG18 synthetic and real Django-migrated schemas. The v5 manifest enforces the exact pgsodium ACL and strict census. This is not real-provider/Staging evidence; B2 remains a separate platform gate. |
