@@ -128,3 +128,19 @@ Before any future restore rehearsal can accept an authority snapshot, the verifi
 The proposed design uses an offline root trust anchor, a separate online authority snapshot-signing key and monotonic trust epoch/head state held by the external recovery gate. Online-key rotation and compromise recovery must fail closed; a compromised online key cannot authorize its own replacement. Root-key loss/compromise requires a separately approved recovery trust ceremony. See `docs/design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_PROPOSAL.md`.
 
 The trust hierarchy and security invariants are owner-approved. Concrete algorithms, provider, trust-store transport, quorum/recovery-anchor model, named custodians and ceremony details remain deferred. Do not generate keys, create secrets, provision a provider, change trust configuration or conduct a real key ceremony under this architecture approval. The negative trust tests are mandatory for the future isolated acceptance plan. B9 remains OPEN.
+
+
+## 9. Proposed journal integrity and freshness acceptance extension (DM-110 — pending owner approval)
+
+The following checks are proposed and must not be treated as approved operational instructions until DM-110 is accepted:
+- tamper, reorder, delete or fork journal events and verify predecessor-chain detection;
+- truncate the journal suffix and verify detection against an independently retained latest head;
+- replay an older but validly signed checkpoint and verify readiness denial;
+- reject same-sequence/different-digest, sequence gaps, predecessor mismatch and journal-generation rollback;
+- prove journal-writer and Product Runtime cannot reset or lower checkpoint-registry state;
+- make the registry unavailable during revocation and verify ingress remains quiesced;
+- fail checkpoint publication after journal append and verify idempotent reconciliation without declaring revocation complete;
+- restore older Product DB/journal copies against a newer registry head and prove post-checkpoint revocations remain effective;
+- prove registry recovery cannot bootstrap itself from the journal under examination.
+
+Proposal: `docs/design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_PROPOSAL.md`. DM-110 remains pending owner approval; B9 remains OPEN.
