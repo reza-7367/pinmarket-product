@@ -112,7 +112,7 @@ class ProductVariant(CatalogIdentityLifecycleMixin, models.Model):
         related_name="variants",
     )
     sale_unit = models.ForeignKey(
-        "measurement.SaleUnit",
+        "commerce.SaleUnit",
         on_delete=models.PROTECT,
         related_name="catalog_variants",
     )
