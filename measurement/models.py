@@ -222,28 +222,3 @@ class MeasurementUnitRevision(models.Model):
     def __str__(self):
         return f"{self.name} ({self.symbol}) · r{self.revision_number}"
 
-
-class SaleUnit(models.Model):
-    measurement_unit = models.OneToOneField(
-        MeasurementUnit,
-        on_delete=models.PROTECT,
-        related_name="sale_unit",
-    )
-    is_active = models.BooleanField(default=True)
-
-    class Meta:
-        ordering = ("measurement_unit__dimension__code", "measurement_unit__code")
-        verbose_name = "واحد فروش"
-        verbose_name_plural = "واحدهای فروش"
-
-    def save(self, *args, **kwargs):
-        if self.pk:
-            original_unit_id = type(self).objects.filter(pk=self.pk).values_list(
-                "measurement_unit_id", flat=True
-            ).first()
-            if original_unit_id is not None and original_unit_id != self.measurement_unit_id:
-                raise ValidationError("هویت واحد اندازه‌گیریِ واحد فروش پس از ایجاد قابل تغییر نیست.")
-        return super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.measurement_unit.code
