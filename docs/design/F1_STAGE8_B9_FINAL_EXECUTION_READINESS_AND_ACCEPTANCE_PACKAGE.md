@@ -61,6 +61,7 @@ The following is the required order. A later phase cannot waive an earlier secur
 - Threat-model trust bootstrap, Root/ERA, Registry, Witnesses, coordinator and Recovery Gate.
 - Review cryptographic suite/library choices through security review; no bespoke cryptography.
 - Specify command_id integration and B5 signer custody interfaces.
+- Use `F1_STAGE8_B9_PHASE_B_IMPLEMENTATION_LEVEL_DESIGN.md` as the consolidated implementation-neutral field/API/state-machine/retry/error/test contract; reconcile it against the approved DM-108…DM-115 contracts before Phase B closure.
 
 **Gate B:** designs preserve every approved DM-108…115 invariant; unresolved ambiguity is documented and blocks implementation of the affected boundary.
 
