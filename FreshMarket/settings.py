@@ -87,6 +87,7 @@ INSTALLED_APPS = [
     'measurement.apps.MeasurementConfig',
     'media_assets.apps.MediaAssetsConfig',
     'catalog.apps.CatalogConfig',
+    'commerce.apps.CommerceConfig',
     'stores.apps.StoresConfig',
     'cart.apps.CartConfig',
     'orders.apps.OrdersConfig',
