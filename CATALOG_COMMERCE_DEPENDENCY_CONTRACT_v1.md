@@ -1,0 +1,369 @@
+# PinMarket — Catalog/Commerce Dependency Contract v1
+
+**Repository:** `reza-7367/pinmarket-product`  
+**Branch:** `feature/f1-provisioning-installer`  
+**Status:** Approved technical boundary for implementation sequencing  
+**Date:** 2026-12-02
+
+## 1. Purpose
+
+This document defines the dependency direction and cross-boundary contracts between Catalog, Commerce, Measurement, Media infrastructure, Store, Cart, and Orders.
+
+It is intentionally narrower than the existing Catalog/Commerce migration plan and schema blueprint. It does not redefine entity ownership or migration phases. It makes the dependency direction explicit so implementation can proceed without introducing circular ownership or duplicating domain logic.
+
+## 2. Normative ownership baseline
+
+### Catalog owns
+
+- Product
+- ProductModel
+- ProductVariant
+- Product and child revision/governance
+- canonical Brand
+- canonical attributes and attribute revisions
+- Category and category revisions
+- VariantPackage
+- GTIN assignments
+- canonical media usage and Catalog media governance
+
+### Commerce owns
+
+- StoreProduct
+- StoreOffer
+- CommercialPackage
+- SaleUnit
+- Inventory
+- InventoryMovement
+- store-specific commercial title/description/SKU/media
+- price and commercial availability
+
+### Shared/reusable infrastructure
+
+Measurement remains a reusable foundation:
+
+- MeasurementDimension
+- MeasurementUnit
+- MeasurementUnitRevision
+- conversion/compatibility infrastructure
+
+Media infrastructure remains shared:
+
+- MediaAsset
+- MediaDerivative
+- storage and derivative services
+
+Catalog-specific media ownership/policy remains in Catalog.
+
+Store remains the owner of Store identity, membership, lifecycle, and store operational data.
+
+Cart and Orders are consumers of Catalog/Commerce contracts; they do not become owners of Catalog or Commerce identity.
+
+## 3. Dependency direction
+
+The allowed direction is:
+
+```
+Catalog
+  -> Measurement foundation
+  -> Media infrastructure
+
+Commerce
+  -> Catalog ProductVariant / published revision contract
+  -> Measurement foundation
+  -> Media infrastructure
+
+Store
+  -> Commerce StoreProduct / StoreOffer context
+  -> Catalog published identity for display/context
+
+Cart
+  -> Commerce StoreProduct / StoreOffer
+  -> Catalog published identity/revision data required for cart validation
+
+Orders
+  -> Commerce StoreOffer / CommercialPackage / Inventory contract
+  -> Catalog published identity/revision data
+  -> immutable order snapshots
+```
+
+The following reverse dependencies are prohibited:
+
+- Catalog -> Commerce models
+- Catalog -> Cart
+- Catalog -> Orders
+- Measurement foundation -> Catalog or Commerce business workflows
+- Media infrastructure -> Catalog/Commerce business ownership
+- Commerce -> Cart/Orders
+- Store -> Catalog internal write services
+- Cart/Orders -> legacy `stores.Product` after the Commerce cutover
+
+Composition roots such as Django settings, URL configuration, admin registration, and deployment tooling may reference multiple apps. They are not domain dependencies.
+
+## 4. Catalog-to-Commerce contract
+
+Commerce may reference Catalog identity but must not mutate Catalog-owned state directly.
+
+The minimum stable reference is:
+
+- ProductVariant identity
+- exact published ProductVariant revision where revision-sensitive behavior is required
+- Variant's exactly-one SaleUnit contract
+- Variant lifecycle/publication eligibility
+
+Commerce may additionally consume:
+
+- canonical Product/ProductModel display identity
+- canonical category/brand data
+- canonical VariantPackage identity when a CommercialPackage explicitly corresponds to it
+
+Commerce must never create a second ProductVariant/SaleUnit registry to satisfy store-specific commercial needs.
+
+## 5. Commerce-to-Catalog read contract
+
+Commerce may read Catalog through explicit application services/query contracts or direct Django relations where the modular-monolith implementation architecture permits them.
+
+The contract must provide:
+
+1. stable ProductVariant identity;
+2. published-state validation;
+3. exact revision resolution where required;
+4. SaleUnit compatibility;
+5. package compatibility;
+6. enough canonical display data for StoreOffer/StoreProduct workflows.
+
+Commerce must not depend on Catalog draft/pending revisions for customer-facing purchasing.
+
+## 6. SaleUnit contract
+
+SaleUnit is Commerce-owned.
+
+The current `measurement.SaleUnit` implementation is therefore transitional implementation state, not the target ownership boundary.
+
+Migration requirements:
+
+1. Do not duplicate SaleUnit.
+2. Do not move the entire `measurement/` app into Catalog.
+3. Introduce Commerce before relocating SaleUnit ownership.
+4. Preserve one SaleUnit per ProductVariant.
+5. Enforce SaleUnit dimension compatibility.
+6. Preserve the approved Decimal(18,6) quantity precision/increment contract.
+7. Update Catalog and Commerce references atomically during the ownership migration.
+8. Remove the obsolete ownership location only after references, migrations, tests, and data verification are complete.
+
+## 7. Measurement boundary
+
+Measurement foundation is not Catalog-owned and is not Commerce business logic.
+
+It provides:
+
+- dimensions;
+- units;
+- revisioned unit definitions;
+- compatibility;
+- conversion.
+
+It must not decide:
+
+- which ProductVariant is sellable;
+- which StoreOffer exists;
+- which price applies;
+- whether inventory is available;
+- whether a legacy Product maps to a target identity.
+
+ProductVariant.SaleUnit and AttributeDefinition measurement units remain distinct concepts even when they use the same physical unit.
+
+## 8. CommercialPackage contract
+
+CommercialPackage is Commerce-owned.
+
+It represents the store's commercial selling configuration and has a positive explicit conversion factor to the ProductVariant's SaleUnit.
+
+It may reference a canonical VariantPackage when the commercial configuration corresponds to that canonical trade item.
+
+It does not:
+
+- create Catalog identity;
+- own GTIN;
+- redefine VariantPackage;
+- own Inventory.
+
+Inventory remains shared at StoreProduct and is expressed in the Variant's SaleUnit.
+
+## 9. StoreProduct and StoreOffer contract
+
+A StoreProduct belongs to one Store and references one ProductVariant.
+
+Required uniqueness:
+
+```
+(Store, ProductVariant)
+```
+
+StoreOffer is the commercial offer layer and owns store-specific commercial conditions such as price and availability.
+
+Multiple offers may share one StoreProduct and therefore share its Inventory.
+
+Catalog revisions must not silently overwrite Store-specific commercial fields.
+
+## 10. Inventory contract
+
+Inventory is Commerce-owned and belongs to StoreProduct.
+
+Rules:
+
+- quantity is Decimal in the ProductVariant SaleUnit;
+- inventory is not owned by CommercialPackage;
+- every stock-changing operation creates an immutable InventoryMovement;
+- inventory changes and their movement records are committed atomically;
+- v1 does not introduce reservation semantics unless an existing approved decision explicitly requires them.
+
+Legacy `stores.Product.stock` is not a target Inventory implementation. It is a migration source for a validated opening balance.
+
+## 11. Cart contract
+
+Cart is a consumer of Commerce.
+
+During migration, Cart may temporarily retain legacy Product compatibility, but the target path is:
+
+```
+CartItem
+  -> StoreProduct / StoreOffer
+  -> ProductVariant identity/revision as needed
+```
+
+Cart must not become the owner of price, inventory, package conversion, or Catalog identity.
+
+At checkout, Cart must revalidate the current Commerce and Catalog contracts rather than trusting stale cart values.
+
+## 12. Orders contract
+
+Orders consume Commerce and Catalog but own immutable transaction history.
+
+The target order line must preserve the exact commercial context required to reproduce the transaction, including as applicable:
+
+- ProductVariant identity/revision;
+- StoreProduct identity;
+- StoreOffer identity/revision;
+- CommercialPackage;
+- SaleUnit and quantity;
+- unit price and monetary denomination;
+- relevant canonical display snapshot;
+- store-specific display snapshot.
+
+Historical order rendering must not depend on mutable live Catalog/Commerce records being unchanged.
+
+Order history therefore remains an independent snapshot boundary, not a live projection of current Catalog/Commerce state.
+
+## 13. Legacy Product transition
+
+`stores.Product` is legacy and remains outside the target ownership model.
+
+The transition is staged:
+
+1. establish Commerce models/contracts;
+2. create explicit legacy Product mapping;
+3. protect historical Order snapshots;
+4. migrate StoreProduct/StoreOffer/Inventory;
+5. migrate Cart and checkout;
+6. migrate new Order writes and immutable snapshots;
+7. migrate Store product UI;
+8. stop legacy Product writes;
+9. remove legacy Product dependencies only after verification.
+
+No source-code mass move of `stores.Product` into `catalog/` is permitted.
+
+## 14. Dependency rules for implementation
+
+### Allowed now
+
+- Create the Commerce app boundary.
+- Define Commerce-owned models/services/interfaces.
+- Add Catalog references required by the approved contract.
+- Reuse Measurement and Media infrastructure.
+- Add focused contract tests.
+- Add migration scaffolding only when the target model contract is concrete.
+
+### Not allowed yet
+
+- Destructive removal of `stores.Product`.
+- Bulk migration of production/real data.
+- Rewriting Cart/Orders before Commerce contracts exist.
+- Duplicating SaleUnit or measurement registries.
+- Moving all measurement code into Catalog.
+- Moving all media infrastructure into Catalog.
+- Changing historical Order semantics.
+
+## 15. Implementation sequence
+
+The next implementation sequence is:
+
+### Step 1 — Commerce application boundary
+
+Create the Django `commerce/` app and establish the module boundary without changing legacy runtime behavior.
+
+### Step 2 — Commerce foundation
+
+Introduce the target Commerce-owned models/contracts for:
+
+- StoreProduct;
+- StoreOffer;
+- SaleUnit;
+- CommercialPackage;
+- Inventory;
+- InventoryMovement.
+
+Use explicit dependencies on existing Catalog and Measurement infrastructure.
+
+### Step 3 — Contract verification
+
+Add focused tests for:
+
+- ProductVariant reference integrity;
+- one SaleUnit per Variant;
+- Store + Variant uniqueness;
+- package conversion positivity and dimension compatibility;
+- Decimal inventory quantities;
+- immutable inventory movements;
+- shared inventory across offers;
+- Catalog revision isolation from Store-specific commercial fields.
+
+### Step 4 — Migration bridge
+
+Introduce the legacy Product mapping bridge without deleting or changing the legacy Product behavior.
+
+### Step 5 — Cart/Orders cutover
+
+Only after Commerce foundation and bridge contracts are verified.
+
+## 16. Stop conditions
+
+Implementation must stop and return to architecture review if any of these appear:
+
+- Commerce requires Catalog to mutate Commerce state;
+- Catalog requires a Commerce-owned entity to define Product identity;
+- a second SaleUnit registry appears;
+- CommercialPackage starts owning Inventory;
+- Cart or Orders become authoritative for price/stock;
+- a historical Order requires mutable live Catalog data to render correctly;
+- a legacy Product row cannot be mapped without silently guessing identity, unit, or package semantics.
+
+## 17. Relationship to existing architecture documents
+
+This contract does not replace:
+
+- `ARCHITECTURE_RECONCILIATION_v3.2.md`;
+- `ARCHITECTURE_DECISION_QUEUE_v1.md`;
+- `CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md`;
+- `CATALOG_COMMERCE_MIGRATION_PLAN_v1.md`;
+- `CATALOG_COMMERCE_MIGRATION_READINESS_v1.md`;
+- `CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md`.
+
+Where those documents define entity ownership or approved business decisions, this contract follows them. Its purpose is to make implementation dependency direction explicit and prevent accidental circular ownership.
+
+## 18. Current gate
+
+**Dependency boundary: CLOSED for the baseline.**
+
+**Commerce implementation: NEXT.**
+
+No database cutover or legacy deletion is implied by this status.
