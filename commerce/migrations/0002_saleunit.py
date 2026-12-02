@@ -2,6 +2,25 @@ from django.db import migrations, models
 import django.db.models.deletion
 
 
+def copy_legacy_sale_units(apps, schema_editor):
+    LegacySaleUnit = apps.get_model("measurement", "SaleUnit")
+    SaleUnit = apps.get_model("commerce", "SaleUnit")
+    rows = [
+        SaleUnit(
+            pk=row.pk,
+            measurement_unit_id=row.measurement_unit_id,
+            is_active=row.is_active,
+        )
+        for row in LegacySaleUnit.objects.all().order_by("pk")
+    ]
+    if rows:
+        SaleUnit.objects.bulk_create(rows)
+
+
+def reverse_copy_legacy_sale_units(apps, schema_editor):
+    apps.get_model("commerce", "SaleUnit").objects.all().delete()
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -21,4 +40,5 @@ class Migration(migrations.Migration):
                 "ordering": ("measurement_unit__dimension__code", "measurement_unit__code"),
             },
         ),
+        migrations.RunPython(copy_legacy_sale_units, reverse_copy_legacy_sale_units),
     ]
