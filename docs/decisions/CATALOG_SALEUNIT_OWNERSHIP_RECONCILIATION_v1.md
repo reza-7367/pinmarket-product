@@ -8,7 +8,9 @@
 
 ## 1. Decision
 
-SaleUnit ownership is **Commerce-owned** in the target Catalog/Commerce architecture.
+SaleUnit ownership remains **Commerce-owned under this specific decision**, pending any later explicit owner-approved amendment. This decision is not superseded for SaleUnit by DM-117.
+
+**Inventory ownership amendment (2026-12-05):** DM-117 makes Inventory and InventoryMovement an independent bounded context and dedicated `inventory/` app. The earlier references below that describe Inventory as Commerce-owned are superseded only for Inventory ownership. They remain historical context for the original SaleUnit decision; they must not be used to make Inventory a Commerce subdomain.
 
 The existing `measurement/` Django app remains the reusable measurement foundation for dimensions, measurement units, revisions, and generic conversion capability. The current physical location of `SaleUnit` inside `measurement/` is therefore treated as an implementation-state mismatch, not as the target ownership decision.
 
@@ -26,7 +28,7 @@ The approved relational schema blueprint defines:
 
 Architecture Reconciliation DM-071 confirms exactly one SaleUnit per ProductVariant and DM-074 explicitly distinguishes Attribute measurement units from ProductVariant.SaleUnit.
 
-DM-075 assigns StoreProduct, StoreOffer, CommercialPackage, Inventory and InventoryMovement to Commerce.
+The historical DM-075 assigned StoreProduct, StoreOffer, CommercialPackage, Inventory and InventoryMovement to Commerce. DM-117 supersedes that assignment for Inventory and InventoryMovement only; Commerce continues to own StoreProduct, StoreOffer, and CommercialPackage.
 
 The approved Decision Queue further fixes per-Variant sale increment and Decimal(18,6) storage precision, with SaleUnit dimension compatibility enforced.
 
