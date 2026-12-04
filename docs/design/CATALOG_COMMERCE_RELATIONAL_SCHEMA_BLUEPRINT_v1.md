@@ -140,7 +140,7 @@ Constraints:
 - StoreOffer price, discount, and commercial conditions are never stored on Catalog Product/Variant.
 - Catalog lifecycle and StoreOffer lifecycle are separate; an unapproved/inactive Catalog Variant cannot be sold even if a StoreOffer remains configured.
 
-### G. Orders, payments, returns, settlement
+### H. Orders, payments, returns, settlement
 
 | Entity | Key relationships | Purpose |
 |---|---|---|
