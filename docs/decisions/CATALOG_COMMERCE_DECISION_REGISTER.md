@@ -1,4 +1,4 @@
-# Catalog / Commerce Decision Register
+# Catalog / Commerce / Inventory Decision Register
 
 **Status:** Consolidated decision index  
 **Repository:** reza-7367/pinmarket-product  
