@@ -38,6 +38,7 @@ A later file date alone does not supersede an earlier decision. Supersession mus
 
 ### Decisions
 - [Catalog/Commerce decision register](decisions/CATALOG_COMMERCE_DECISION_REGISTER.md)
+- [DM-117 — Inventory as an Independent Modular Domain](decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md)
 - [Catalog identity and category authority](decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md)
 - [SaleUnit ownership reconciliation](decisions/CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md)
 
