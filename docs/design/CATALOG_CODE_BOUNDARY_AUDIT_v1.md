@@ -169,3 +169,14 @@ Rule: Catalog domain-specific models, services, validators, policies, events, AP
 **Catalog stays as one cohesive Django app under `catalog/`.** The app is already the home of canonical Catalog domain logic. Shared MediaAsset infrastructure and the generic Measurement registry should remain separate; SaleUnit ownership is an explicit reconciliation item. The legacy `stores.Product` remains in Stores only as a legacy implementation until a separately designed Commerce cutover replaces its role.
 
 Do not perform a bulk move of `measurement/`, `media_assets/`, `stores.Product`, Cart or Orders into `catalog/`. That would conflate distinct ownership boundaries and risk existing data and order behavior.
+
+
+---
+
+## Supersession notice — Inventory ownership (2026-12-05)
+
+This audit is retained as historical code-boundary evidence. Its former target-tree statements that place Inventory under Commerce are superseded by owner-approved [DM-117 — Inventory as an Independent Modular Domain](../decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md).
+
+The target modular-monolith boundary now includes a dedicated `inventory/` Django app, separate from `commerce/`. Commerce owns StoreProduct, StoreOffer, and CommercialPackage; Inventory owns stock locations, stock balances, and InventoryMovement. The current `commerce.Inventory` and `commerce.InventoryMovement` code is transitional and must not be treated as the final domain boundary.
+
+This notice does not authorize moving models, changing migrations, or editing Stores, Cart, or Orders. The SaleUnit ownership issue remains governed by its separate reconciliation decision and must be resolved before Inventory implementation.
