@@ -26,7 +26,7 @@ The final integrated PinMarket codebase must have one canonical implementation o
 
 ## 3. Domain ownership boundaries
 
-The shared codebase should preserve clear ownership:
+The shared codebase should preserve clear ownership, as amended by DM-117:
 
 - **Catalog:** canonical product identity and catalog-owned product information, attributes, variants, publication, and catalog governance.
 - **Commerce:** StoreProduct, StoreOffer, CommercialPackage, store-specific merchandising, price, and commercial availability.
