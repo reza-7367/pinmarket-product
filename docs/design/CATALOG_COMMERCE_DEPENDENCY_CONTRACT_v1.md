@@ -216,23 +216,25 @@ Required uniqueness:
 
 StoreOffer is the commercial offer layer and owns store-specific commercial conditions such as price and availability.
 
-Multiple offers may share one StoreProduct and therefore share its Inventory.
+Multiple offers may share one StoreProduct; they may consume the same underlying Inventory through the Inventory contract. Stock ownership remains independent of StoreProduct.
 
 Catalog revisions must not silently overwrite Store-specific commercial fields.
 
 ## 10. Inventory contract
 
-Inventory is Commerce-owned and belongs to StoreProduct.
+Inventory is an independent bounded context under owner-approved DM-117. It is not Commerce-owned and does not belong to StoreProduct.
 
 Rules:
 
-- quantity is Decimal in the ProductVariant SaleUnit;
-- inventory is not owned by CommercialPackage;
+- stock identity is based on the stock-holding context/location and canonical ProductVariant, not StoreProduct, StoreOffer, or CommercialPackage;
+- quantity uses the canonical unit contract for the ProductVariant, with explicit dimensional compatibility;
+- Inventory can hold stock before a StoreOffer exists;
+- multiple StoreOffers may consume shared stock only through explicit Inventory allocation/availability contracts;
 - every stock-changing operation creates an immutable InventoryMovement;
-- inventory changes and their movement records are committed atomically;
-- v1 does not introduce reservation semantics unless an existing approved decision explicitly requires them.
+- balance and movement writes are atomic, idempotent, and concurrency-safe;
+- reservation and checkout coordination must be specified in the Inventory integration contract before implementation.
 
-Legacy `stores.Product.stock` is not a target Inventory implementation. It is a migration source for a validated opening balance.
+Legacy `stores.Product.stock` is not a target Inventory implementation. It is only a potential migration source for a validated opening balance. Existing `commerce.Inventory` and `commerce.InventoryMovement` rows require a separately approved data-preserving migration.
 
 ## 11. Cart contract
 
