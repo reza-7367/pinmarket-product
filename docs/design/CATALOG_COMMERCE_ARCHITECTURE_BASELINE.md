@@ -1,4 +1,4 @@
-# Catalog and Commerce Architecture Baseline
+# Catalog, Commerce, and Inventory Architecture Baseline
 
 **Status:** Consolidated architecture reference  
 **Repository:** reza-7367/pinmarket-product  
