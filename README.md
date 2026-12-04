@@ -6,7 +6,7 @@
 
 > **توجه درباره معماری محصول:** بخش‌هایی از این README رفتار پیاده‌سازی قدیمی فروشگاه/محصول را توصیف می‌کنند و مرجع معماری هدف Catalog و Commerce نیستند. برای مالکیت دامنه‌ها، مدل canonical محصول، عرضه و موجودی، تصمیمات و قراردادهای جاری، [فهرست مستندات](docs/README.md) و [مبنای معماری Catalog/Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) مرجع هستند.
 
-مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/README.md) نگهداری می‌شوند. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
+مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/README.md) نگهداری می‌شوند. معماری هدف شامل سه دامنه‌ی مستقل Catalog، Commerce و Inventory است؛ تصمیم الزام‌آور استقلال Inventory در [DM-117](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) ثبت شده است. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
 
 ---
 
@@ -33,6 +33,9 @@
 | `stores/` | Vendor، Store، عضویت و نقش‌ها، محصول، ساعت کاری، موقعیت و نقشه، محاسبه‌ی ارسال، جریان تأیید ویرایش فروشگاه (سرویس‌ها: `services.py`، `review_services.py`، مجوزها: `permissions.py`) |
 | `cart/` | سبد خرید (سشن + آینه‌ی دیتابیس برای کاربر واردشده) |
 | `orders/` | سفارش مادر، مرسوله‌ی هر فروشگاه، اقلام، وضعیت‌ها، پرداخت (`services.py::finalize_payment`) |
+| `catalog/` | هویت canonical محصول، Variant، طبقه‌بندی، ویژگی‌ها و انتشار |
+| `commerce/` | StoreProduct، StoreOffer، قیمت و بسته‌های تجاری |
+| `inventory/` | دامنه‌ی هدف مستقل برای مکان‌های انبار، موجودی، گردش موجودی و عملیات انبارداری؛ هنوز مرحله‌ی طراحی/انتقال آن جداگانه است |
 | `common/` | قوانین متن (`textrules.py`)، فرم پایه (`forms.py`)، فاصله و جغرافیا (`geo.py`)، تاریخ جلالی و فیلترها (`jalali.py`، `templatetags/`)، context processorها |
 | `templates/` | قالب پایه و قالب‌های مشترک؛ بقیه‌ی قالب‌ها کنار هر اپ هستند |
 | `static/` | `css/freshmarket.css` و `vendor/` (فونت وزیرمتن، Bootstrap Icons) |
