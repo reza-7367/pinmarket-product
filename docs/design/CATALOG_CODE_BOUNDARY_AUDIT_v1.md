@@ -154,7 +154,7 @@ Rule: Catalog domain-specific models, services, validators, policies, events, AP
 1. **Completed by this audit:** inventory current app tree and source-level references; classify each external location; compare the findings with the approved Catalog/Commerce and measurement records.
 2. **Next — decision reconciliation:** resolve SaleUnit ownership against the blueprint and reconciliation records. No schema change until resolved.
 3. **Next — dependency contract:** document the allowed direction of dependencies: Catalog → shared Measurement and Media infrastructure; Commerce → Catalog identities plus shared infrastructure; Cart/Orders → Commerce contracts rather than legacy Product once cutover is approved.
-4. **Later — Commerce and legacy cutover:** introduce/complete Commerce-owned StoreProduct, StoreOffer and Inventory, then migrate Cart/Orders and Store UI in a compatibility-preserving sequence. Preserve historical order snapshots and stock semantics.
+4. **Later — Commerce and Inventory cutover:** introduce/complete Commerce-owned StoreProduct and StoreOffer; design/implement independent Inventory under DM-117; then migrate Cart/Orders and Store UI in a compatibility-preserving sequence. Preserve historical order snapshots and stock semantics.
 5. **Only after dependency and data audits:** perform any model/app relocation through explicit Django migrations, migration-state checks and PostgreSQL regression. Do not rename app labels or rewrite migration history casually.
 
 ## 8. Verification and limits
