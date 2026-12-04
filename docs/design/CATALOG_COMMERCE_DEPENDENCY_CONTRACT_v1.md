@@ -1,15 +1,15 @@
-# PinMarket — Catalog/Commerce Dependency Contract v1
+# PinMarket — Catalog/Commerce/Inventory Dependency Contract v1
 
 **Repository:** `reza-7367/pinmarket-product`  
 **Branch:** `feature/f1-provisioning-installer`  
-**Status:** Approved technical boundary for implementation sequencing  
+**Status:** Approved technical boundary, amended by owner-approved DM-117  
 **Date:** 2026-12-02
 
 ## 1. Purpose
 
-This document defines the dependency direction and cross-boundary contracts between Catalog, Commerce, Measurement, Media infrastructure, Store, Cart, and Orders.
+This document defines the dependency direction and cross-boundary contracts between Catalog, Commerce, Inventory, Measurement, Media infrastructure, Store, Cart, and Orders. The Inventory ownership provisions below are amended by DM-117 (2026-12-05).
 
-It is intentionally narrower than the existing Catalog/Commerce migration plan and schema blueprint. It does not redefine entity ownership or migration phases. It makes the dependency direction explicit so implementation can proceed without introducing circular ownership or duplicating domain logic.
+It is intentionally narrower than the broader migration plan and schema blueprint. DM-117 is the later owner-approved authority for Inventory ownership and supersedes conflicting statements in this document.
 
 ## 2. Normative ownership baseline
 
@@ -32,10 +32,17 @@ It is intentionally narrower than the existing Catalog/Commerce migration plan a
 - StoreOffer
 - CommercialPackage
 - SaleUnit
-- Inventory
-- InventoryMovement
 - store-specific commercial title/description/SKU/media
 - price and commercial availability
+
+### Inventory owns (DM-117)
+
+- Stock-holding locations and warehouse structure.
+- Inventory identities and balances associated with a stock-holding context and canonical ProductVariant.
+- Immutable InventoryMovement / stock ledger.
+- Receiving, transfers, adjustments, stock counts, reservations, and other inventory operations as delivered in approved stages.
+
+Inventory is a separate bounded context and dedicated Django app `inventory/` in the same modular monolith. It is not a microservice requirement. Inventory does not require StoreOffer to exist and stock is not owned by StoreOffer, CommercialPackage, or StoreProduct.
 
 ### Shared/reusable infrastructure
 
@@ -69,8 +76,14 @@ Catalog
 
 Commerce
   -> Catalog ProductVariant / published revision contract
-  -> Measurement foundation
+  -> Inventory application contract
+  -> Measurement foundation (as required)
   -> Media infrastructure
+
+Inventory
+  -> Catalog ProductVariant identity / required immutable revision contract
+  -> Measurement and canonical unit contract
+  -> Store identity reference/contract
 
 Store
   -> Commerce StoreProduct / StoreOffer context
@@ -81,7 +94,8 @@ Cart
   -> Catalog published identity/revision data required for cart validation
 
 Orders
-  -> Commerce StoreOffer / CommercialPackage / Inventory contract
+  -> Commerce StoreOffer / CommercialPackage contract
+  -> Inventory reservation/commit contract
   -> Catalog published identity/revision data
   -> immutable order snapshots
 ```
@@ -91,9 +105,10 @@ The following reverse dependencies are prohibited:
 - Catalog -> Commerce models
 - Catalog -> Cart
 - Catalog -> Orders
-- Measurement foundation -> Catalog or Commerce business workflows
+- Measurement foundation -> Catalog, Commerce, or Inventory business workflows
 - Media infrastructure -> Catalog/Commerce business ownership
 - Commerce -> Cart/Orders
+- Inventory -> Commerce internal models or StoreOffer as a stock-ownership dependency
 - Store -> Catalog internal write services
 - Cart/Orders -> legacy `stores.Product` after the Commerce cutover
 
@@ -303,18 +318,22 @@ Create the Django `commerce/` app and establish the module boundary without chan
 
 ### Step 2 — Commerce foundation
 
-Introduce the target Commerce-owned models/contracts for:
+Introduce/complete the Commerce-owned models/contracts for:
 
 - StoreProduct;
 - StoreOffer;
-- SaleUnit;
 - CommercialPackage;
-- Inventory;
-- InventoryMovement.
+- commercial offer and package rules.
+
+SaleUnit ownership is unchanged by DM-117 and remains a dependency to reconcile before Inventory implementation.
 
 Use explicit dependencies on existing Catalog and Measurement infrastructure.
 
-### Step 3 — Contract verification
+### Step 3 — Independent Inventory foundation (separate bounded context)
+
+After the Inventory data model, SaleUnit dependency, and integration contracts are approved, introduce the dedicated `inventory/` app and its stock identity, locations, balance, and movement ledger. Do not move or delete the existing Commerce models until a data-preserving migration plan is approved.
+
+### Step 4 — Contract verification
 
 Add focused tests for:
 
@@ -327,11 +346,11 @@ Add focused tests for:
 - shared inventory across offers;
 - Catalog revision isolation from Store-specific commercial fields.
 
-### Step 4 — Migration bridge
+### Step 5 — Migration bridge
 
 Introduce the legacy Product mapping bridge without deleting or changing the legacy Product behavior.
 
-### Step 5 — Cart/Orders cutover
+### Step 6 — Cart/Orders cutover
 
 Only after Commerce foundation and bridge contracts are verified.
 
@@ -342,7 +361,9 @@ Implementation must stop and return to architecture review if any of these appea
 - Commerce requires Catalog to mutate Commerce state;
 - Catalog requires a Commerce-owned entity to define Product identity;
 - a second SaleUnit registry appears;
-- CommercialPackage starts owning Inventory;
+- Commerce or CommercialPackage starts owning Inventory state;
+- Inventory stock identity depends on a StoreOffer or requires an offer to exist;
+- Inventory and Commerce develop competing stock balances;
 - Cart or Orders become authoritative for price/stock;
 - a historical Order requires mutable live Catalog data to render correctly;
 - a legacy Product row cannot be mapped without silently guessing identity, unit, or package semantics.
@@ -350,6 +371,7 @@ Implementation must stop and return to architecture review if any of these appea
 ## 17. Relationship to existing architecture documents
 
 This contract does not replace:
+- [DM-117 — Inventory as an Independent Modular Domain](../decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md);
 
 - `ARCHITECTURE_RECONCILIATION_v3.2.md`;
 - `ARCHITECTURE_DECISION_QUEUE_v1.md`;
@@ -362,8 +384,8 @@ Where those documents define entity ownership or approved business decisions, th
 
 ## 18. Current gate
 
-**Dependency boundary: CLOSED for the baseline.**
+**Catalog/Commerce baseline contracts remain valid only within the ownership scope not superseded by DM-117.** Inventory ownership and integration design must follow DM-117.
 
-**Commerce implementation: NEXT.**
+**Next architecture gate:** reconcile SaleUnit ownership/dependency direction and approve the Inventory data/API and transaction contracts before further stock implementation. Existing Commerce Inventory models are transitional.
 
-No database cutover or legacy deletion is implied by this status.
+No database cutover, model move, or legacy deletion is implied.
