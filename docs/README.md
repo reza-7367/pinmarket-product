@@ -26,6 +26,8 @@ When documents differ, apply this order:
 
 A later file date alone does not supersede an earlier decision. Supersession must be explicit or supported by a later owner-approved decision, contract, or verified implementation.
 
+**Inventory ownership rule (2026-12-05):** DM-117 is the binding owner-approved decision. Any older or archived document that assigns Inventory/InventoryMovement to Commerce is superseded for that ownership scope only. Such historical documents remain evidence, not implementation authority.
+
 ## Primary Catalog / Commerce documents
 
 ### Architecture and boundaries
