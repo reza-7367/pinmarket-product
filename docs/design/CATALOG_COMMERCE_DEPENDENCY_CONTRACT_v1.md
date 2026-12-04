@@ -280,7 +280,7 @@ The transition is staged:
 1. establish Commerce models/contracts;
 2. create explicit legacy Product mapping;
 3. protect historical Order snapshots;
-4. migrate StoreProduct/StoreOffer/Inventory;
+4. migrate StoreProduct/StoreOffer to Commerce and separately migrate stock records to independent Inventory under an approved data-preserving plan;
 5. migrate Cart and checkout;
 6. migrate new Order writes and immutable snapshots;
 7. migrate Store product UI;
