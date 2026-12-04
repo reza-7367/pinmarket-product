@@ -3,8 +3,19 @@
 **Project:** PinMarket  
 **Scope:** Product Catalog, Catalog Governance, and directly required measurement/taxonomy infrastructure.  
 **Active audit branch:** `feature/f1-provisioning-installer`  
-**Last updated:** 2026-11-30  
+**Last updated:** 2026-12-05  
 **Purpose:** Durable handoff record. This file distinguishes implemented work, locally verified results, and pending work. Git commits and migrations remain the source of truth for code changes.
+
+## Architecture decision update — DM-117 (2026-12-05)
+
+**OWNER-APPROVED / BINDING:** Inventory and warehouse management are an independent bounded context and dedicated Django app (`inventory/`) inside the PinMarket modular monolith, separate from Commerce. See `docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md`.
+
+- Commerce owns StoreProduct, StoreOffer, and CommercialPackage; Inventory owns stock locations, balances, and stock movements.
+- Stock is associated with a stock-holding context/location and canonical ProductVariant, not with StoreOffer or StoreProduct. Inventory can operate before an offer exists.
+- The existing `commerce.Inventory` and `commerce.InventoryMovement` models are transitional implementation state. They have **not** been moved, migrated, or cut over by this documentation decision.
+- The existing SaleUnit ownership decision remains unchanged; its dependency direction must be reconciled before Inventory schema/API implementation.
+- No Stores, Cart, or Orders code changes are authorized. No runtime code, migrations, tests, or Actions were run as part of this documentation update.
+- Any earlier Commerce Foundation completion statement that includes Inventory/InventoryMovement describes the historical code state only, not the approved target ownership.
 
 ## Working rules
 
