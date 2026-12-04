@@ -23,8 +23,22 @@ The approved Catalog decision set DM-065 through DM-076 establishes:
 | DM-072 | VariantPackage and CommercialPackage | VariantPackage is Catalog-owned; CommercialPackage is Commerce-owned and has an explicit positive conversion factor to SaleUnit. |
 | DM-073 | Brand and GTIN | Brand is canonical Catalog identity; GTIN belongs to VariantPackage. |
 | DM-074 | Attribute value units | Measurement dimensions/units are shared infrastructure; attribute values use canonical compatible units and dimension-safe conversion. |
-| DM-075 | Catalog and StoreProduct separation | Catalog owns canonical product identity; Commerce owns StoreProduct and store-specific commercial data. |
+| DM-075 | Catalog and StoreProduct separation | Catalog owns canonical product identity; Commerce owns StoreProduct, StoreOffer, CommercialPackage, and store-specific commercial data. Inventory ownership is superseded by DM-117. |
 | DM-076 | Publication and media consistency | Publication must preserve revision/media consistency; media storage infrastructure remains distinct from Catalog media usage. |
+
+### DM-117 — Inventory as an independent modular domain (2026-12-05)
+
+**APPROVED BY OWNER — BINDING.** Inventory and warehouse management are an independent bounded context, implemented as a dedicated Django app `inventory/` inside the PinMarket modular monolith. It is separate from Commerce and is not required to be a separately deployed microservice.
+
+- Inventory owns stock locations, stock identity/balances, immutable InventoryMovement ledger, and inventory operations.
+- Stock belongs to a stock-holding context and ProductVariant, not StoreOffer or CommercialPackage. Multiple offers may consume shared stock under an explicit policy.
+- Commerce owns StoreProduct, StoreOffer, and CommercialPackage, and consumes Inventory through an explicit contract; it must not own or directly mutate Inventory state.
+- Inventory can operate without an offer being published.
+- The current `commerce.Inventory` and `commerce.InventoryMovement` implementation is transitional; no model move, migration, or cutover is authorized by this decision.
+- SaleUnit ownership is unchanged for now and must be reconciled before the independent Inventory schema/API is finalized.
+- Stores, Cart, and Orders remain protected domains; this decision authorizes no code changes in them.
+
+DM-117 supersedes DM-075 only for Inventory and InventoryMovement ownership and supersedes conflicting Commerce-owned Inventory statements in earlier contracts/blueprints. The full binding decision and acceptance criteria are in [DM-117 — Inventory as an Independent Modular Domain](DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md).
 
 See [Catalog Identity and Category Authority](CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md), [SaleUnit Ownership Reconciliation](CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md), and the [Catalog/Commerce Architecture Baseline](../design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md).
 
