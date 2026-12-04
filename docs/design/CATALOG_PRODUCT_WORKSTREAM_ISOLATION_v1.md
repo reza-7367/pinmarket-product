@@ -1,7 +1,7 @@
 # Catalog / Product Workstream Isolation and Repository Scope
 
 **Status:** Binding working rule  
-**Version:** 1.0  
+**Version:** 1.1  
 **Recorded:** 2026-12-04  
 **Repository:** `reza-7367/pinmarket-product`  
 **Active branch:** `feature/f1-provisioning-installer`
@@ -10,7 +10,7 @@
 
 PinMarket Catalog/Product and Logistics are parts of one eventual product, but they are being developed independently. Logistics necessarily evolves parts of the shared Stores and Orders code. Catalog/Product must not create a second stream of edits to those same files, because that would increase conflicts and make the later integration harder and less reliable.
 
-This document is the explicit scope guard for all Catalog/Product work in this workstream.
+This document is the explicit scope guard for all Catalog/Product and Commerce work in this workstream.
 
 ## 2. Absolute repository restriction for this workstream
 
@@ -25,7 +25,7 @@ Do not access, browse, search, fetch, inspect, compare, clone, read, write, or o
 
 Do not create commits, branches, files, pull requests, issues, workflow runs, or any other changes in the Logistics repository. Do not use its contents as a source during this workstream. The user has expressly reserved that repository for the separate Logistics work.
 
-## 3. Catalog/Product implementation scope
+## 3. Catalog/Product and Commerce implementation scope
 
 ### Allowed implementation areas
 
@@ -82,7 +82,25 @@ Until then:
 - Stores and Orders are not modified by Catalog/Product.
 - Integration requirements are documented, not prematurely implemented in shared modules.
 
-## 7. Required pre-change checklist
+## 7. Commerce must follow the Catalog engineering rules
+
+The user has explicitly approved that **all engineering rules, quality standards, scope restrictions, and working practices governing Catalog also apply to Commerce**. Commerce is not an exception or a lower-standard subsystem.
+
+At minimum, this means:
+
+- **Modular architecture:** keep domain models, services, selectors, policies, integrations/contracts, migrations, and tests separated by responsibility where appropriate. Avoid monolithic files, oversized services, and unrelated responsibilities bundled together.
+- **Clear domain boundaries:** Catalog owns canonical product identity and product information; Commerce owns store-specific commercial offerings, prices, commercial packages, inventory, and inventory movements. Cross-domain dependencies must be explicit and controlled.
+- **Scope isolation:** Commerce work is subject to the same repository, branch, and protected-directory restrictions in this document. Do not edit `stores/`, `orders/`, or `cart/`.
+- **Approval before out-of-scope edits:** any required change outside `catalog/` and `commerce/` must be explained and explicitly approved before editing.
+- **No unnecessary duplication or rewrites:** inspect the existing implementation first; preserve valid behavior and migration history, and refactor incrementally.
+- **Quality and correctness:** use explicit contracts, enforce invariants at appropriate boundaries, and design state-changing operations for transactional safety, concurrency correctness, and idempotency where applicable.
+- **Testing discipline:** add focused tests for changed behavior. Do not run the full suite or dispatch GitHub Actions without a concrete reason and prior explanation.
+- **Documentation discipline:** record material architecture decisions, constraints, implementation changes, and completion status in the repository's relevant documentation.
+- **Independent development and final integration:** keep Catalog and Commerce independently evolvable; defer cross-domain/shared-module integration until its separately authorized phase.
+
+These rules apply to new Commerce code and to any Commerce refactoring. They do not authorize broad restructuring: changes must remain incremental, necessary, and within the approved scope.
+
+## 8. Required pre-change checklist
 
 Before every code change in this workstream, verify:
 
@@ -91,10 +109,11 @@ Before every code change in this workstream, verify:
 - [ ] Changed implementation files are confined to `catalog/` or `commerce/`, unless separately approved.
 - [ ] No file under `stores/`, `orders/`, or `cart/` is changed.
 - [ ] No Logistics repository or Logistics-owned artifact is accessed.
+- [ ] Catalog and Commerce engineering standards in Section 7 are respected.
 - [ ] Tests are targeted to the changed Catalog/Commerce behavior; do not run the full suite or dispatch GitHub Actions without a concrete need and prior explanation.
 
-## 8. Governing rule
+## 9. Governing rule
 
 When in doubt, preserve isolation. Do not make a protected-area change to unblock Catalog/Commerce. Document the required contract, report the exact blocker, and ask for approval or defer it to integration.
 
-This document supplements `docs/design/CATALOG_LOGISTICS_SHARED_CORE_INTEGRATION_POLICY_v1.md` and takes precedence for day-to-day Catalog/Product workstream scope.
+This document supplements `docs/design/CATALOG_LOGISTICS_SHARED_CORE_INTEGRATION_POLICY_v1.md` and takes precedence for day-to-day Catalog/Product and Commerce workstream scope.
