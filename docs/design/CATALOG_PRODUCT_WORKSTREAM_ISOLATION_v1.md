@@ -1,0 +1,100 @@
+# Catalog / Product Workstream Isolation and Repository Scope
+
+**Status:** Binding working rule  
+**Version:** 1.0  
+**Recorded:** 2026-12-04  
+**Repository:** `reza-7367/pinmarket-product`  
+**Active branch:** `feature/f1-provisioning-installer`
+
+## 1. Purpose
+
+PinMarket Catalog/Product and Logistics are parts of one eventual product, but they are being developed independently. Logistics necessarily evolves parts of the shared Stores and Orders code. Catalog/Product must not create a second stream of edits to those same files, because that would increase conflicts and make the later integration harder and less reliable.
+
+This document is the explicit scope guard for all Catalog/Product work in this workstream.
+
+## 2. Absolute repository restriction for this workstream
+
+**The only repository that may be accessed or changed in this chat/workstream is:**
+
+- `reza-7367/pinmarket-product`
+- branch: `feature/f1-provisioning-installer`
+
+**The Logistics repository is strictly prohibited in this chat/workstream.**
+
+Do not access, browse, search, fetch, inspect, compare, clone, read, write, or otherwise interact with the Logistics repository. This prohibition includes read-only operations and applies regardless of whether an operation appears useful for architecture, verification, or future integration.
+
+Do not create commits, branches, files, pull requests, issues, workflow runs, or any other changes in the Logistics repository. Do not use its contents as a source during this workstream. The user has expressly reserved that repository for the separate Logistics work.
+
+## 3. Catalog/Product implementation scope
+
+### Allowed implementation areas
+
+- `catalog/`
+- `commerce/`
+
+Also allowed, when directly related to these areas:
+
+- Catalog/Commerce-specific tests and test fixtures;
+- Catalog/Commerce architecture and implementation documentation;
+- Catalog/Commerce-specific development tooling, when necessary and explicitly scoped.
+
+### Protected areas — no edits
+
+- `stores/` — no source, model, migration, test, interface, or supporting-file changes.
+- `orders/` — no source, model, migration, test, interface, or supporting-file changes.
+- `cart/` — remains outside this implementation phase; define contracts rather than changing its implementation.
+- Logistics-owned code or artifacts — do not access or modify them.
+
+The protection applies to indirect or seemingly minor changes too: no opportunistic cleanup, formatting, import correction, migration adjustment, test rewrite, or refactor in protected areas.
+
+## 4. Changes outside the two implementation areas
+
+Some Catalog/Commerce work may appear to require project-level composition or shared infrastructure changes, such as Django settings, root URL configuration, measurement, media infrastructure, or operational tooling.
+
+These are not automatically included in the allowed scope.
+
+Before any such change:
+
+1. Stop before editing.
+2. Name the exact file(s) and owning module(s).
+3. Explain why the change is necessary and why it cannot remain inside Catalog/Commerce.
+4. Describe the expected effect and integration risk.
+5. Obtain explicit product-owner approval.
+
+Without that approval, do not make the change. Prefer an internal contract, adapter, or documented integration requirement.
+
+## 5. How to handle dependencies on Stores and Orders
+
+Catalog/Commerce may define the future interfaces it needs from Stores, Cart, and Orders. It may add documentation, protocols, service contracts, boundary tests, or adapters that live within the allowed Catalog/Commerce scope.
+
+It must not implement those contracts by changing the protected modules. It must not copy their models or create parallel replacements. A dependency that cannot be completed without a protected-area edit is deferred to the separately authorized integration phase.
+
+## 6. Future integration
+
+The eventual PinMarket codebase must contain one canonical `stores/` implementation and one canonical `orders/` implementation. The valid work already performed by Logistics in those modules must be preserved and reconciled with Catalog/Commerce requirements.
+
+That future integration is a separate, explicitly authorized activity. It is not permission for this Catalog/Product workstream to inspect the Logistics repository. Repository access for any future integration must be granted explicitly by the product owner in the appropriate work context.
+
+Until then:
+
+- Catalog/Product progresses independently in `catalog/` and `commerce/`.
+- Logistics progresses independently in its own workstream.
+- Stores and Orders are not modified by Catalog/Product.
+- Integration requirements are documented, not prematurely implemented in shared modules.
+
+## 7. Required pre-change checklist
+
+Before every code change in this workstream, verify:
+
+- [ ] Target repository is `reza-7367/pinmarket-product`.
+- [ ] Target branch is `feature/f1-provisioning-installer`.
+- [ ] Changed implementation files are confined to `catalog/` or `commerce/`, unless separately approved.
+- [ ] No file under `stores/`, `orders/`, or `cart/` is changed.
+- [ ] No Logistics repository or Logistics-owned artifact is accessed.
+- [ ] Tests are targeted to the changed Catalog/Commerce behavior; do not run the full suite or dispatch GitHub Actions without a concrete need and prior explanation.
+
+## 8. Governing rule
+
+When in doubt, preserve isolation. Do not make a protected-area change to unblock Catalog/Commerce. Document the required contract, report the exact blocker, and ask for approval or defer it to integration.
+
+This document supplements `docs/design/CATALOG_LOGISTICS_SHARED_CORE_INTEGRATION_POLICY_v1.md` and takes precedence for day-to-day Catalog/Product workstream scope.
