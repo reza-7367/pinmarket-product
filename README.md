@@ -4,6 +4,8 @@
 
 > نام قبلی پروژه FreshMarket بود. پکیج Django هنوز `FreshMarket/` نام دارد (`FreshMarket.settings`، `FreshMarket.urls`).
 
+> **توجه درباره معماری محصول:** بخش‌هایی از این README رفتار پیاده‌سازی قدیمی فروشگاه/محصول را توصیف می‌کنند و مرجع معماری هدف Catalog و Commerce نیستند. برای مالکیت دامنه‌ها، مدل canonical محصول، عرضه و موجودی، تصمیمات و قراردادهای جاری، [فهرست مستندات](docs/README.md) و [مبنای معماری Catalog/Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) مرجع هستند.
+
 مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/README.md) نگهداری می‌شوند. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
 
 ---
