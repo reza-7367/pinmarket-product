@@ -29,8 +29,16 @@ A Product must have at least one ProductVariant before publication. ProductModel
 - StoreProduct: the association between a Store and a Catalog ProductVariant.
 - StoreOffer: store-specific price and availability.
 - CommercialPackage: a store's sellable package and explicit conversion factor to the Variant SaleUnit.
-- Inventory and InventoryMovement.
 - Store-specific title, description, SKU, and commercial media.
+
+### Inventory owns independent stock and warehouse state
+
+Inventory is a separate bounded context and dedicated Django app (`inventory/`) in the same modular monolith. It owns stock-holding locations, balances, immutable stock movements, and inventory operations. Stock identity is associated with a stock-holding context and canonical ProductVariant, not with StoreOffer or CommercialPackage. Multiple offers may consume shared stock through an explicit Inventory contract.
+
+Inventory can operate for a ProductVariant that has no active StoreOffer. Commerce owns commercial offers and consumes Inventory capabilities; it does not own stock state. The current Inventory models under `commerce/` are transitional implementation state pending a separately designed, data-preserving migration.
+
+The binding owner-approved decision is [DM-117](../decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md). It supersedes earlier Inventory ownership statements only; it does not authorize code moves or migration execution.
+
 
 The same canonical ProductVariant may be offered by multiple stores. StoreProduct uniqueness is (Store, ProductVariant). Catalog identity must not be duplicated to represent store-specific price, stock, or merchandising.
 
@@ -71,7 +79,9 @@ The signed Product Create path and protected Catalog writes are governed by the 
 - Catalog is the canonical source for product identity and product information.
 - Commerce may read Catalog identities and immutable data through explicit contracts.
 - Catalog must not depend on store-specific prices, inventory, or offers.
-- Commerce owns store-specific offers and inventory and must not redefine canonical Catalog identity.
+- Commerce owns store-specific offers and commercial packages; it consumes Inventory contracts and must not own or directly mutate stock state.
+- Inventory owns stock balances, stock locations, and stock movements independently of Commerce and StoreOffer.
+- Inventory consumes canonical ProductVariant and measurement/unit contracts; SaleUnit ownership/dependency direction remains an explicit prerequisite to detailed Inventory implementation.
 - Stores, Cart, and Orders remain separate domains. This workstream may define contracts and adapters inside Catalog/Commerce, but must not edit protected application directories.
 - Measurement and media infrastructure remain separate supporting modules; changes outside catalog/ and commerce/ require the approval specified by the workstream isolation policy.
 
@@ -91,5 +101,6 @@ This baseline synthesizes the Catalog/Commerce sections of:
 - DJANGO_POSTGRES_IMPLEMENTATION_ARCHITECTURE_v1.md.
 - CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md.
 - CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md.
+- DM-117 — Inventory as an Independent Modular Domain.
 
 Where this summary conflicts with a later owner-approved decision or a narrower current contract, the latter prevails. Historical documents are retained in Git history; this baseline is the current navigation-level statement, not a substitute for detailed implementation contracts.
