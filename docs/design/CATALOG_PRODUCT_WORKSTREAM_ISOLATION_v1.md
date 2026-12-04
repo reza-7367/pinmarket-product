@@ -1,8 +1,8 @@
 # Catalog / Product Workstream Isolation and Repository Scope
 
 **Status:** Binding working rule  
-**Version:** 1.1  
-**Recorded:** 2026-12-04  
+**Version:** 1.2  
+**Recorded:** 2026-12-05  
 **Repository:** `reza-7367/pinmarket-product`  
 **Active branch:** `feature/f1-provisioning-installer`
 
@@ -10,7 +10,7 @@
 
 PinMarket Catalog/Product and Logistics are parts of one eventual product, but they are being developed independently. Logistics necessarily evolves parts of the shared Stores and Orders code. Catalog/Product must not create a second stream of edits to those same files, because that would increase conflicts and make the later integration harder and less reliable.
 
-This document is the explicit scope guard for all Catalog/Product and Commerce work in this workstream.
+This document is the explicit scope guard for Catalog/Product, Commerce, and the owner-approved future Inventory workstream. Inventory ownership and target modular boundary are governed by DM-117.
 
 ## 2. Absolute repository restriction for this workstream
 
@@ -25,16 +25,18 @@ Do not access, browse, search, fetch, inspect, compare, clone, read, write, or o
 
 Do not create commits, branches, files, pull requests, issues, workflow runs, or any other changes in the Logistics repository. Do not use its contents as a source during this workstream. The user has expressly reserved that repository for the separate Logistics work.
 
-## 3. Catalog/Product and Commerce implementation scope
+## 3. Catalog/Product, Commerce, and Inventory implementation scope
 
 ### Allowed implementation areas
 
 - `catalog/`
 - `commerce/`
+- `inventory/` — approved as the target independent Django app by DM-117; implementation is gated on a separately approved Inventory design and migration plan.
 
 Also allowed, when directly related to these areas:
 
 - Catalog/Commerce-specific tests and test fixtures;
+- Inventory-specific tests and test fixtures, only after the Inventory implementation gate is approved;
 - Catalog/Commerce architecture and implementation documentation;
 - Catalog/Commerce-specific development tooling, when necessary and explicitly scoped.
 
@@ -77,7 +79,7 @@ That future integration is a separate, explicitly authorized activity. It is not
 
 Until then:
 
-- Catalog/Product progresses independently in `catalog/` and `commerce/`.
+- Catalog/Product progresses in `catalog/` and `commerce/`; Inventory may progress in `inventory/` only after its dedicated design and implementation gate is approved.
 - Logistics progresses independently in its own workstream.
 - Stores and Orders are not modified by Catalog/Product.
 - Integration requirements are documented, not prematurely implemented in shared modules.
@@ -89,9 +91,9 @@ The user has explicitly approved that **all engineering rules, quality standards
 At minimum, this means:
 
 - **Modular architecture:** keep domain models, services, selectors, policies, integrations/contracts, migrations, and tests separated by responsibility where appropriate. Avoid monolithic files, oversized services, and unrelated responsibilities bundled together.
-- **Clear domain boundaries:** Catalog owns canonical product identity and product information; Commerce owns store-specific commercial offerings, prices, commercial packages, inventory, and inventory movements. Cross-domain dependencies must be explicit and controlled.
+- **Clear domain boundaries:** Catalog owns canonical product identity and product information; Commerce owns StoreProduct, StoreOffer, price, commercial availability, and CommercialPackage; Inventory independently owns stock locations, balances, stock movements, and inventory operations. Cross-domain dependencies must be explicit and controlled. Commerce consumes Inventory through contracts and must not own or directly mutate stock state.
 - **Scope isolation:** Commerce work is subject to the same repository, branch, and protected-directory restrictions in this document. Do not edit `stores/`, `orders/`, or `cart/`.
-- **Approval before out-of-scope edits:** any required change outside `catalog/` and `commerce/` must be explained and explicitly approved before editing.
+- **Approval before out-of-scope edits:** any required change outside `catalog/`, `commerce/`, and the separately gated `inventory/` app must be explained and explicitly approved before editing. DM-117 approves Inventory as a target domain/app, but does not approve implementation before the Inventory design and migration gate is closed.
 - **No unnecessary duplication or rewrites:** inspect the existing implementation first; preserve valid behavior and migration history, and refactor incrementally.
 - **Quality and correctness:** use explicit contracts, enforce invariants at appropriate boundaries, and design state-changing operations for transactional safety, concurrency correctness, and idempotency where applicable.
 - **Testing discipline:** add focused tests for changed behavior. Do not run the full suite or dispatch GitHub Actions without a concrete reason and prior explanation.
@@ -106,7 +108,7 @@ Before every code change in this workstream, verify:
 
 - [ ] Target repository is `reza-7367/pinmarket-product`.
 - [ ] Target branch is `feature/f1-provisioning-installer`.
-- [ ] Changed implementation files are confined to `catalog/` or `commerce/`, unless separately approved.
+- [ ] Changed implementation files are confined to `catalog/`, `commerce/`, or the separately gated `inventory/` app; Inventory implementation must not begin before its design/migration gate is approved.
 - [ ] No file under `stores/`, `orders/`, or `cart/` is changed.
 - [ ] No Logistics repository or Logistics-owned artifact is accessed.
 - [ ] Catalog and Commerce engineering standards in Section 7 are respected.
