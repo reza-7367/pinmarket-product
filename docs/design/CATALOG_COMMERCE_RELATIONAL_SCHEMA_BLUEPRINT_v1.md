@@ -135,7 +135,7 @@ Constraints:
 - StoreOffer does not own stock.
 - CommercialPackage conversion factor must be positive and dimensionally compatible with Variant SaleUnit.
 - Inventory quantity is Decimal in SaleUnit.
-- All offers of one StoreProduct draw from the same Inventory.
+- Offers associated with the same StoreProduct may consume shared stock through the Inventory contract; this does not create Commerce ownership or a StoreProduct-to-Inventory ownership relationship.
 - StoreProduct title, description, SKU, and media remain Store-specific.
 - StoreOffer price, discount, and commercial conditions are never stored on Catalog Product/Variant.
 - Catalog lifecycle and StoreOffer lifecycle are separate; an unapproved/inactive Catalog Variant cannot be sold even if a StoreOffer remains configured.
@@ -266,7 +266,8 @@ Recommended default:
 - Identity → Revision: PROTECT/RESTRICT; no cascade deletion of published history.
 - Product/Variant → Product relationships and packages: PROTECT or controlled retirement.
 - Store → StoreProduct/Orders: PROTECT while historical references exist.
-- StoreProduct → Inventory/Offers: PROTECT; deactivate/close instead of delete.
+- StoreProduct → StoreOffer: PROTECT; deactivate/close instead of delete.
+- Inventory stock/location identity is independently governed; commercial retirement must not cascade-delete stock or stock history.
 - Inventory → InventoryMovement: PROTECT.
 - Order → VendorOrder/OrderItem/Payment: PROTECT.
 - User → Order: SET_NULL/pseudonymize according to retention policy, not CASCADE.
