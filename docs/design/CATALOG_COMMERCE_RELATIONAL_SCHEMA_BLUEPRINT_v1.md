@@ -1,4 +1,4 @@
-# PinMarket — Catalog and Commerce Relational Schema Blueprint v1
+# PinMarket — Catalog, Commerce, and Inventory Relational Schema Blueprint v1
 
 **Status:** Approved logical schema baseline; implementation details in Django/PostgreSQL architecture  
 **Authority:** Confirmed Catalog decisions DM-065–DM-076, amended for Inventory ownership by owner-approved DM-117, plus prior approved product, package, attribute, governance, and commerce decisions  
