@@ -37,7 +37,17 @@ The owner-delegated DQ-06 and DQ-07 decisions from 2026-11-18 are retained as ap
 
 For exact field precision, conversion semantics, and current implementation constraints, use the relevant measurement and Commerce contracts and code. Do not treat this summary as a schema migration instruction.
 
-## 3. F1 signed Catalog write and Product Create decisions
+## 3. Protected Catalog/Measurement write and Runtime lock model
+
+- **DQ-10-B — APPROVED (2026-11-22):** select typed SECURITY DEFINER lock coordinators and signed write operations for protected Catalog/Measurement write paths, including Product creation.
+- Each coordinator is operation/table-specific, accepts typed identity arguments only, uses a fixed safe search_path, and is owned by a non-login verifier principal.
+- The coordinator acquires the required row lock inside the caller's existing transaction; it must not commit independently. Locks remain held until the outer transaction completes.
+- The signed mutation re-reads and validates security-relevant state after acquiring locks. No generic caller-selected table, SQL, column, lock mode, or arbitrary predicate is allowed.
+- Runtime receives only exact EXECUTE grants for fixed routines; broad table UPDATE grants must not be added merely to support ORM select_for_update(). Trigger-maintained history/counter writes must use narrowly scoped verifier-owned paths, not caller-settable GUC markers.
+- This later approved DQ-10 decision supersedes the earlier candidate direction in POSTGRES_PRIVILEGED_WRITE_BOUNDARY_DECISION_v2.md where they conflict. That earlier document is retained only as historical design evidence.
+- The disposable proof progress recorded in the former decision queue is not production acceptance. The real migrated schema, positive Django Runtime execution, and production role/grant rollout remain separate gates.
+
+## 4. F1 signed Catalog write and Product Create decisions
 
 The F1 signed Product Create architecture is part of Catalog governance. Its current authority is the sequence of approved F1 contracts and amendments in design/, not the historical root decision queue or decision log.
 
@@ -59,7 +69,7 @@ Primary current contracts:
 - [F1 Stage 8 root trust governance](../design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md)
 - [F1 Stage 8 witness independence](../design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md)
 
-## 4. Precedence and supersession
+## 5. Precedence and supersession
 
 1. Explicit owner-approved decisions prevail over proposals and historical drafts.
 2. A later approved amendment or contract supersedes only the scope it explicitly changes.
@@ -68,12 +78,12 @@ Primary current contracts:
 5. The Catalog/Commerce dependency and workstream-isolation contracts govern current implementation boundaries.
 6. A later timestamp alone does not supersede an earlier decision. When status is ambiguous, stop and reconcile evidence rather than silently choosing a file.
 
-## 5. Historical sources consolidated
+## 6. Historical sources consolidated
 
 This register consolidates the Catalog/Commerce-relevant decisions from:
 
 - ARCHITECTURE_RECONCILIATION_v3.2.md (DM-065–DM-076).
-- ARCHITECTURE_DECISION_QUEUE_v1.md (DQ-06, DQ-07, and F1 Stage 8 decision status).
+- ARCHITECTURE_DECISION_QUEUE_v1.md (DQ-06, DQ-07, DQ-10, and F1 Stage 8 decision status).
 - DECISION_LOG_EN_final.md (Catalog Product Create and F1 Stage 8 decision history).
 - Technical-Baseline-English.md (Catalog/Commerce target architecture and engineering boundaries).
 

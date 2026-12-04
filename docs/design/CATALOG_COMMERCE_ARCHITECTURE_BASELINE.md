@@ -62,7 +62,7 @@ Publication must preserve consistency between the published product revision, ca
 
 ## 5. Governance and protected writes
 
-Catalog governance operations require explicit authorization, scope validation, transaction boundaries, and durable audit/outbox behavior. Protected state transitions must not rely on an application-only check where a database-level invariant is required.
+Catalog governance operations require explicit authorization, scope validation, transaction boundaries, and durable audit/outbox behavior. DQ-10-B selects typed SECURITY DEFINER lock coordinators and signed write operations for protected Catalog/Measurement write paths. Coordinators must be operation-specific, use typed arguments and a fixed safe search_path, hold locks within the caller's transaction, and revalidate security-relevant state after locking. Runtime must not receive broad UPDATE grants merely to make ORM row locks work. Protected state transitions must not rely on an application-only check where a database-level invariant is required.
 
 The signed Product Create path and protected Catalog writes are governed by the current F1 contracts and installer documentation. The Feature Flag and production rollout gates stated by those documents remain binding; functional verification of a disposable or CI environment is not production deployment approval.
 
