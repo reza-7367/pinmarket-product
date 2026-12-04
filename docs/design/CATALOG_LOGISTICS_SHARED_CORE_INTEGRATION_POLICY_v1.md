@@ -1,9 +1,9 @@
 # Catalog–Logistics Shared Core Integration Policy
 
 **Status:** Accepted architectural direction; workstream isolation is mandatory  
-**Version:** 1.1  
-**Scope:** PinMarket product architecture — Catalog, Commerce, Stores, Orders, and Logistics  
-**Recorded:** 2026-12-04
+**Version:** 1.2  
+**Scope:** PinMarket product architecture — Catalog, Commerce, Inventory, Stores, Orders, and Logistics  
+**Recorded:** 2026-12-05
 
 ## 1. Architectural context
 
@@ -29,7 +29,8 @@ The final integrated PinMarket codebase must have one canonical implementation o
 The shared codebase should preserve clear ownership:
 
 - **Catalog:** canonical product identity and catalog-owned product information, attributes, variants, publication, and catalog governance.
-- **Commerce:** store-specific sellable product/offer, commercial packaging, price/availability, inventory, and inventory movements.
+- **Commerce:** StoreProduct, StoreOffer, CommercialPackage, store-specific merchandising, price, and commercial availability.
+- **Inventory:** independent stock/warehouse bounded context; stock locations, balances, immutable stock movements, reservations, and inventory operations. Inventory is a dedicated Django app in the modular monolith, separate from Commerce, under owner-approved DM-117.
 - **Stores:** canonical store identity and store-owned operational/business information.
 - **Orders:** canonical order lifecycle and order records/snapshots shared by the PinMarket modules.
 - **Logistics:** delivery planning, courier assignment, pickup, tracking, handoff, and delivery execution, using shared Stores and Orders contracts.
@@ -41,11 +42,11 @@ These boundaries are a direction for integration. They do not authorize an unrel
 For the active Catalog/Product workstream:
 
 1. Work only in repository `reza-7367/pinmarket-product`, branch `feature/f1-provisioning-installer`.
-2. Keep implementation changes within `catalog/` and `commerce/`, plus their directly related tests and documentation.
+2. Keep implementation changes within `catalog/` and `commerce/`, plus their directly related tests and documentation. The independent `inventory/` app is an approved target boundary under DM-117, but implementation is gated on a separately approved Inventory design and migration plan.
 3. Do not modify `stores/`, `orders/`, or their migrations, tests, interfaces, or supporting files.
 4. Do not access the Logistics repository in any way. This prohibition includes read-only inspection, GitHub search, fetches, comparisons, branch/commit lookups, and writes.
 5. If Catalog/Commerce needs behavior from Stores, Orders, Cart, or Logistics, define and document the required contract or adapter boundary without changing those modules. Cart and other adjacent integration code also remain outside the current implementation scope unless separately authorized.
-6. If a necessary change would extend beyond the allowed Catalog/Commerce scope, stop, identify the exact files/modules and reason, and obtain the product owner's explicit approval before proceeding.
+6. If a necessary change would extend beyond `catalog/`, `commerce/`, or the separately gated `inventory/` app, stop, identify the exact files/modules and reason, and obtain the product owner's explicit approval before proceeding. DM-117 does not authorize implementation before its design/migration gate is closed.
 
 ## 5. Separate future integration procedure
 
@@ -63,9 +64,9 @@ Only in that separately authorized integration activity may the responsible inte
 
 ## 7. Timing
 
-Continue focused Catalog/Commerce work in its active feature branch without prematurely merging repositories or rewriting shared modules.
+Continue focused Catalog/Commerce work in its active feature branch without prematurely merging repositories or rewriting shared modules. Inventory design and implementation proceed as a distinct bounded context under DM-117, without altering the protected shared Stores/Orders modules.
 
-Catalog and Commerce should be completed as independently as possible. Their future connection points to Stores, Cart, Orders, and Logistics should be expressed as stable contracts, interfaces, and documented integration requirements. Actual shared-core reconciliation is deferred to a separately authorized integration phase.
+Catalog, Commerce, and Inventory should be developed within their own bounded contexts and connected through explicit contracts. Their future connection points to Stores, Cart, Orders, and Logistics should be expressed as stable contracts, interfaces, and documented integration requirements. Actual shared-core reconciliation is deferred to a separately authorized integration phase.
 
 ## 8. Non-goals
 
@@ -81,6 +82,6 @@ This policy does not:
 
 ## 9. Acceptance condition
 
-The eventual integration is acceptable only when the final PinMarket codebase has one canonical Stores implementation and one canonical Orders implementation, Catalog/Commerce and Logistics use their agreed contracts, valid behavior from both development streams is preserved, and the relevant migration and cross-module tests pass.
+The eventual integration is acceptable only when the final PinMarket codebase has one canonical Stores implementation and one canonical Orders implementation, Catalog, Commerce, Inventory, and Logistics use their agreed contracts, valid behavior from both development streams is preserved, and the relevant migration and cross-module tests pass.
 
 Until that separately authorized integration phase, the Catalog/Product workstream remains isolated to the Product repository and must not touch the Logistics repository, `stores/`, or `orders/`.
