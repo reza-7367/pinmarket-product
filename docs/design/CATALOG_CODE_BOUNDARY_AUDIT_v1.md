@@ -107,7 +107,8 @@ The legacy `stores.Product` is store-owned and stores price, integer stock and i
 The approved target architecture distinguishes:
 
 - Catalog Product / ProductModel / ProductVariant: canonical shared product identity and attributes.
-- Commerce StoreProduct / StoreOffer / Inventory: store-specific listing, price and stock.
+- Commerce StoreProduct / StoreOffer / CommercialPackage: store-specific commercial listing and price.
+- Inventory: independent stock/warehouse domain; see the DM-117 supersession notice below.
 - Store: store identity and management.
 
 The current code has not completed that transition: Cart and Orders still point to `stores.Product`, and no Commerce app exists in the audited tree.
@@ -134,7 +135,8 @@ pinmarket/
 │
 ├── measurement/             # reusable dimension/unit/revision foundation
 ├── media_assets/            # shared binary asset and derivative infrastructure
-├── commerce/                # target StoreProduct, StoreOffer, Inventory, etc.
+├── commerce/                # target StoreProduct, StoreOffer, CommercialPackage, etc.
+├── inventory/               # independent stock and warehouse domain (DM-117)
 ├── stores/                  # Store identity/management; legacy Product UI removed only at cutover
 ├── cart/
 ├── orders/
