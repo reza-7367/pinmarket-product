@@ -4,7 +4,7 @@
 
 > نام قبلی پروژه FreshMarket بود. پکیج Django هنوز `FreshMarket/` نام دارد (`FreshMarket.settings`، `FreshMarket.urls`).
 
-اسناد پروژه: [`DECISION_LOG_EN_final.md`](DECISION_LOG_EN_final.md) (تصمیم‌ها و کارهای انجام‌شده/انجام‌نشده)، [`Technical-Baseline-English.md`](Technical-Baseline-English.md)، [`WORKING_AGREEMENT.md`](WORKING_AGREEMENT.md).
+مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/README.md) نگهداری می‌شوند. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
 
 ---
 
@@ -18,7 +18,7 @@
 - **پنل ادمین:** تأیید فروشگاه‌ها و درخواست‌های ویرایش، سفارش‌های فقط‌خواندنی.
 - **پرداخت:** فعلاً **فقط شبیه‌ساز** (برای توسعه). درگاه واقعی هنوز وصل نشده.
 
-برای فهرست کامل کارهای انجام‌نشده و ریسک‌های شناخته‌شده به `DECISION_LOG_EN_final.md` (بخش ب) مراجعه کنید.
+برای وضعیت جاری و تصمیمات معتبر Catalog و Commerce به docs/status و docs/decisions مراجعه کنید؛ فهرست آن‌ها در docs/README.md آمده است.
 
 ---
 
@@ -245,7 +245,7 @@ MAP_TILE_URL="https://.../{z}/{x}/{y}.png" MAP_TILE_ATTRIBUTION="© ..." python 
 - سرویس نقشه‌ی دارای کلید/قرارداد را از طریق `MAP_TILE_URL` تنظیم کنید.
 - PostgreSQL تولید با پشتیبان‌گیری منظم؛ `LOGGING` و `CONN_MAX_AGE` هنوز تنظیم نشده‌اند.
 
-فهرست کامل کارهای مانده برای تولید: `DECISION_LOG_EN_final.md` بخش ب۶.
+فهرست مستندات وضعیت و آمادگی انتشار در docs/README.md و زیرشاخه‌های docs/runbooks و docs/reports نگهداری می‌شود.
 
 ---
 

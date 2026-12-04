@@ -1,0 +1,80 @@
+# Catalog / Commerce Decision Register
+
+**Status:** Consolidated decision index  
+**Repository:** reza-7367/pinmarket-product  
+**Branch:** feature/f1-provisioning-installer  
+**Recorded:** 2026-12-04
+
+This register consolidates the Catalog/Commerce decisions formerly scattered through the root architecture reconciliation, decision queue, decision log, and individual decision records. It is an index and concise statement of outcomes; the linked detailed contracts remain authoritative for implementation.
+
+## 1. Catalog architecture decisions
+
+The approved Catalog decision set DM-065 through DM-076 establishes:
+
+| Decision | Subject | Normative outcome |
+|---|---|---|
+| DM-065 | Catalog authorization roles | Catalog governance authorization is role- and scope-aware; implementation must use the approved protected-write boundary. |
+| DM-066 | Attribute data types | Attribute values use explicit typed definitions and validation rather than untyped free-form values. |
+| DM-067 | Attribute ownership scope | Attribute definitions have explicit ownership scope and controlled reuse. |
+| DM-068 | Choice entity | Choice values are represented by governed choice identities rather than duplicated arbitrary strings. |
+| DM-069 | Category attribute inheritance | Category attribute inheritance is explicit and deterministic. |
+| DM-070 | Attribute values and revision binding | Attribute values are bound to the appropriate immutable revision context. |
+| DM-071 | Product hierarchy and Variant SaleUnit | ProductModel is optional; ProductVariant is the sellable identity; a Product requires at least one Variant before publication; each Variant has exactly one SaleUnit. |
+| DM-072 | VariantPackage and CommercialPackage | VariantPackage is Catalog-owned; CommercialPackage is Commerce-owned and has an explicit positive conversion factor to SaleUnit. |
+| DM-073 | Brand and GTIN | Brand is canonical Catalog identity; GTIN belongs to VariantPackage. |
+| DM-074 | Attribute value units | Measurement dimensions/units are shared infrastructure; attribute values use canonical compatible units and dimension-safe conversion. |
+| DM-075 | Catalog and StoreProduct separation | Catalog owns canonical product identity; Commerce owns StoreProduct and store-specific commercial data. |
+| DM-076 | Publication and media consistency | Publication must preserve revision/media consistency; media storage infrastructure remains distinct from Catalog media usage. |
+
+See [Catalog Identity and Category Authority](CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md), [SaleUnit Ownership Reconciliation](CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md), and the [Catalog/Commerce Architecture Baseline](../design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md).
+
+## 2. Measurement and currency implementation decisions
+
+The owner-delegated DQ-06 and DQ-07 decisions from 2026-11-18 are retained as approved technical constraints:
+
+- **DQ-06 — SaleUnit precision and minimum increment:** per-Variant minimum sale increment uses explicit Decimal precision; dimensional compatibility is enforced rather than inferred.
+- **DQ-07 — Measurement conversion and currency conventions:** conversions are dimension-safe; money is stored as integer Toman in application/database boundaries, with Rial conversion confined to provider adapters.
+
+For exact field precision, conversion semantics, and current implementation constraints, use the relevant measurement and Commerce contracts and code. Do not treat this summary as a schema migration instruction.
+
+## 3. F1 signed Catalog write and Product Create decisions
+
+The F1 signed Product Create architecture is part of Catalog governance. Its current authority is the sequence of approved F1 contracts and amendments in design/, not the historical root decision queue or decision log.
+
+Key decision groups:
+
+- **Signer and key custody:** private signing material is isolated from the Django application; the database stores public-key verification material. See the F1 Stage 3/5 contracts and the F1-P1 implementation record.
+- **Command identity and replay:** the caller owns a stable command identity; the signed command/nonce/outcome ledgers enforce replay and idempotent result behavior.
+- **Installer v5:** the current installer contract is the Stage 7 v5 contract. Its PostgreSQL 18 synthetic and real Django-migrated schema verification does not imply Staging/Production deployment.
+- **B9 independent revocation and recovery:** DM-108 through DM-116 establish the approved architecture baseline for independent revocation authority, trust bootstrap, journal integrity/freshness, registry/witness recovery and reconciliation, root trust governance, witness independence, and the final acceptance package. Implementation and operational proof remain separately gated as stated in the current contracts.
+- **Feature flag and rollout:** the signed Product Create feature flag remains OFF until a separate explicit rollout authorization. D4 and real Staging/Production operations remain subject to their own approval gates.
+
+Primary current contracts:
+- [F1 Stage 7 Installer v5](../design/F1_STAGE7_INSTALLER_V5_CONTRACT.md)
+- [F1 Stage 8 B9 final execution-readiness and acceptance package](../design/F1_STAGE8_B9_FINAL_EXECUTION_READINESS_AND_ACCEPTANCE_PACKAGE.md)
+- [F1 Stage 8 trust bootstrap and authority-key custody](../design/F1_STAGE8_B9_TRUST_BOOTSTRAP_AND_AUTHORITY_KEY_CUSTODY_CONTRACT.md)
+- [F1 Stage 8 independent revocation authority](../design/F1_STAGE8_B9_INDEPENDENT_REVOCATION_AUTHORITY_CONTRACT.md)
+- [F1 Stage 8 journal integrity and freshness](../design/F1_STAGE8_B9_JOURNAL_INTEGRITY_AND_FRESHNESS_CONTRACT.md)
+- [F1 Stage 8 registry/witness reconciliation](../design/F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md)
+- [F1 Stage 8 root trust governance](../design/F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md)
+- [F1 Stage 8 witness independence](../design/F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md)
+
+## 4. Precedence and supersession
+
+1. Explicit owner-approved decisions prevail over proposals and historical drafts.
+2. A later approved amendment or contract supersedes only the scope it explicitly changes.
+3. The Stage 7 Installer v5 contract supersedes older Installer v1–v4 execution instructions.
+4. The F1 Stage 8 approved contracts supersede corresponding proposals where the contract explicitly records owner approval.
+5. The Catalog/Commerce dependency and workstream-isolation contracts govern current implementation boundaries.
+6. A later timestamp alone does not supersede an earlier decision. When status is ambiguous, stop and reconcile evidence rather than silently choosing a file.
+
+## 5. Historical sources consolidated
+
+This register consolidates the Catalog/Commerce-relevant decisions from:
+
+- ARCHITECTURE_RECONCILIATION_v3.2.md (DM-065–DM-076).
+- ARCHITECTURE_DECISION_QUEUE_v1.md (DQ-06, DQ-07, and F1 Stage 8 decision status).
+- DECISION_LOG_EN_final.md (Catalog Product Create and F1 Stage 8 decision history).
+- Technical-Baseline-English.md (Catalog/Commerce target architecture and engineering boundaries).
+
+The former root copies are removed from the working tree after this consolidation. Their prior versions remain recoverable from Git history.
