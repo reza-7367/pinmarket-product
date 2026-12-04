@@ -14,7 +14,7 @@ This directory is the single home for project documentation. The repository root
 - **status/** — maintained implementation status and handoff records.
 - **archive/** — superseded or historical Catalog-specific material retained only when it carries unique evidence.
 
-## Catalog and Commerce source-of-truth order
+## Catalog, Commerce, and Inventory source-of-truth order
 
 When documents differ, apply this order:
 
@@ -28,7 +28,7 @@ A later file date alone does not supersede an earlier decision. Supersession mus
 
 **Inventory ownership rule (2026-12-05):** DM-117 is the binding owner-approved decision. Any older or archived document that assigns Inventory/InventoryMovement to Commerce is superseded for that ownership scope only. Such historical documents remain evidence, not implementation authority.
 
-## Primary Catalog / Commerce documents
+## Primary Catalog / Commerce / Inventory documents
 
 ### Architecture and boundaries
 - [Catalog/Commerce architecture baseline](design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md)
