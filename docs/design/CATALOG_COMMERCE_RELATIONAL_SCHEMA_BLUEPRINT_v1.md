@@ -1,7 +1,7 @@
 # PinMarket — Catalog and Commerce Relational Schema Blueprint v1
 
 **Status:** Approved logical schema baseline; implementation details in Django/PostgreSQL architecture  
-**Authority:** Confirmed Catalog decisions DM-065–DM-076 plus prior approved product, package, attribute, governance, and commerce decisions  
+**Authority:** Confirmed Catalog decisions DM-065–DM-076, amended for Inventory ownership by owner-approved DM-117, plus prior approved product, package, attribute, governance, and commerce decisions  
 **Branch:** `architecture/reconciliation-v3.2`  
 **Safety:** Documentation only. No Django models, migrations, SQL DDL, or database changes were created.
 
@@ -14,7 +14,7 @@
 5. Catalog is centrally governed. Commerce data belongs to a Store.
 6. ProductVariant is the sellable Catalog identity and has exactly one SaleUnit.
 7. StoreProduct is the unique presence of a Variant in a Store.
-8. StoreOffer carries price and commercial selling configuration. Inventory belongs to StoreProduct, not StoreOffer.
+8. StoreOffer carries price and commercial selling configuration. Inventory is an independent domain and is not owned by StoreProduct, StoreOffer, or CommercialPackage.
 9. Orders use immutable snapshots and never rely on current mutable Catalog/Store fields for historical display or totals.
 10. Use real relational foreign keys and database constraints. GenericForeignKey is not an integrity boundary.
 11. All critical writes, publication, inventory movements, and audit records are atomic.
@@ -112,14 +112,23 @@ Roles exactly: CATALOG_ADMIN, CATALOG_EDITOR, CATALOG_REVIEWER, CATALOG_VIEWER. 
 
 | Entity | Key relationships | Purpose |
 |---|---|---|
-| SaleUnit | Shared controlled measurement reference owned by the Commerce measurement vocabulary | Canonical sale-unit definitions; referenced by ProductVariant and Inventory |
-| StoreProduct | FK Store + ProductVariant | One Store's presence of a Variant |
+| SaleUnit | Existing controlled sale-unit reference; ownership remains subject to the separate SaleUnit decision | Canonical sale-unit definitions for ProductVariant/commercial sale basis |
+| StoreProduct | FK Store + ProductVariant | One Store's commercial presence of a Variant |
 | StoreOffer | FK StoreProduct | Price and commercial terms |
 | CommercialPackage | FK StoreOffer; optional FK VariantPackage | Store's sellable package/conversion |
-| Inventory | One-to-one StoreProduct | Available balance in Variant SaleUnit |
-| InventoryMovement | FK Inventory + source event | Immutable stock ledger |
 | OfferAvailability / lifecycle | StoreOffer | Whether an offer may be purchased |
 | LegacyProductMapping | Unique legacy source key; target references | Traceable legacy migration |
+
+### G. Inventory (independent bounded context — DM-117)
+
+| Entity | Key relationships | Purpose |
+|---|---|---|
+| StockLocation | Inventory-owned location within a Store/warehouse boundary | Physical/logical stock-holding location |
+| InventoryItem / StockBalance | StockLocation + canonical ProductVariant reference | Quantity held at a location in the canonical unit |
+| InventoryMovement | InventoryItem + source event | Immutable stock ledger and audit trail |
+| Reservation | Inventory item + consuming reference/contract | Held quantity for a bounded business operation |
+
+This is a logical domain outline, not an approved final table schema. Exact entities, keys, tenancy/location cardinality, SaleUnit ownership, and transaction contracts require a dedicated Inventory design. Inventory must not depend on StoreOffer or StoreProduct for stock identity. Existing `commerce.Inventory` models are transitional and require a separately approved data-preserving migration.
 
 Constraints:
 - Unique(Store, ProductVariant) on StoreProduct.
@@ -194,18 +203,21 @@ The following are required logical invariants. Exact SQL syntax is deferred unti
 - GTIN assignment pinned to exact VariantPackageRevision.
 - No silent GTIN transfer or reassignment.
 
-### 3.5 Commerce and inventory
+### 3.5 Commerce and Inventory boundary
 - Unique(Store, Variant) for StoreProduct.
-- Inventory one-to-one with StoreProduct.
 - StoreOffer belongs to StoreProduct.
 - Every CommercialPackage belongs to an Offer whose StoreProduct points to the same Variant as the optional VariantPackage.
-- All offer purchases lock shared Inventory.
-- Quantity > 0; balance >= 0.
-- InventoryMovement source-event idempotency enforced by unique constraint.
-- Opening balance movement records migration batch/source ID.
-- Inventory and movement changes are atomic.
+- StoreOffer does not own or directly mutate stock.
+- Multiple offers may consume a shared Inventory balance only through an explicit Inventory contract.
 
-### 3.6 Order and financial history
+### 3.6 Inventory invariants (logical; detailed schema pending)
+- Stock identity is scoped by stock-holding context/location and canonical ProductVariant, not StoreOffer or StoreProduct.
+- Quantity is positive for movements; resulting balance must satisfy the approved non-negative/reservation rules.
+- InventoryMovement source-event idempotency is enforced.
+- Opening balance movement records migration batch/source ID.
+- Inventory and movement changes are atomic and concurrency-safe.
+
+### 3.7 Order and financial history
 - Order has immutable checkout snapshot and persisted totals.
 - VendorOrder Store snapshot is immutable.
 - OrderItem identity, SaleUnit, package conversion, quantity, price, discounts, and line total are immutable.
@@ -289,20 +301,21 @@ These remain implementation/design choices and must not be guessed:
 5. Build Catalog identity/revision/taxonomy foundation.
 6. Build Attribute definitions, category inheritance, typed values, choices.
 7. Build VariantPackage, GTIN, Brand, Media, governance/publication.
-8. Build StoreProduct, StoreOffer, CommercialPackage, Inventory, InventoryMovement.
-9. Backfill LegacyProductMapping in dry-run, then idempotent staged batches.
-10. Migrate Cart/Checkout to StoreOffer and Decimal quantities.
-11. Migrate Orders/Payment/Returns/Settlement with immutable snapshots.
-12. Build search projection/PostGIS integration and import.
-13. Reconcile all data, permissions, inventory, order totals, and audit evidence.
-14. Cut over only after all acceptance gates pass; retire legacy Product only after validation.
+8. Build StoreProduct, StoreOffer, and CommercialPackage.
+9. Design and build the independent Inventory bounded context only after DM-117's SaleUnit, location, stock identity, and integration gates are closed.
+10. Backfill LegacyProductMapping in dry-run, then idempotent staged batches.
+11. Migrate Cart/Checkout to StoreOffer and Decimal quantities.
+12. Migrate Orders/Payment/Returns/Settlement with immutable snapshots.
+13. Build search projection/PostGIS integration and import.
+14. Reconcile all data, permissions, inventory, order totals, and audit evidence.
+15. Cut over only after all acceptance gates pass; retire legacy Product only after validation.
 
 No code or database migration is authorized by this blueprint.
 
 
 ## 8. Approved numeric and lifecycle constraints
 
-- Inventory and OrderItem quantities use PostgreSQL NUMERIC(18,6) / Django DecimalField(max_digits=18, decimal_places=6) in SaleUnit.
+- Inventory and OrderItem quantities require explicit Decimal precision; Inventory storage precision and canonical unit binding must be finalized in the dedicated Inventory design. Do not treat the former Commerce schema statement as authorization to create or migrate Inventory tables.
 - ProductVariant revision owns min quantity, max quantity (nullable), and exact sale increment. Database checks enforce positive values; domain service enforces exact multiple and dimension compatibility.
 - Money is integer Toman (BIGINT) with explicit currency code on Payment/ledger entities. No float. Commission percentage result rounds half-up to the nearest Toman and pins the exact rule revision.
 - Vendor account lifecycle is PENDING_REVIEW / ACTIVE / SUSPENDED / CLOSED; payout verification is separate. Store lifecycle is DRAFT / PENDING_REVIEW / ACTIVE / SUSPENDED / CLOSED / RETIRED; operational open/closed and hours remain independent.
