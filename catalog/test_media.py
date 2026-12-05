@@ -251,6 +251,235 @@ class CatalogMediaUsageLockOrderConcurrencyTests(TransactionTestCase):
         self.settings_override.disable()
         self.tempdir.cleanup()
 
+    def _assert_rights_review_attach_interleaving(self, *, review_wins):
+        from catalog.models import CatalogOutboxEvent
+        from media_assets.models import MediaAssetAuditEvent
+
+        asset = ingest_catalog_image_asset(
+            uploaded_file=image_upload(),
+            actor=self.editor,
+        )
+        derivative = asset.derivatives.get()
+        self.assertEqual(asset.status, MediaAsset.Status.QUARANTINED)
+        self.assertEqual(asset.rights_status, MediaAsset.RightsStatus.PENDING)
+
+        asset_lock_acquired = Event()
+        allow_first_worker_to_continue = Event()
+        second_worker_started = Event()
+        second_worker_pid = Queue()
+        outcomes = Queue()
+        original_select_for_update = MediaAsset.objects.select_for_update
+        first_worker_name = (
+            "media-rights-review-worker" if review_wins else "media-attach-worker"
+        )
+        reviewer_id = self.reviewer.pk
+        editor_id = self.editor.pk
+        owner_revision_id = self.product_revision.pk
+        asset_id = asset.pk
+        derivative_id = derivative.pk
+
+        class PausingAssetQuerySet:
+            def __init__(self, queryset):
+                self.queryset = queryset
+
+            def get(self, *args, **kwargs):
+                locked_asset = self.queryset.get(*args, **kwargs)
+                if current_thread().name == first_worker_name:
+                    asset_lock_acquired.set()
+                    if not allow_first_worker_to_continue.wait(timeout=20):
+                        raise TimeoutError("Timed out releasing the first MediaAsset lock holder.")
+                return locked_asset
+
+        def observe_asset_lock(*args, **kwargs):
+            return PausingAssetQuerySet(original_select_for_update(*args, **kwargs))
+
+        def review_worker():
+            close_old_connections()
+            try:
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '12s'")
+                actor = get_user_model().objects.get(pk=reviewer_id)
+                reviewed = review_catalog_media_asset_rights(
+                    asset_id=asset_id,
+                    actor=actor,
+                    approved=True,
+                    rights_basis="user-owned",
+                    permitted_usage_scope="CATALOG",
+                    rights_evidence_reference="row-11-concurrency-fixture",
+                )
+                outcomes.put(("reviewed", (reviewed.status, reviewed.rights_status)))
+            except BaseException as exc:
+                outcomes.put(("review_error", exc))
+            finally:
+                close_old_connections()
+
+        def attach_worker(*, is_second):
+            close_old_connections()
+            try:
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '12s'")
+                    if is_second:
+                        cursor.execute("SELECT pg_backend_pid()")
+                        second_worker_pid.put(cursor.fetchone()[0])
+                if is_second:
+                    second_worker_started.set()
+                actor = get_user_model().objects.get(pk=editor_id)
+                owner_revision = ProductRevision.objects.get(pk=owner_revision_id)
+                usage = add_catalog_media_usage(
+                    owner_revision=owner_revision,
+                    media_asset_id=asset_id,
+                    media_derivative_id=derivative_id,
+                    usage_role=CatalogMediaUsage.Role.GALLERY_IMAGE,
+                    actor=actor,
+                )
+                outcomes.put(("attached", usage.pk))
+            except ValidationError as exc:
+                outcomes.put(("attach_rejected", str(exc)))
+            except BaseException as exc:
+                outcomes.put(("attach_error", exc))
+            finally:
+                close_old_connections()
+
+        review_thread = Thread(
+            target=review_worker,
+            name="media-rights-review-worker",
+            daemon=True,
+        )
+        attach_thread = Thread(
+            target=lambda: attach_worker(is_second=review_wins),
+            name="media-attach-worker",
+            daemon=True,
+        )
+        if not review_wins:
+            attach_thread = Thread(
+                target=lambda: attach_worker(is_second=False),
+                name="media-attach-worker",
+                daemon=True,
+            )
+        audit_usage_before = CatalogAuditEvent.objects.filter(
+            action="CATALOG_MEDIA_USAGE_ADDED"
+        ).count()
+        outbox_usage_before = CatalogOutboxEvent.objects.filter(
+            event_type="catalog.media.usage_added.v1"
+        ).count()
+        rights_audit_before = MediaAssetAuditEvent.objects.filter(
+            asset_id=asset_id,
+            action=MediaAssetAuditEvent.Action.RIGHTS_APPROVED,
+        ).count()
+
+        with patch.object(
+            MediaAsset.objects,
+            "select_for_update",
+            side_effect=observe_asset_lock,
+        ):
+            first_thread = review_thread if review_wins else attach_thread
+            second_thread = attach_thread if review_wins else review_thread
+            first_thread.start()
+            try:
+                self.assertTrue(
+                    asset_lock_acquired.wait(timeout=10),
+                    "The first media operation did not acquire the MediaAsset row lock.",
+                )
+                second_thread.start()
+                self.assertTrue(
+                    second_worker_started.wait(timeout=10),
+                    "The competing media operation did not start.",
+                )
+                pid = second_worker_pid.get(timeout=5)
+                deadline = time.monotonic() + 10
+                waiting_on_asset = False
+                while time.monotonic() < deadline:
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            SELECT wait_event_type, query
+                              FROM pg_stat_activity
+                             WHERE pid = %s
+                            """,
+                            [pid],
+                        )
+                        row = cursor.fetchone()
+                    if (
+                        row
+                        and row[0] == "Lock"
+                        and "media_assets_mediaasset" in row[1]
+                    ):
+                        waiting_on_asset = True
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(
+                    waiting_on_asset,
+                    "The competing media operation did not wait on the MediaAsset row.",
+                )
+            finally:
+                allow_first_worker_to_continue.set()
+
+        first_thread.join(timeout=25)
+        if second_thread.ident is not None:
+            second_thread.join(timeout=25)
+        self.assertFalse(first_thread.is_alive(), "The first media operation deadlocked.")
+        self.assertFalse(second_thread.is_alive(), "The competing media operation deadlocked.")
+
+        results = [outcomes.get_nowait(), outcomes.get_nowait()]
+        self.assertTrue(any(kind == "reviewed" for kind, _ in results), results)
+        asset.refresh_from_db()
+        self.assertEqual(asset.status, MediaAsset.Status.READY)
+        self.assertEqual(asset.rights_status, MediaAsset.RightsStatus.APPROVED)
+        self.assertEqual(
+            MediaAssetAuditEvent.objects.filter(
+                asset_id=asset_id,
+                action=MediaAssetAuditEvent.Action.RIGHTS_APPROVED,
+            ).count(),
+            rights_audit_before + 1,
+        )
+
+        usages = CatalogMediaUsage.objects.filter(media_asset_id=asset_id)
+        if review_wins:
+            self.assertTrue(any(kind == "attached" for kind, _ in results), results)
+            self.assertEqual(usages.count(), 1)
+            usage = usages.get()
+            self.assertEqual(usage.media_derivative_id, derivative_id)
+            self.assertEqual(
+                CatalogAuditEvent.objects.filter(
+                    action="CATALOG_MEDIA_USAGE_ADDED"
+                ).count(),
+                audit_usage_before + 1,
+            )
+            self.assertEqual(
+                CatalogOutboxEvent.objects.filter(
+                    event_type="catalog.media.usage_added.v1"
+                ).count(),
+                outbox_usage_before + 1,
+            )
+        else:
+            self.assertTrue(
+                any(
+                    kind == "attach_rejected"
+                    and "not approved for Catalog use" in message
+                    for kind, message in results
+                ),
+                results,
+            )
+            self.assertEqual(usages.count(), 0)
+            self.assertEqual(
+                CatalogAuditEvent.objects.filter(
+                    action="CATALOG_MEDIA_USAGE_ADDED"
+                ).count(),
+                audit_usage_before,
+            )
+            self.assertEqual(
+                CatalogOutboxEvent.objects.filter(
+                    event_type="catalog.media.usage_added.v1"
+                ).count(),
+                outbox_usage_before,
+            )
+
+    def test_rights_review_wins_then_waiting_media_attach_succeeds(self):
+        self._assert_rights_review_attach_interleaving(review_wins=True)
+
+    def test_media_attach_wins_then_waiting_rights_review_rejects_attach(self):
+        self._assert_rights_review_attach_interleaving(review_wins=False)
+
     def test_media_removal_and_publication_do_not_invert_owner_assignment_locks(self):
         remover_permission_locked = Event()
         allow_remover_to_continue = Event()
