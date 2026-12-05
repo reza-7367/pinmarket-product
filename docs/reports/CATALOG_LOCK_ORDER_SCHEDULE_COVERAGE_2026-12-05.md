@@ -350,3 +350,20 @@ The AttributeValueChoice trigger inversion described above was corrected by migr
 **PASS:** `catalog.test_attribute_trigger_lock_order.CatalogAttributeTriggerLockOrderTests.test_direct_model_choice_insert_obeys_parent_first_lock_order` — GitHub Actions run [#33](https://github.com/reza-7367/pinmarket-product/actions/runs/47562430745), tested isolated commit `b8612055aaec9b1ddf7fed9a42b408d5801f6904`; PostgreSQL 18.6 / PostGIS 3.6.4; **1 test, 4.256s, OK**. Django checks and `makemigrations --check --dry-run` passed; non-fatal GDAL 3.8.4 `gis.W001` remained. Full Catalog/Measurement regression and Full Suite were skipped.
 
 The exact migration/test blobs from the tested commit (`256809c6c775c0377ac81cae87f8a7100ee38cdd`, `def96b12ca7d9c02c643c0ee3b9d608e30383c79`) are integrated unchanged into `feature/f1-provisioning-installer`. Only MODEL-scope direct INSERT was executed; PRODUCT, VARIANT, and DELETE branches were source-reviewed. This closes this trigger finding at the focused tested scope, not the global C8.1 gate. The existing 12-row schedule matrix is unchanged. Other implicit FK/key-share/deferred/unique-index/sequence and actual Runtime privilege gates remain open. C8.1 remains **OPEN / BLOCKING**; C8.2 remains blocked.
+
+
+## 11. Final C8.1 gate disposition — 2026-12-05 (authoritative)
+
+**NO-GO: C8.1 remains OPEN / BLOCKING; C8.2 remains blocked.** This section supersedes any earlier suggestion in this report that the focused schedule matrix alone could be sufficient for C8.1 acceptance.
+
+The 12-row application/service schedule matrix retains its recorded PASS and scoped structural closures. Supplemental migrations 0048 and 0049 each have one passing MODEL direct-INSERT schedule. Those results are preserved; no completed schedule should be rerun absent a relevant code/schema change.
+
+The remaining failure to meet C8.1 is outside the already-tested matrix:
+
+- The historical PostgreSQL inventory (171 deferred Catalog/Measurement FKs, 134 unique/primary indexes, 45 partial unique indexes, 123 non-internal triggers and 74 sequences) was generated from a disposable migrated schema at an earlier checkpoint. It must be refreshed after migrations 0048/0049 and does not establish actual target Runtime grants.
+- Complete FK/key-share, deferred-constraint commit-time, unique-index, trigger and sequence wait-for reconciliation is not proven.
+- PRODUCT/VARIANT/DELETE branches of the AttributeValueChoice trigger change were source-reviewed only; the MODEL direct-INSERT schedule is not a global trigger proof.
+- Complete per-object Runtime DML/DDL/EXECUTE dispositions and ordinary application workflow compatibility under the final Runtime grant model are not proven.
+- Actual-schema verifier operations 1 and 4/5, owner/migrator bootstrap acceptance, and positive/negative tests under the intended non-owner Runtime login remain open. Rows 6 and 12 therefore remain blocked.
+
+Use `docs/reports/CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md` as the definitive exit-criteria matrix and bounded closure plan. Do not start C8.2 until all C8.1 criteria are evidenced and formally accepted.
