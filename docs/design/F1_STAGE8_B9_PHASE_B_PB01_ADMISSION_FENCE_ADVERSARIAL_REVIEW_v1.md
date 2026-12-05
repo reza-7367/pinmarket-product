@@ -49,7 +49,7 @@ PB-07 describes atomic consumption of a one-time readiness authorization and iss
 4. DB boundary verifies and activates the exact lease under exclusive L0 and returns an activation receipt.
 5. External ingress admits traffic only after verifying the final activation receipt and current external Gate state.
 
-This is a sequencing shape for review, not a selected protocol. Every timeout/unknown outcome must be queryable by the same immutable operation ID; retries must be idempotent; partial completion must remain closed. PB-07 must distinguish authorization reservation, consumption, lease issuance and DB activation instead of implying a distributed atomic commit.
+This is a sequencing shape for review, not a selected provider or implementation. The existing PB-07 supplement now specifies the five receipt-driven operations in detail: reserve readiness consumption; prepare a non-admitting DB projection; consume the authorization and issue the lease externally; activate the lease in DB; and enable external ingress only after verifying the DB activation receipt. It also defines stable activation_id lookup, exact-retry semantics, unknown-outcome reconciliation, invalidation and fail-closed partial states. **AR-02 is therefore addressed at the logical design-draft level by PB-07; it is not independently approved or operationally proven.** Every timeout/unknown outcome must remain queryable by the same immutable operation ID; retries must be idempotent; partial completion must remain closed.
 
 ### AR-03 — Gate lease trust bootstrap and lifecycle are underspecified
 
