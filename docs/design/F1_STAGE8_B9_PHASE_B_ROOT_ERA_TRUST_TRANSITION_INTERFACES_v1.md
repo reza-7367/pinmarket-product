@@ -221,7 +221,7 @@ The emergency re-anchor record does not itself open the gate or prove journal/Re
 
 ## 6. Atomic trust-store transition contract
 
-The external trust store exposes provider-neutral logical operations:
+The external trust store exposes provider-neutral logical operations. For first bootstrap, the expected prior state is the explicit UNINITIALIZED sentinel for the exact trust-store identity; it is not an absent/unknown response. Any pre-existing or ambiguous state blocks bootstrap. Subsequent transitions must compare against the exact digest of the currently accepted complete state.
 
 ### 6.1 prepare_trust_transition
 
@@ -251,7 +251,7 @@ A verifier observes either the complete old accepted state or the complete new a
 
 ## 7. ERA loss, compromise and disabled-generation behavior
 
-If ERA private capability, trustees or independently pinned ERA verification material are lost or compromised:
+If the ERA signing/authorization capability is compromised, the independently pinned ERA verification material is lost or untrusted, or fewer than two trustworthy independent trustees remain available to form the required quorum:
 
 - close Recovery Gate and keep signed-command ingress denied;
 - mark ERA trust unavailable/compromised in the external gate's monotonic state;
