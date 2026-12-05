@@ -3,7 +3,7 @@
 **Repository:** reza-7367/pinmarket-product  
 **Active development branch:** feature/f1-provisioning-installer
 
-This directory is the single home for project documentation. The repository root intentionally keeps only the project entry-point README.md alongside runtime, configuration, and tooling files.
+This directory is the single home for detailed project documentation. The repository root intentionally exposes both the project entry-point README.md and the canonical CATALOG_MASTER_ROADMAP.md alongside runtime, configuration, and tooling files.
 
 ## Documentation structure
 
