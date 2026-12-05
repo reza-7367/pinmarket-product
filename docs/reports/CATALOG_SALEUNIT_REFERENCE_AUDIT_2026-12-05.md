@@ -147,3 +147,17 @@ Actual local test executions supplied by the owner on the updated branch:
 - Combined focused result: **35/35 passed**. These are focused module results, not full-project or full-Catalog regression results. No Full Suite or GitHub Actions run was performed.
 - The local test database was newly created for this verification and is not evidence of migrating populated legacy SaleUnit rows. A populated pre-transfer forward-migration preservation proof remains open.
 - The test fixture correction (`mg-model-guard` to `mg-model`, respecting the 12-character MeasurementUnit code limit) is on this branch in commit `811b2749649769da4e92f6ca99f759075fd17263`.
+
+
+## 11. Commerce ownership-contract verification — 2026-12-05
+
+The owner ran the focused Commerce test locally against PostgreSQL using the existing test database with `--keepdb` and a process-local `SILENCED_SYSTEM_CHECKS=['models.E034']` override.
+
+- Test target: `commerce.tests`; one test discovered, `CommerceModelContractTests.test_models_expose_required_ownership_contracts`.
+- Result: **1/1 passed** in 0.003 seconds.
+- The test confirms Catalog ownership of SaleUnit and its MeasurementUnit relation, while checking adjacent Commerce model ownership links and Decimal precision contracts.
+- Five pre-existing Commerce `models.E034` index-name checks were silenced only for this test invocation. No persistent setting or model change was made.
+- Together with the already recorded Catalog (8/8) and Measurement (27/27) focused runs, the current focused ownership evidence is **36/36 passed**. This does not constitute a full regression run.
+- No Full Suite or GitHub Actions run was performed.
+
+The remaining critical evidence gap is a forward migration from a populated pre-transfer database proving preservation of SaleUnit primary keys, MeasurementUnit links, active flags, both Variant foreign keys, and exact revision pins. The fresh local database used for the current tests cannot establish that property. The subsequent coherent Catalog/Measurement regression batch remains pending until the populated migration proof is complete.
