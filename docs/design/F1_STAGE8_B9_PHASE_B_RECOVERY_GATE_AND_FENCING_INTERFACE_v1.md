@@ -49,22 +49,27 @@ The externally authoritative state is one of:
 | `CLOSED` | Default or deliberately closed; no readiness authorization is active | Denied |
 | `QUIESCING` | New admission is denied; transactions from the prior open generation are being drained/fenced | Denied |
 | `RECONCILING` | Quiescence is proven; independent revocation/restore evidence is being reconciled | Denied |
-| `READY` | A fresh, exact-target, one-time readiness authorization has been issued and not invalidated; it has not yet been consumed | Denied until consumption |
-| `ADMISSION_AUTHORIZED` | The one-time authorization has been atomically consumed by the authoritative ingress/execution boundary | Allowed only for the exact bound target and gate generation |
-| `BLOCKED` | Evidence, trust, freshness, fencing or policy invariant failed or is uncertain | Denied |
+| `READY` | A fresh, exact-target, one-time readiness authorization has been issued and not invalidated | Denied |
+| `ACTIVATION_PENDING` | Authorization is reserved for one activation_id; DB projection preparation is pending/in progress | Denied |
+| `LEASE_ISSUED` | External Gate consumed the authorization and issued a generation-bound lease; DB activation is not yet proven | Denied |
+| `ADMISSION_AUTHORIZED` | DB execution boundary verified/activated the lease and returned a durable receipt; external ingress remains denied pending receipt verification | Denied at external ingress |
+| `INGRESS_ENABLED` | External Gate verified the DB activation receipt and enabled only the exact target/release/generation | Allowed only for that exact target/release/generation |
+| `BLOCKED` | Evidence, trust, freshness, fencing, activation or policy invariant failed or is uncertain | Denied |
 
-The state is maintained outside the Product DB restore domain. A local DB diagnostic projection may mirror the state but cannot change it.
+The externally authoritative state and monotonic generation are maintained outside the Product DB restore domain. A local DB projection may mirror state but cannot change or independently establish it.
 
 ### 3.1 Allowed transitions
 
 - `CLOSED → QUIESCING`: authenticated close request; gate advances the fencing generation and establishes the close linearization point.
 - `QUIESCING → RECONCILING`: only after the gate has independently verified terminal/fenced status for every transaction admitted under the immediately preceding open generation.
 - `RECONCILING → READY`: only after the exact operation's required independent evidence, current trust/head checks and target-bound policy checks pass; the Gate issues an unused one-time authorization.
-- `READY → ADMISSION_AUTHORIZED`: only after the authoritative ingress/execution boundary atomically consumes that exact authorization and revalidates every binding.
-- `READY → CLOSED`: explicit close, new revocation, restore start, target/release/head/trust change, readiness invalidation or administrative safety action.
-- `ADMISSION_AUTHORIZED → CLOSED`: new revocation, restore, target/release/head/trust/generation change, fencing anomaly or administrative safety action.
+- `READY → ACTIVATION_PENDING`: reserve the exact authorization for one immutable activation_id; no lease or ingress is active.
+- `ACTIVATION_PENDING → LEASE_ISSUED`: after the non-admitting DB projection-preparation receipt is verified, the external Gate consumes the authorization and issues the exact generation-bound lease.
+- `LEASE_ISSUED → ADMISSION_AUTHORIZED`: after the DB boundary verifies/activates the lease and returns a durable activation receipt; external ingress is still denied.
+- `ADMISSION_AUTHORIZED → INGRESS_ENABLED`: only after the external Gate verifies the DB activation receipt and enables the exact ingress target.
+- `READY/ACTIVATION_PENDING/LEASE_ISSUED/ADMISSION_AUTHORIZED/INGRESS_ENABLED → CLOSED`: explicit close, new revocation, restore, target/release/head/trust change, readiness invalidation or administrative safety action; any old lease is invalid under the new generation.
 - Any state `→ BLOCKED`: contradiction, unknown outcome, missing proof, stale generation, trust failure, evidence mismatch or inability to establish current state.
-- `BLOCKED → CLOSED`: only through an authenticated, audited recovery transition that preserves the prior evidence and establishes a new gate generation. It does not itself reopen ingress.
+- `BLOCKED → CLOSED`: only through an authenticated, audited recovery transition that preserves prior evidence and establishes a new gate generation. It does not itself reopen ingress.
 
 No transition may skip quiescence for a revocation operation. No timeout-driven transition to RECONCILING or READY is permitted. A BLOCKED state cannot be cleared by deleting or overwriting the evidence that caused it.
 
@@ -219,7 +224,8 @@ This supplies a database-execution linearization point as well as the external i
 3. Under exclusive L0, prepare the exact target/release/gate_generation projection in a non-admitting state and obtain the durable DB receipt.
 4. The external Gate consumes the reserved authorization and issues a GateAdmissionLease bound to the DB receipt and activation_id.
 5. Under exclusive L0, verify and activate the exact lease/projection; obtain a durable DB activation receipt.
-6. The external Gate verifies the DB activation receipt and only then enables the exact target/release/generation.
+6. The external Gate verifies the DB activation receipt and records ADMISSION_AUTHORIZED while external ingress remains denied.
+7. The external ingress controller enables only the exact target/release/generation and records INGRESS_ENABLED.
 
 This sequence follows PB-07 and is receipt-driven; it is not a distributed atomic transaction. Unknown/partial outcomes remain closed. A restored Product DB row cannot reopen ingress. The live target identity and current Gate trust/generation must be proven from outside the Product DB restore domain; a local projection plus a previously valid lease is insufficient. If the external Gate/controller or target attestation is unavailable, admission remains denied.
 
