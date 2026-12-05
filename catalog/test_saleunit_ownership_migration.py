@@ -45,20 +45,16 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 "catalog", "ProductVariantRevision"
             )
 
-            # TransactionTestCase flushes the reused test database before each test,
-            # so seed a small, explicit historical dataset instead of relying on
-            # measurement's one-time initial migration seed.
-            mass = MeasurementDimension.objects.using(database).create(
-                code="MASS", name="Mass"
-            )
-            volume = MeasurementDimension.objects.using(database).create(
-                code="VOLUME", name="Volume"
-            )
+            # The initial measurement migration seeds canonical dimensions and
+            # units. Reuse those dimensions and use isolated unit codes so this
+            # historical-state fixture never collides with the seeded registry.
+            mass = MeasurementDimension.objects.using(database).get(code="MASS")
+            volume = MeasurementDimension.objects.using(database).get(code="VOLUME")
             unit_specs = (
-                (mass, "kg", "Kilogram", "kg", "1", True),
-                (mass, "g", "Gram", "g", "0.001", False),
-                (volume, "L", "Litre", "L", "1", True),
-                (volume, "mL", "Millilitre", "mL", "0.001", False),
+                (mass, "mig_kg", "Kilogram", "kg", "1", True),
+                (mass, "mig_g", "Gram", "g", "0.001", False),
+                (volume, "mig_L", "Litre", "L", "1", True),
+                (volume, "mig_mL", "Millilitre", "mL", "0.001", False),
             )
             units = {}
             for dimension, code, name, symbol, factor, is_base in unit_specs:
@@ -94,7 +90,7 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 CommerceSaleUnit.objects.using(database).create(
                     pk=sale_unit.pk,
                     measurement_unit_id=unit.pk,
-                    is_active=(code != "mL"),
+                    is_active=(code != "mig_mL"),
                 )
                 units[code] = unit
 
@@ -105,7 +101,7 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
             )
             self.assertEqual(len(source_rows), 4)
 
-            unit = MeasurementUnit.objects.using(database).get(pk=units["g"].pk)
+            unit = MeasurementUnit.objects.using(database).get(pk=units["mig_g"].pk)
             measurement_sale_unit = MeasurementSaleUnit.objects.using(database).get(
                 measurement_unit_id=unit.pk
             )
