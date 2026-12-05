@@ -323,3 +323,21 @@ The validated test code is now integrated into `feature/f1-provisioning-installe
 ## 9. Supplemental direct-DML trigger evidence — 2026-12-05
 
 Catalog migration 0048 now explicitly locks CategoryRevision → ProductRevision → dependent Model/Variant revision in the typed attribute-value guard, matching the service/publication parent-first prefix. The focused independent-connection test `catalog.test_attribute_trigger_lock_order.CatalogAttributeTriggerLockOrderTests.test_direct_model_value_insert_obeys_publication_parent_to_child_lock_order` passed in Actions run [47561078279](https://github.com/reza-7367/pinmarket-product/actions/runs/47561078279), tested commit `816bb9c19f6ce6e858623a2ecc1fbae5a589350b` (PostgreSQL 18.6 / PostGIS 3.6.4; 1 test). The schedule covers MODEL-scope direct INSERT only; PRODUCT and VARIANT branches were source-reviewed but not separately scheduled. This supplemental proof does not alter the 12-row matrix and does not close the remaining trigger/FK/deferred/unique-index/sequence or actual Runtime privilege gates. C8.1 remains OPEN / BLOCKING.
+
+
+## 10. Additional direct-DML trigger finding — AttributeValueChoice (2026-12-05)
+
+A read-only source audit found that the AttributeValueChoice trigger pair remains outside the migration 0048 correction:
+
+- Migration 0032's BEFORE INSERT cardinality trigger locks the referenced AttributeValue row `FOR UPDATE` before counting selected choices.
+- Migration 0009's subsequent integrity trigger locks the value row together with its owner revision(s) using joined `FOR UPDATE OF` and then locks CategoryRevision `FOR SHARE`.
+- PostgreSQL fires same-kind triggers alphabetically; the cardinality trigger sorts before the integrity trigger. The INSERT lock prefix is therefore value row → owner revision(s) → CategoryRevision.
+- The supported `set_attribute_value_choices()` service path locks CategoryRevision → ProductRevision → dependent Model/Variant revision → permission Assignment → AttributeValue.
+
+This creates a source-proven candidate wait cycle for direct DML against an existing value while the service path is updating selections. The integrity trigger's DELETE branch also has the joined value/owner locking pattern. This is not a reproduced PostgreSQL deadlock.
+
+**Prior test boundary:** Actions run #32 tests direct MODEL-scope INSERT into `ProductModelAttributeValue`; it does not exercise `AttributeValueChoice`. No existing PASS row or test is being reopened or duplicated.
+
+**Required next focused batch:** a forward-only migration after 0048 must redefine both `catalog_attribute_value_choice_cardinality_guard_fn()` and `catalog_attribute_value_choice_integrity_guard_fn()` to acquire CategoryRevision → ProductRevision → dependent owner revision → AttributeValue, with parent-pin revalidation. Add one independent-connection PostgreSQL 18 schedule for MODEL-scope direct INSERT into AttributeValueChoice; source-review PRODUCT, VARIANT, and DELETE branches. No code/test was changed or run during this read-only audit.
+
+The existing 12-row matrix remains unchanged. This is an additional direct-DML blocker outside the service-level row schedules. C8.1 remains **OPEN / BLOCKING**; C8.2 remains blocked.
