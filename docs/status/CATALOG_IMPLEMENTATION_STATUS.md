@@ -61,6 +61,8 @@ No model, migration, runtime code, tests, database, or GitHub Actions were chang
 
 ### Global lock graph and Runtime privilege boundary
 
+The required PostgreSQL two-connection schedule list has now been reconciled against the current test source. See `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md` for the 12-row coverage matrix, existing test names, partial/open gaps, and recommended non-duplicative test batch. This is a source inventory only; no test was run for this reconciliation.
+
 - Service-level lock-order corrections, including deterministic multi-object Assignment locking, have PostgreSQL regression evidence. Run 45010691417 passed the full Catalog/Measurement regression on tested source commit `e13121e4353d8421f94d1bb30bd0d0e75d4e4773`; this is evidence for that tested code baseline, not proof that the complete database lock graph is closed.
 - The static migration/trigger inventory covers the Catalog and Measurement migration families. The lock-order plan still identifies trigger-acquired owner locks, FK/deferred constraints, unique-index conflicts, sequence privileges, and direct-SQL child-first lock paths that require actual-schema/effective-privilege and adversarial concurrency proof.
 - The disposable PostgreSQL inventory harness was validated against a migrated schema, and synthetic protected-table DML-denial proofs passed. Neither proves effective privileges of an actual non-owner Runtime login against the full Django schema.
