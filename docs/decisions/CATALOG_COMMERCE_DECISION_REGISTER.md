@@ -23,7 +23,7 @@ The approved Catalog decision set DM-065 through DM-076 establishes:
 | DM-072 | VariantPackage and CommercialPackage | VariantPackage is Catalog-owned; CommercialPackage is Commerce-owned and has an explicit positive conversion factor to SaleUnit. |
 | DM-073 | Brand and GTIN | Brand is canonical Catalog identity; GTIN belongs to VariantPackage. |
 | DM-074 | Attribute value units | Measurement dimensions/units are shared infrastructure; attribute values use canonical compatible units and dimension-safe conversion. |
-| DM-075 | Catalog and StoreProduct separation | Catalog owns canonical product identity; Commerce owns StoreProduct, StoreOffer, CommercialPackage, and store-specific commercial data. Inventory ownership is superseded by DM-117. |
+| DM-075 | Catalog and StoreProduct separation | Catalog owns canonical product identity; Commerce owns StoreProduct, StoreOffer, CommercialPackage, and store-specific commercial data. Inventory ownership is superseded by DM-117; SaleUnit ownership is amended by DM-118. |
 | DM-076 | Publication and media consistency | Publication must preserve revision/media consistency; media storage infrastructure remains distinct from Catalog media usage. |
 
 ### DM-117 — Inventory as an independent modular domain (2026-12-05)
@@ -41,6 +41,17 @@ The approved Catalog decision set DM-065 through DM-076 establishes:
 DM-117 supersedes DM-075 only for Inventory and InventoryMovement ownership and supersedes conflicting Commerce-owned Inventory statements in earlier contracts/blueprints. The full binding decision and acceptance criteria are in [DM-117 — Inventory as an Independent Modular Domain](DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md).
 
 See [Catalog Identity and Category Authority](CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md), [SaleUnit Ownership Reconciliation](CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md), and the [Catalog/Commerce Architecture Baseline](../design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md).
+
+
+### DM-118 — Catalog-owned canonical Variant SaleUnit (2026-12-05)
+
+**APPROVED — binding.** The canonical SaleUnit assigned to ProductVariant is Catalog-owned (`catalog.SaleUnit`). Measurement owns generic dimensions, units, revisions, and conversion. Commerce owns offers, prices, CommercialPackage, and commercial terms; Inventory owns stock. Both Commerce and Inventory consume the Catalog-owned ProductVariant/SaleUnit contract. This removes the prohibited Catalog → Commerce dependency and the need for Inventory to depend on Commerce.
+
+The current `commerce.SaleUnit` model is transitional. The current ProductVariantRevision model still references the removed `measurement.SaleUnit`; this source-level mismatch must be corrected in a dedicated additive, data-preserving migration. DM-118 approves the target boundary, not a claim that code migration or tests are complete. See [DM-118](DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md) and the [SaleUnit reconciliation](CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md).
+
+### Owner-confirmed product requirement — shared Retail and Wholesale Commerce (2026-12-05)
+
+Retail stores selling to end customers (B2C) and wholesalers selling to stores/businesses (B2B) use the same Catalog, Commerce, and Inventory bounded contexts. Retail and wholesale are market/transaction modes within one Commerce domain, not duplicate apps or independent product/stock registries. A business may act as seller or buyer depending on the transaction; a store may buy wholesale and resell retail. Commerce must support market-specific offers, pricing, quantity thresholds/package multiples, and B2B relationship/contract terms. The exact wholesaler identity source and wholesale offer aggregate remain detailed-design gates; current StoreProduct/StoreOffer is store-centric and is not assumed to cover B2B without extension. No Stores, Cart, or Orders code changes are authorized by this requirement.
 
 ## 2. Measurement and currency implementation decisions
 
