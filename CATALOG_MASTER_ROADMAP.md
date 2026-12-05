@@ -9,8 +9,8 @@
 **Repository:** `reza-7367/pinmarket-product`  
 **Active work branch:** `feature/f1-provisioning-installer`  
 **Roadmap last reconciled:** 2026-12-05  
-**Last known evidence checkpoint:** SaleUnit ownership migration and focused PostgreSQL 18 verification, including populated-data migration CI run `47520868595` at commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a`.  
-**Current high-level disposition:** Catalog foundations substantially implemented; DM-118 SaleUnit ownership migration verified at focused scope; F1 Stage 7 Installer v5 functionally verified; F1 Stage 8/B9 remains OPEN; Catalog is not yet an end-to-end production/release-complete product.
+**Latest evidence checkpoint (2026-12-05):** C8.1 focused PostgreSQL schedules are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`: rows 2/4/5/7/8/10/11 have passing execution evidence; rows 1/3/9 have scoped structural closure. The populated-data SaleUnit migration proof remains recorded in status/README.  
+**Current high-level disposition:** C8.1 remains OPEN / BLOCKING on the global actual-schema lock/wait graph, direct-DML dispositions, signed verifier integration and effective non-owner Runtime privileges; rows 6/12 remain blocked. C8.2 must not start. F1 Stage 8/B9 also remains OPEN; Catalog is not yet an end-to-end production/release-complete product.
 
 ---
 
@@ -609,9 +609,9 @@ Do not implement a generic wholesale model until the authoritative seller/buyer 
 
 ## 7. Immediate next actions and sequencing
 
-The next action is **not** to rerun SaleUnit migration tests or repeat its source audit. That gate is closed by the populated-data PostgreSQL 18 CI proof and focused 36/36 ownership test batch. The next active blocker is C8.1, not a direct implementation of Category Transfer.
+The next action is **not** to rerun SaleUnit migration tests or any already-passed C8.1 service-level schedule. SaleUnit's focused migration proof is closed. C8.1 remains the active blocker; do not begin Category Transfer implementation.
 
-1. **C8.1 — close the global lock graph and effective Runtime privilege boundary.** Continue from `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md` and the [schedule coverage matrix](docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md): reconcile actual-schema FK/deferred/unique-index/sequence/trigger waits, direct-DML dispositions and the complete Runtime/verifier/migrator privilege matrix. Add only the independent-connection PostgreSQL schedules marked OPEN/PARTIAL. Do not repeat the already-passed service-level Assignment batch.
+1. **C8.1 — close the global lock graph and effective Runtime privilege boundary.** Preserve passing rows 2/4/5/7/8/10/11 and structural closures 1/3/9; continue from `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md` and the [schedule coverage matrix](docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md): reconcile actual-schema FK/deferred/unique-index/sequence/trigger waits, direct-DML dispositions and the complete Runtime/verifier/migrator privilege matrix. Add only the independent-connection PostgreSQL schedules marked OPEN/PARTIAL. Do not repeat the already-passed service-level Assignment batch.
 2. **Freeze the actual-schema signed verifier and signer/Actor-binding/provisioning contract.** Use the approved database-only SQL-compromise threat model. Do not claim the signature independently authenticates a browser session; full Django-process compromise remains outside the current model.
 3. **Implement and prove operation 1, operations 4/5, and owner/migrator bootstrap** against actual Django Catalog tables, with exact event semantics, atomic Audit/Outbox/replay, and actual Runtime-login denial. Keep Outbox delivery disabled.
 4. **C8.2 — integrate Category Transfer SUBMIT/DECIDE/REJECT/STALE/APPLY** through the fixed verifier only. The synthetic proof is already complete; do not repeat it. No ORM fallback and no second Audit/Outbox append.
