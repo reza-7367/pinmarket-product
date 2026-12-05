@@ -84,6 +84,8 @@ The current Phase B design forbids self-bootstrap and states that old backups ca
 
 **Required Phase B closure:** specify the evidence objects, authenticated lookup/absence proofs, recovery decision table, quarantine state and generation-disable conditions. No automatic re-genesis or fabricated continuity is allowed.
 
+**Design work started:** `F1_STAGE8_B9_PHASE_B_REGISTRY_CONTINUITY_AND_RECOVERY_INTERFACES_v1.md` now decomposes two-Witness continuity records and heads, authenticated lookup/absence/range proofs, Registry backup reconciliation, quarantine/rebuild, exact-history verification, temporary versus permanent Witness loss, and disabled-generation/re-genesis boundaries. It remains a provider-neutral draft pending independent reconciliation against DM-110/111/112/113/115; PB-04 is NOT closed.
+
 ### PB-05 — Local key projection and restore-readiness evidence contract is incomplete
 
 **Source contracts:** DM-108 §§2, 5–10; DM-110 §§4–5; DM-116 §§5, 7 and AT-01/AT-15.
