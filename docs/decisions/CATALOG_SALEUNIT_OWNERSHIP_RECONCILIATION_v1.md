@@ -1,113 +1,118 @@
-# Catalog / Commerce SaleUnit Ownership Reconciliation v1
+# Catalog SaleUnit Ownership and Canonical Unit Contract
 
 **Repository:** `reza-7367/pinmarket-product`  
 **Branch:** `feature/f1-provisioning-installer`  
-**Baseline:** `52ff8cd2594e1be58c7bff30da38a3093a739027`  
-**Status:** Reconciled; implementation relocation not yet authorized  
-**Date:** 2026-12-02
+**Status:** RESOLVED — binding target ownership established by DM-118; code migration remains pending  
+**Date:** 2026-12-05  
+**Authority:** [DM-118 — Catalog Ownership of the Canonical Variant SaleUnit](DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md)
 
-## 1. Decision
+## 1. Binding decision
 
-SaleUnit ownership remains **Commerce-owned under this specific decision**, pending any later explicit owner-approved amendment. This decision is not superseded for SaleUnit by DM-117.
+The canonical `SaleUnit` identity used by a Catalog `ProductVariant` is **Catalog-owned** and its target model is `catalog.SaleUnit`.
 
-**Inventory ownership amendment (2026-12-05):** DM-117 makes Inventory and InventoryMovement an independent bounded context and dedicated `inventory/` app. The earlier references below that describe Inventory as Commerce-owned are superseded only for Inventory ownership. They remain historical context for the original SaleUnit decision; they must not be used to make Inventory a Commerce subdomain.
+The prior v1 reconciliation that assigned SaleUnit to Commerce is superseded by DM-118. The current physical implementation in `commerce.SaleUnit` is transitional and does not define the target domain owner.
 
-The existing `measurement/` Django app remains the reusable measurement foundation for dimensions, measurement units, revisions, and generic conversion capability. The current physical location of `SaleUnit` inside `measurement/` is therefore treated as an implementation-state mismatch, not as the target ownership decision.
+This decision resolves the dependency blocker identified by DM-117: Catalog and Inventory can consume the same canonical Variant unit contract without depending on Commerce.
 
-No duplicate SaleUnit model or parallel unit registry is permitted.
+## 2. Why this is the correct boundary
 
-## 2. Evidence
+A ProductVariant is the canonical sellable identity. Its SaleUnit determines the basis on which that Variant is identified, quantified, and sold. The selected unit and its exact MeasurementUnitRevision are part of the immutable ProductVariantRevision contract.
 
-The approved relational schema blueprint defines:
+SaleUnit is not a price, offer, commercial package, or stock balance:
+- Catalog decides which canonical sale basis belongs to a ProductVariant.
+- Measurement defines generic dimensions, units, revisions, compatibility, and conversion.
+- Commerce defines the commercial package, price, offer, and buyer/seller terms.
+- Inventory records physical quantities and movements in the canonical Variant unit.
 
-- ProductVariant as the only sellable Catalog identity.
-- Exactly one SaleUnit per ProductVariant.
-- SaleUnit as a shared controlled measurement reference owned by the Commerce measurement vocabulary.
-- Inventory quantities expressed in the Variant SaleUnit.
-- CommercialPackage as Commerce-owned and converting to the Variant SaleUnit.
+A fundamental change to the sale basis requires a new ProductVariant. It is not a mutable Store-level or Offer-level setting.
 
-Architecture Reconciliation DM-071 confirms exactly one SaleUnit per ProductVariant and DM-074 explicitly distinguishes Attribute measurement units from ProductVariant.SaleUnit.
+## 3. Target ownership
 
-The historical DM-075 assigned StoreProduct, StoreOffer, CommercialPackage, Inventory and InventoryMovement to Commerce. DM-117 supersedes that assignment for Inventory and InventoryMovement only; Commerce continues to own StoreProduct, StoreOffer, and CommercialPackage.
+### Catalog — SaleUnit owner
+- Controlled SaleUnit identity and eligibility for use by ProductVariant.
+- One-to-one reference from SaleUnit to MeasurementUnit.
+- ProductVariant.sale_unit reference.
+- ProductVariantRevision.sale_unit reference and exact MeasurementUnitRevision pin.
+- Per-Variant minimum/maximum quantity and sale increment.
 
-The approved Decision Queue further fixes per-Variant sale increment and Decimal(18,6) storage precision, with SaleUnit dimension compatibility enforced.
-
-## 3. Target ownership boundary
-
-### Measurement foundation — remains in `measurement/`
-
+### Measurement — reusable foundation
 - MeasurementDimension
 - MeasurementUnit
 - MeasurementUnitRevision
-- reusable Decimal conversion/compatibility infrastructure
+- Decimal conversion and dimensional compatibility
 
-These are shared controlled measurement primitives.
+Measurement does not decide which units Catalog permits as canonical Variant sale bases.
 
-### Commerce — owns SaleUnit
+### Commerce — commercial use only
+- Reads ProductVariant's canonical SaleUnit.
+- Owns CommercialPackage and its explicit positive conversion factor to the Variant SaleUnit.
+- Owns StoreProduct, StoreOffer, prices, availability, and commercial selling terms.
+- Must not define or duplicate SaleUnit identity.
 
-Commerce owns the domain concept that answers:
+### Inventory — physical use only
+- Uses ProductVariant identity and its canonical SaleUnit for stock quantities, movements, and reservations.
+- Must not depend on Commerce models or offers.
 
-> In what unit is this Variant commercially sold and in what unit is its Store inventory maintained?
+## 4. Required dependency graph
 
-SaleUnit is therefore not a generic synonym for MeasurementUnit.
+```text
+Catalog  -> Measurement
+Commerce -> Catalog + Measurement + Inventory contract
+Inventory -> Catalog + Measurement + Store identity contract
 
-### Catalog
+Catalog -X-> Commerce
+Inventory -X-> Commerce
+```
 
-Catalog may reference the Commerce-owned SaleUnit from ProductVariant/ProductVariantRevision according to the approved revision contract. Catalog must not create a second SaleUnit registry.
+Commerce may call Inventory's explicit availability/reservation/commit contract. Inventory must not call back into Commerce or derive stock identity from StoreOffer, StoreProduct, or CommercialPackage.
 
-## 4. Why no immediate move
-
-The current code already has Catalog and Measurement references to `measurement.SaleUnit`, while no `commerce/` app exists yet.
-
-Moving the model now would create unnecessary migration and dependency churn before the Commerce boundary exists.
-
-The correct sequence is:
-
-1. finalize the Commerce contract;
-2. introduce the Commerce app/model boundary;
-3. migrate SaleUnit ownership with an explicit Django migration;
-4. update Catalog and future Commerce references atomically;
-5. verify migration state, data preservation, constraints, and tests;
-6. only then remove the old ownership location.
-
-## 5. Invariants
+## 5. Invariants retained
 
 - Exactly one SaleUnit per ProductVariant.
-- A Variant's SaleUnit cannot be changed as a silent mutation when the fundamental sale basis changes; create a separate Variant.
-- SaleUnit must have a compatible MeasurementDimension.
-- Inventory is stored as Decimal quantity in the Variant SaleUnit.
-- Per-Variant sale increment uses Decimal(18,6) storage precision.
-- CommercialPackage conversion factor is positive and dimensionally compatible with the Variant SaleUnit.
-- Attribute measurement units remain a separate concept even when the physical unit is identical.
-- No duplicate SaleUnit/unit registry may be introduced.
+- A SaleUnit maps to exactly one MeasurementUnit.
+- The ProductVariantRevision pins the exact published MeasurementUnitRevision used by the Variant.
+- SaleUnit and its unit dimension must be compatible.
+- Published revisions are immutable.
+- A fundamental sale-basis change requires a new ProductVariant.
+- Quantity precision and sale increment remain Decimal(18,6), under DQ-06.
+- Attribute units are distinct from ProductVariant SaleUnit.
+- CommercialPackage conversion is positive and dimensionally compatible.
+- Inventory quantities and movements use the canonical Variant unit contract.
 
-## 6. Current implementation disposition
+## 6. Verified source-level implementation facts
 
-**Current state:** keep `measurement.SaleUnit` temporarily.
+The branch currently contains a transitional model relocation and a remaining inconsistency:
 
-**Target state:** Commerce-owned SaleUnit.
+1. `commerce/models.py` defines `SaleUnit` with a OneToOneField to `measurement.MeasurementUnit`.
+2. `commerce/migrations/0002_saleunit.py` copied rows from the historical `measurement.SaleUnit` into `commerce.SaleUnit`, preserving primary keys.
+3. `catalog/migrations/0045_productvariant_commerce_saleunit.py` changes `ProductVariant.sale_unit` to `commerce.SaleUnit`.
+4. `measurement/migrations/0004_remove_saleunit.py` deletes the old `measurement.SaleUnit` model.
+5. The current `catalog/models/revisions.py` still declares `ProductVariantRevision.sale_unit` against `measurement.SaleUnit`. That target model was deleted by the migration above. This is a concrete source/model-state mismatch requiring correction.
 
-**Required future action:** dedicated ownership migration as part of Commerce foundation, not as part of the Catalog code-boundary audit.
+This is a source inspection finding only. No migration graph check or runtime test was run in this documentation update.
 
-**Forbidden action:** broad move of the entire `measurement/` app into `catalog/` or duplication of SaleUnit.
+## 7. Required migration plan
 
-## 7. Next dependency step
+The target move from Commerce to Catalog must be additive and data-preserving:
 
-With SaleUnit ownership reconciled, the next architecture task is to record the dependency contract:
+1. Perform a complete reference inventory across model definitions, migration history, database triggers/constraints, services, admin, tests, and SQL routines.
+2. Create the Catalog-owned SaleUnit model with the same stable identity and one-to-one MeasurementUnit semantics.
+3. Copy existing `commerce.SaleUnit` rows while preserving primary keys and verifying one-to-one MeasurementUnit mapping.
+4. Update ProductVariant and ProductVariantRevision foreign keys to `catalog.SaleUnit` coherently.
+5. Preserve ProductVariantRevision's exact MeasurementUnitRevision pin and all quantity/increment invariants.
+6. Add migration assertions for row counts, ID preservation, relation preservation, and absence of orphan references.
+7. Keep the old Commerce model and compatibility references until every consumer and historical migration dependency is proven safe.
+8. Remove the old Commerce model only in a later verified migration.
+9. Provide rollback/reconciliation evidence and focused PostgreSQL-backed tests.
 
-```
-Catalog
-  -> Measurement foundation
-  -> Commerce SaleUnit reference
+Do not rewrite historical migrations or perform a destructive model move.
 
-Commerce
-  -> Catalog ProductVariant identity/revision
-  -> Measurement foundation
-  -> Media infrastructure
+## 8. Implementation boundary
 
-Cart / Orders
-  -> Commerce StoreProduct / StoreOffer contracts
-  -> immutable order snapshots
-```
+DM-118 approves the target ownership and dependency direction. It does not claim the code migration has been implemented, tested, or deployed.
 
-This document does not authorize implementation of Commerce or database migration by itself.
+No change to `stores/`, `cart/`, or `orders/` is authorized. No Inventory implementation or data cutover is authorized by this document. The first implementation task is the dedicated SaleUnit migration and stale-reference correction, after the complete dependency inventory and migration design are reviewed.
+
+## 9. Supersession
+
+This document supersedes the earlier v1 reconciliation only for SaleUnit ownership and dependency direction. DM-117 remains binding for Inventory ownership. DM-071 and DM-074 remain binding for Variant cardinality, measurement separation, and dimensional compatibility.
