@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import TransactionTestCase
+from django.utils import timezone
 
 
 PRE_SALE_UNIT_OWNERSHIP = [
@@ -28,7 +29,11 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 PRE_SALE_UNIT_OWNERSHIP
             ).apps
 
+            MeasurementDimension = old_apps.get_model("measurement", "MeasurementDimension")
             MeasurementUnit = old_apps.get_model("measurement", "MeasurementUnit")
+            MeasurementUnitRevision = old_apps.get_model(
+                "measurement", "MeasurementUnitRevision"
+            )
             MeasurementSaleUnit = old_apps.get_model("measurement", "SaleUnit")
             CommerceSaleUnit = old_apps.get_model("commerce", "SaleUnit")
             Category = old_apps.get_model("catalog", "Category")
@@ -40,23 +45,64 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 "catalog", "ProductVariantRevision"
             )
 
-            # Include both active and inactive source rows in the copy assertion.
-            inactive_unit = MeasurementUnit.objects.using(database).get(code="mL")
-            inactive_sale_unit = CommerceSaleUnit.objects.using(database).get(
-                measurement_unit_id=inactive_unit.pk
+            # TransactionTestCase flushes the reused test database before each test,
+            # so seed a small, explicit historical dataset instead of relying on
+            # measurement's one-time initial migration seed.
+            mass = MeasurementDimension.objects.using(database).create(
+                code="MASS", name="Mass"
             )
-            CommerceSaleUnit.objects.using(database).filter(
-                pk=inactive_sale_unit.pk
-            ).update(is_active=False)
+            volume = MeasurementDimension.objects.using(database).create(
+                code="VOLUME", name="Volume"
+            )
+            unit_specs = (
+                (mass, "kg", "Kilogram", "kg", "1", True),
+                (mass, "g", "Gram", "g", "0.001", False),
+                (volume, "L", "Litre", "L", "1", True),
+                (volume, "mL", "Millilitre", "mL", "0.001", False),
+            )
+            units = {}
+            for dimension, code, name, symbol, factor, is_base in unit_specs:
+                unit = MeasurementUnit.objects.using(database).create(
+                    dimension_id=dimension.pk,
+                    code=code,
+                    name=name,
+                    symbol=symbol,
+                    to_base_factor=Decimal(factor),
+                    is_base_unit=is_base,
+                    is_active=True,
+                )
+                revision = MeasurementUnitRevision.objects.using(database).create(
+                    measurement_unit_id=unit.pk,
+                    revision_number=1,
+                    name=name,
+                    symbol=symbol,
+                    to_base_factor=Decimal(factor),
+                    status="PUBLISHED",
+                    published_at=timezone.now(),
+                )
+                MeasurementUnit.objects.using(database).filter(pk=unit.pk).update(
+                    current_published_revision_id=revision.pk,
+                    last_revision_number=1,
+                )
+                sale_unit = MeasurementSaleUnit.objects.using(database).create(
+                    measurement_unit_id=unit.pk,
+                    is_active=True,
+                )
+                CommerceSaleUnit.objects.using(database).create(
+                    pk=sale_unit.pk,
+                    measurement_unit_id=unit.pk,
+                    is_active=(code != "mL"),
+                )
+                units[code] = unit
 
             source_rows = list(
                 CommerceSaleUnit.objects.using(database)
                 .order_by("pk")
                 .values_list("pk", "measurement_unit_id", "is_active")
             )
-            self.assertTrue(source_rows, "The historical Commerce SaleUnit source must be populated.")
+            self.assertEqual(len(source_rows), 4)
 
-            unit = MeasurementUnit.objects.using(database).get(code="g")
+            unit = MeasurementUnit.objects.using(database).get(pk=units["g"].pk)
             measurement_sale_unit = MeasurementSaleUnit.objects.using(database).get(
                 measurement_unit_id=unit.pk
             )
@@ -65,6 +111,9 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
             )
             self.assertEqual(measurement_sale_unit.pk, commerce_sale_unit.pk)
             self.assertIsNotNone(unit.current_published_revision_id)
+            inactive_unit = MeasurementUnit.objects.using(database).get(
+                pk=units["mL"].pk
+            )
 
             category = Category.objects.using(database).create()
             category_revision = CategoryRevision.objects.using(database).create(
