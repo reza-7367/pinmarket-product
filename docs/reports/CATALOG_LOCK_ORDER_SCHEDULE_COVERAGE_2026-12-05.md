@@ -341,3 +341,12 @@ This creates a source-proven candidate wait cycle for direct DML against an exis
 **Required next focused batch:** a forward-only migration after 0048 must redefine both `catalog_attribute_value_choice_cardinality_guard_fn()` and `catalog_attribute_value_choice_integrity_guard_fn()` to acquire CategoryRevision → ProductRevision → dependent owner revision → AttributeValue, with parent-pin revalidation. Add one independent-connection PostgreSQL 18 schedule for MODEL-scope direct INSERT into AttributeValueChoice; source-review PRODUCT, VARIANT, and DELETE branches. No code/test was changed or run during this read-only audit.
 
 The existing 12-row matrix remains unchanged. This is an additional direct-DML blocker outside the service-level row schedules. C8.1 remains **OPEN / BLOCKING**; C8.2 remains blocked.
+
+
+### 10.1. Correction and focused proof — 2026-12-05
+
+The AttributeValueChoice trigger inversion described above was corrected by migration 0049, which redefines both the cardinality and integrity trigger functions to lock/revalidate CategoryRevision → ProductRevision → dependent Model/Variant revision → AttributeValue. The cardinality trigger no longer locks the value row first. Existing choice validation and trigger attachments are retained.
+
+**PASS:** `catalog.test_attribute_trigger_lock_order.CatalogAttributeTriggerLockOrderTests.test_direct_model_choice_insert_obeys_parent_first_lock_order` — GitHub Actions run [#33](https://github.com/reza-7367/pinmarket-product/actions/runs/47562430745), tested isolated commit `b8612055aaec9b1ddf7fed9a42b408d5801f6904`; PostgreSQL 18.6 / PostGIS 3.6.4; **1 test, 4.256s, OK**. Django checks and `makemigrations --check --dry-run` passed; non-fatal GDAL 3.8.4 `gis.W001` remained. Full Catalog/Measurement regression and Full Suite were skipped.
+
+The exact migration/test blobs from the tested commit (`256809c6c775c0377ac81cae87f8a7100ee38cdd`, `def96b12ca7d9c02c643c0ee3b9d608e30383c79`) are integrated unchanged into `feature/f1-provisioning-installer`. Only MODEL-scope direct INSERT was executed; PRODUCT, VARIANT, and DELETE branches were source-reviewed. This closes this trigger finding at the focused tested scope, not the global C8.1 gate. The existing 12-row schedule matrix is unchanged. Other implicit FK/key-share/deferred/unique-index/sequence and actual Runtime privilege gates remain open. C8.1 remains **OPEN / BLOCKING**; C8.2 remains blocked.
