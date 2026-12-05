@@ -365,7 +365,11 @@ The provider-neutral logical decomposition for caller-owned UUIDv4 command ident
 
 ## 12.5 Protocol completion versus Recovery Gate readiness (PB-07)
 
-The explicit separation among ADVANCEMENT_COMPLETE, local projection completion, restore-evidence verification, one-time READINESS_AUTHORIZED, consumed ADMISSION_AUTHORIZED and separate Phase J ROLLOUT_APPROVED is specified in `F1_STAGE8_B9_PHASE_B_PROTOCOL_COMPLETION_VS_GATE_READINESS_v1.md`. PB-01's proposed state model is refined so READY means an unused authorization and ADMISSION_AUTHORIZED means one-time consumption at the authoritative execution boundary. This remains a proposed supplement pending independent reconciliation; PB-07 is NOT closed and the direct database-function enforcement dependency in PB-01 remains open.
+The explicit separation among ADVANCEMENT_COMPLETE, local projection completion, restore-evidence verification, one-time readiness authorization, activation reservation, lease issuance, DB lease activation, external ingress enablement and separate Phase J ROLLOUT_APPROVED is specified in `F1_STAGE8_B9_PHASE_B_PROTOCOL_COMPLETION_VS_GATE_READINESS_v1.md`. The receipt-driven activation sequence is not a distributed atomic transaction; partial/unknown outcomes remain closed. PB-07 remains OPEN pending restore-safe target identity and Gate lease trust resolution.
+
+## 12.6 PB-01 adversarial admission-fence review
+
+The architecture-lead adversarial review `F1_STAGE8_B9_PHASE_B_PB01_ADMISSION_FENCE_ADVERSARIAL_REVIEW_v1.md` evaluates the proposed Gate-only DB identity, GateAdmissionLease and L0 barrier against Stage 5, P3, PB-03 and PB-07. It records six blocking items: restore-safe live-target identity and anti-rollback; receipt-driven cross-domain activation; independent Gate lease trust; lease scope/replay semantics; separate least-privilege DB execution/control capabilities; and L0 close/failover/lock-order proof. The candidate is not approved and PB-01 remains OPEN.
 
 ## 13. Phase B exit criteria
 
@@ -375,12 +379,15 @@ Phase B may be marked design-complete only when:
 - every cross-domain operation has authenticated request/response and durable lookup semantics;
 - all state transitions, crash points, unknown outcomes and retry paths are specified;
 - transaction boundaries and durability acknowledgements are explicit;
+- Gate readiness activation across external Gate and Product PostgreSQL has a receipt-driven, fail-closed protocol with no assumed distributed atomicity;
+- live target identity and Gate trust/generation are proven independently of restorable Product DB state;
+- Gate execution/control identities and L0 lock/failover semantics are fully specified and reconciled with Stage 5/P3;
 - revocation ordering remains consistent with DM-108/DM-110;
 - the 2-of-2 rule, independent failure domains and Root/ERA separation remain intact;
 - each invariant maps to one or more reproducible tests;
 - all implementation/provider/operational selections remain visibly gated rather than guessed;
 - an independent design review finds no conflict with the approved contracts.
 
-**Cross-contract review:** `F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md` records one internal consistency pass across PB-01…PB-07 and identifies the remaining direct database admission/P3 lock-order and independent-review blockers. It is not an independent sign-off.
+**Cross-contract review:** `F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md` records internal reconciliation across PB-01…PB-07. The PB-01 adversarial review records six concrete blocking gaps. Neither document is independent security sign-off.
 
 **Current status:** This document supplies the first consolidated implementation-level decomposition. The 2026-12-05 design review recorded blocking completeness findings PB-01…PB-07 in `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md`. Phase B is NOT CLOSED until those interface/state/evidence contracts are completed and independently reconciled against DM-108…DM-115. This does not authorize Phase C/D or change B9 status. B9 remains OPEN and the Feature Flag remains OFF.
