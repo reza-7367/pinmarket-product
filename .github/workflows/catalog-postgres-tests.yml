@@ -14,6 +14,11 @@ on:
         required: false
         type: string
         default: "catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests"
+  push:
+    branches:
+      - "catalog-test-run/**"
+    paths:
+      - ".github/catalog-test-trigger.txt"
 
 permissions:
   contents: read
@@ -132,15 +137,18 @@ jobs:
       - name: Check migration files without changing the database
         run: python "$RUNNER_TEMP/pinmarket_ci_django.py" makemigrations --check --dry-run
       - name: Run targeted tests
-        if: github.event_name == 'workflow_dispatch' && inputs.test_scope == 'targeted'
+        if: (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'targeted') || github.event_name == 'push'
         shell: bash
         env:
           DISPATCH_MODULES: ${{ inputs.test_modules }}
         run: |
           set -euo pipefail
           MODULES="$DISPATCH_MODULES"
+          if [[ -z "$MODULES" && -f ".github/catalog-test-trigger.txt" ]]; then
+            MODULES="$(tr '\n' ' ' < .github/catalog-test-trigger.txt)"
+          fi
           if [[ -z "$MODULES" ]]; then
-            echo "No targeted test labels were supplied in the manual workflow inputs." >&2
+            echo "No targeted test labels were supplied." >&2
             exit 2
           fi
           read -r -a TEST_LABELS <<< "$MODULES"
