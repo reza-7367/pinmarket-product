@@ -41,7 +41,7 @@ from catalog.services.relationships import create_product_relationship_revision
 from catalog.services.publication import create_catalog_publication_group, publish_catalog_publication_group
 from catalog.services.review import submit_catalog_revision
 from catalog.test_helpers import ensure_test_catalog_permissions, publish_revision_for_test, publish_revisions_for_test
-from measurement.models import SaleUnit
+from catalog.models import SaleUnit
 
 
 User = get_user_model()

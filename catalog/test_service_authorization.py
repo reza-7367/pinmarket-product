@@ -64,7 +64,7 @@ class CatalogServiceAuthorizationTests(TestCase):
 
 
     def test_product_family_draft_identities_inherit_product_category_scope(self):
-        from measurement.models import SaleUnit
+        from catalog.models import SaleUnit
 
         product = create_product(category_id=self.scope_a.category_id, actor=self.editor)
         model = ProductModel.objects.create(product=product)
@@ -129,7 +129,7 @@ class CatalogServiceAuthorizationTests(TestCase):
 
     def test_variant_package_revision_inherits_parent_variant_category_scope(self):
         from catalog.models import Product, ProductRevision, ProductVariant, ProductVariantRevision, VariantPackage, VariantPackageRevision
-        from measurement.models import SaleUnit
+        from catalog.models import SaleUnit
 
         category_revision = CategoryRevision.objects.create(
             category_id=self.scope_b.category_id,

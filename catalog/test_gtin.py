@@ -18,7 +18,7 @@ from catalog.services import (
     cancel_gtin_change_request, request_gtin_assignment, request_gtin_correction, request_gtin_reassignment, request_gtin_revocation,
     create_package_type, create_variant_package, create_variant_package_revision,
 )
-from measurement.models import SaleUnit
+from catalog.models import SaleUnit
 
 
 class GTINWorkflowTests(TestCase):

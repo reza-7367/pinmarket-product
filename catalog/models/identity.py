@@ -3,6 +3,34 @@ from django.db import models
 from django.core.exceptions import ValidationError
 
 
+class SaleUnit(models.Model):
+    measurement_unit = models.OneToOneField(
+        "measurement.MeasurementUnit",
+        on_delete=models.PROTECT,
+        related_name="catalog_sale_unit",
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("measurement_unit__dimension__code", "measurement_unit__code")
+        verbose_name = "واحد فروش"
+        verbose_name_plural = "واحدهای فروش"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            original = type(self).objects.filter(pk=self.pk).values_list(
+                "measurement_unit_id", flat=True
+            ).first()
+            if original is not None and original != self.measurement_unit_id:
+                raise ValidationError(
+                    "هویت واحد اندازه‌گیریِ واحد فروش پس از ایجاد تغییرناپذیر است."
+                )
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.measurement_unit.code
+
+
 class CatalogIdentityLifecycleStatus(models.TextChoices):
     ACTIVE = "ACTIVE", "فعال"
     RETIRED = "RETIRED", "بازنشسته"
@@ -112,7 +140,7 @@ class ProductVariant(CatalogIdentityLifecycleMixin, models.Model):
         related_name="variants",
     )
     sale_unit = models.ForeignKey(
-        "commerce.SaleUnit",
+        "catalog.SaleUnit",
         on_delete=models.PROTECT,
         related_name="catalog_variants",
     )

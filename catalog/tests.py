@@ -11,7 +11,7 @@ from django.db import DatabaseError, IntegrityError, transaction
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 
-from measurement.models import SaleUnit
+from catalog.models import SaleUnit
 from .services import (
     create_attribute_choice,
     create_attribute_choice_revision,

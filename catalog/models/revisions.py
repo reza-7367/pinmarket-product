@@ -239,7 +239,7 @@ class ProductVariantRevision(ImmutablePublishedRevisionMixin):
         related_name="variant_revisions",
     )
     sale_unit = models.ForeignKey(
-        "measurement.SaleUnit",
+        "catalog.SaleUnit",
         on_delete=models.PROTECT,
         related_name="catalog_variant_revisions",
     )

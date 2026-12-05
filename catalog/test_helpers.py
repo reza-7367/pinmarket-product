@@ -23,7 +23,8 @@ from catalog.services.publication import (
     create_catalog_publication_group,
     publish_catalog_publication_group,
 )
-from measurement.models import MeasurementDimension, MeasurementUnit, SaleUnit
+from measurement.models import MeasurementDimension, MeasurementUnit
+from catalog.models import SaleUnit
 from measurement.services import create_measurement_unit, create_measurement_unit_revision, publish_measurement_unit_revision
 
 from catalog.services.review import (

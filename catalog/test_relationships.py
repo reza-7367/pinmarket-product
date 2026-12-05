@@ -26,7 +26,8 @@ from catalog.services.revisions import (
     create_product_revision, create_product_model_revision,
     create_product_variant, create_product_variant_revision,
 )
-from measurement.models import MeasurementDimension, SaleUnit
+from measurement.models import MeasurementDimension
+from catalog.models import SaleUnit
 from measurement.services import create_measurement_unit
 
 

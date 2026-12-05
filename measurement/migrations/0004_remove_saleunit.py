@@ -4,7 +4,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("catalog", "0045_productvariant_commerce_saleunit"),
+        ("catalog", "0046_catalog_owned_saleunit"),
         ("measurement", "0003_base_unit_transition_guard"),
     ]
 

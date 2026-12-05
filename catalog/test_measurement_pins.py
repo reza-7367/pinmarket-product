@@ -17,7 +17,8 @@ from catalog.models import (
     ProductVariantRevision,
 )
 from catalog.services import create_attribute_definition_revision, create_product_variant_revision
-from measurement.models import MeasurementUnit, SaleUnit
+from measurement.models import MeasurementUnit
+from catalog.models import SaleUnit
 from measurement.services import create_measurement_unit_revision, publish_measurement_unit_revision
 
 

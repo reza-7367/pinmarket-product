@@ -11,7 +11,7 @@ from catalog.models import (
     ProductVariantRevision, VariantPackage, VariantPackageRevision)
 from catalog.services import (
     create_package_type, create_variant_package, create_variant_package_revision)
-from measurement.models import SaleUnit
+from catalog.models import SaleUnit
 
 
 class VariantPackageTests(TestCase):

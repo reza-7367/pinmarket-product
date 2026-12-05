@@ -2,7 +2,9 @@ from decimal import Decimal
 
 from django.test import TestCase
 
-from .models import CommercialPackage, Inventory, InventoryMovement, SaleUnit, StoreOffer, StoreProduct
+from catalog.models import SaleUnit
+
+from .models import CommercialPackage, Inventory, InventoryMovement, StoreOffer, StoreProduct
 
 
 class CommerceModelContractTests(TestCase):

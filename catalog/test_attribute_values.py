@@ -24,7 +24,7 @@ from catalog.services import (
     create_product_model_revision, create_product_revision,
     create_product_variant, create_product_variant_revision,
     set_attribute_value, set_attribute_value_choices, validate_required_attribute_values)
-from measurement.models import SaleUnit
+from catalog.models import SaleUnit
 
 
 class TypedAttributeValueTests(TestCase):

@@ -39,7 +39,7 @@ from catalog.models import (
     VariantPackage,
     catalog_assignment_write,
     catalog_scope_write)
-from measurement.models import SaleUnit
+from catalog.models import SaleUnit
 from catalog.test_helpers import ensure_test_sale_unit
 
 from catalog.services.publication import (

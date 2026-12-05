@@ -1,6 +1,6 @@
 from django.contrib import admin, messages
 
-from .models import MeasurementDimension, MeasurementUnit, MeasurementUnitRevision, SaleUnit
+from .models import MeasurementDimension, MeasurementUnit, MeasurementUnitRevision
 from .services import create_measurement_unit_revision, publish_measurement_unit_revision
 
 
@@ -82,10 +82,3 @@ class MeasurementUnitRevisionAdmin(admin.ModelAdmin):
             f"{published} نسخه منتشر شد.",
             level=messages.SUCCESS,
         )
-
-
-@admin.register(SaleUnit)
-class SaleUnitAdmin(admin.ModelAdmin):
-    list_display = ("measurement_unit", "is_active")
-    list_filter = ("is_active",)
-    list_select_related = ("measurement_unit",)

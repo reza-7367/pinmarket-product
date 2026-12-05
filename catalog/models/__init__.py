@@ -1,6 +1,6 @@
 from .category_assignment import ProductCategoryAssignment
 from .category_transfer import ProductCategoryTransfer, ProductCategoryTransferDecision
-from .identity import AttributeChoice, AttributeDefinition, Brand, BrandAlias, Category, CatalogIdentityLifecycleMixin, CatalogIdentityLifecycleStatus, PackageType, Product, ProductModel, ProductVariant, VariantPackage
+from .identity import AttributeChoice, AttributeDefinition, Brand, BrandAlias, Category, CatalogIdentityLifecycleMixin, CatalogIdentityLifecycleStatus, PackageType, Product, ProductModel, ProductVariant, SaleUnit, VariantPackage
 from .revisions import (
     AttributeChoiceRevision, AttributeDefinitionRevision, BrandRevision, CategoryAttribute, MeasurementRevisionPinSource,
     CategoryAttributeChoice, CategoryRevision, ProductRevision, VariantPackageRevision,
@@ -20,7 +20,7 @@ __all__ = [
     "AttributeChoice", "AttributeChoiceRevision", "AttributeDefinition", "Brand", "BrandAlias", "BrandRevision",
     "AttributeDefinitionRevision", "MeasurementRevisionPinSource", "AttributeValueChoice", "Category", "CategoryAttribute", "CategoryAttributeChoice",
     "CategoryRevision", "Product", "ProductModel", "ProductVariant", "ProductRevision", "ProductModelRevision",
-    "ProductVariantRevision", "ProductAttributeValue", "PackageType", "VariantPackage", "VariantPackageRevision",
+    "ProductVariantRevision", "SaleUnit", "ProductAttributeValue", "PackageType", "VariantPackage", "VariantPackageRevision",
     "ProductModelAttributeValue", "ProductVariantAttributeValue", "GTINIdentifier", "GTINChangeRequest",
     "GTINAssignment", "GTINCurrentAssignment", "GTINChangeEvent",
     "ProductCategoryAssignment",
