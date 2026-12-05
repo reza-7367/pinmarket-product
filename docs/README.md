@@ -26,7 +26,7 @@ When documents differ, apply this order:
 
 A later file date alone does not supersede an earlier decision. Supersession must be explicit or supported by a later owner-approved decision, contract, or verified implementation.
 
-**Inventory ownership rule (2026-12-05):** DM-117 is binding: Inventory/InventoryMovement belong to the independent Inventory domain. **SaleUnit ownership rule (2026-12-05):** DM-118 is binding: the canonical Variant SaleUnit belongs to Catalog; Measurement owns generic unit definitions/conversion. Commerce and Inventory consume that contract. The current code migration remains pending. **Market requirement:** Retail B2C and Wholesale B2B use the same Catalog, Commerce, and Inventory domains; the B2B party/offer model remains a design gate.
+**Inventory ownership rule (2026-12-05):** DM-117 is binding: Inventory/InventoryMovement belong to the independent Inventory domain. **SaleUnit ownership rule (2026-12-05):** DM-118 is binding: the canonical Variant SaleUnit belongs to Catalog; Measurement owns generic unit definitions/conversion. Commerce and Inventory consume that contract. The ownership migration is implemented through Catalog 0047; local PostgreSQL verification is complete through 0046, while 0047 application, focused tests, and populated-data preservation proof remain pending. See the current checkpoint in status/CATALOG_IMPLEMENTATION_STATUS.md. **Market requirement:** Retail B2C and Wholesale B2B use the same Catalog, Commerce, and Inventory domains; the B2B party/offer model remains a design gate.
 
 ## Primary Catalog / Commerce / Inventory documents
 
