@@ -186,7 +186,8 @@ The local projection contains the current Gate state/generation and the minimum 
 
 The proposed logical order is:
 
-- **Phase 1 prelude — existing lock-free envelope/signature/key verification** remains unchanged and occurs before lock acquisition.\n- **L0 — Gate admission barrier:** acquire a transaction-scoped shared admission barrier and validate the current Gate projection/lease;
+- **Phase 1 prelude — existing lock-free envelope/signature/key verification** remains unchanged and occurs before lock acquisition.
+- **L0 — Gate admission barrier:** acquire a transaction-scoped shared admission barrier and validate the current Gate projection/lease;
 - **L1 — existing command + nonce advisory locks** in the already approved numeric order;
 - **L2 — existing key row FOR SHARE and signature/key re-verification;
 - **L3 — Category FOR UPDATE;
