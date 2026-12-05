@@ -82,3 +82,12 @@ Source-review the PRODUCT and VARIANT branches and the DELETE branch after the c
 This audit is limited to source and migration definitions. It is not a live PostgreSQL catalog inspection and does not establish the deployed database's actual trigger inventory, effective FK/key-share waits, deferred-constraint behavior, unique-index waits, sequence behavior, or effective privileges under a non-owner Runtime login.
 
 C8.1 remains **OPEN / BLOCKING**. The AttributeValueChoice trigger inversion is an additional direct-DML blocker. The existing C8.1 row matrix and all prior PASS evidence remain unchanged. Rows 6 and 12 remain blocked by their documented verifier/Runtime prerequisites. C8.2 must not start.
+
+
+## 7. Correction and focused verification follow-up — 2026-12-05
+
+The required correction was implemented in `catalog/migrations/0049_attribute_value_choice_trigger_lock_order.py`. Both the cardinality and integrity trigger functions now acquire/revalidate CategoryRevision → ProductRevision → dependent Model/Variant revision → AttributeValue. The cardinality trigger no longer locks the value row first. Existing trigger names and validation rules were preserved, and reverse SQL restores the prior function bodies.
+
+The targeted test `catalog.test_attribute_trigger_lock_order.CatalogAttributeTriggerLockOrderTests.test_direct_model_choice_insert_obeys_parent_first_lock_order` passed in GitHub Actions [run #33](https://github.com/reza-7367/pinmarket-product/actions/runs/47562430745), tested isolated commit `b8612055aaec9b1ddf7fed9a42b408d5801f6904`: PostgreSQL 18.6 / PostGIS 3.6.4, **1 test, 4.256s, OK**. Django checks and `makemigrations --check --dry-run` passed; the existing non-fatal GDAL 3.8.4 `gis.W001` warning remained. Full Catalog/Measurement regression and Full Suite were skipped.
+
+The tested migration and test blobs (`256809c6c775c0377ac81cae87f8a7100ee38cdd`, `def96b12ca7d9c02c643c0ee3b9d608e30383c79`) were integrated unchanged into active branch `feature/f1-provisioning-installer` (code integration commit `d58e3836349a3a2d32ff7a59ecc9df68264b80d4`). This proof executes MODEL-scope direct INSERT only. PRODUCT, VARIANT, and DELETE branches were source-reviewed, not separately scheduled. The finding is closed at this focused tested scope; the global C8.1 lock graph and Runtime/verifier gates remain open.
