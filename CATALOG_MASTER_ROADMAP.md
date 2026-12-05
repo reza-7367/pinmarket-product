@@ -9,7 +9,7 @@
 **Repository:** `reza-7367/pinmarket-product`  
 **Active work branch:** `feature/f1-provisioning-installer`  
 **Roadmap last reconciled:** 2026-12-05  
-**Latest evidence checkpoint (2026-12-05):** C8.1 focused PostgreSQL schedules are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`: rows 2/4/5/7/8/10/11 have passing execution evidence; rows 1/3/9 have scoped structural closure. The populated-data SaleUnit migration proof remains recorded in status/README.  
+**Latest evidence checkpoint (2026-12-05):** C8.1 focused PostgreSQL schedules are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`: rows 2/4/5/7/8/10/11 have passing execution evidence; rows 1/3/9 have scoped structural closure. A supplemental direct-DML attribute-trigger lock-order proof passed in Actions run `47561078279` after Catalog migration 0048. The populated-data SaleUnit migration proof remains recorded in status/README.  
 **Current high-level disposition:** C8.1 remains OPEN / BLOCKING on the global actual-schema lock/wait graph, direct-DML dispositions, signed verifier integration and effective non-owner Runtime privileges; rows 6/12 remain blocked. C8.2 must not start. F1 Stage 8/B9 also remains OPEN; Catalog is not yet an end-to-end production/release-complete product.
 
 ---
@@ -855,3 +855,14 @@ The Catalog PostgreSQL workflow now supports controlled push-triggered execution
 Django system checks and `makemigrations --check --dry-run` passed in these focused runs. The only warning was non-fatal `gis.W001` due to runner GDAL 3.8.4. Full Catalog/Measurement regression was intentionally skipped; no Full Suite was run. The four newly added race tests are integrated into the active branch.
 
 **C8.1 remains OPEN / BLOCKING.** Rows 6 and 12 remain blocked by their prerequisites. The global database-level FK/key-share/deferred/trigger/unique-index wait graph, direct-DML dispositions, signed verifier integration and actual non-owner Runtime effective-grant proof are not yet closed. C8.2 remains blocked. Next work should address the remaining database/Runtime gates, not repeat the passed service-level schedules.
+
+
+## 2026-12-05 — C8.1 direct-DML attribute-value trigger lock-order proof
+
+**Source finding:** Catalog migration 0043's typed attribute-value guard acquired owner/Product revision locks through a joined `FOR UPDATE OF` query and then acquired the CategoryRevision lock. The supported service path in `catalog/services/attribute_values.py::_lock_attribute_owner_revision_chain()` and the publication priority use the parent-first order CategoryRevision → ProductRevision → dependent ModelRevision/VariantRevision. The trigger did not explicitly encode that same sequential order for direct INSERT/UPDATE/DELETE paths, leaving a potential lock-order inversion outside the service path.
+
+**Correction:** Catalog migration 0048 redefines the existing guard function. It discovers the parent IDs without retaining row locks, then locks CategoryRevision → ProductRevision → the dependent owner revision, and revalidates the parent/category pins after locking. The same ordered protocol is applied to PRODUCT, MODEL, and VARIANT value tables. No existing migration was rewritten.
+
+**Focused validation:** `catalog.test_attribute_trigger_lock_order.CatalogAttributeTriggerLockOrderTests.test_direct_model_value_insert_obeys_publication_parent_to_child_lock_order` passed on PostgreSQL 18.6 / PostGIS 3.6.4 in GitHub Actions run [47561078279](https://github.com/reza-7367/pinmarket-product/actions/runs/47561078279), tested commit `816bb9c19f6ce6e858623a2ecc1fbae5a589350b`: **1 test, OK**. Django checks and `makemigrations --check --dry-run` passed. Full Catalog/Measurement regression and Full Suite were skipped. The runner emitted the existing non-fatal GDAL 3.8.4 `gis.W001` warning.
+
+**Evidence boundary:** The new schedule directly exercises MODEL-scope direct DML against the ProductRevision → ModelRevision lock prefix. PRODUCT and VARIANT trigger branches were aligned by the same migration and source-reviewed, but were not each given a separate two-connection schedule. This proof does not close FK/key-share/deferred checks, other triggers, unique-index waits, sequences, direct-DML privilege dispositions, or actual non-owner Runtime privileges. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked.
