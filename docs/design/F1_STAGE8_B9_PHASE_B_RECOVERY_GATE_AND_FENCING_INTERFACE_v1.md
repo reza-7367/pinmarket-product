@@ -327,7 +327,11 @@ All tests run only in a disposable isolated environment with synthetic identitie
 15. Protocol COMPLETE without separate readiness authorization never opens ingress.
 16. Gate restart, failover, loss of one control-plane dependency and unavailable independent trust state all fail closed.
 17. Audit proves every state transition, close generation, transaction disposition and readiness consumption without exposing secrets or sensitive payloads.
-18. Direct SQL invocation of `catalog_security.consume_signed_command(bytea,bytea)` as `pinmarket_runtime` races with Gate closure and a concurrent P3 `revoke_catalog_role`; every command is either admitted before the close linearization point and included in the quiescence proof, or rejected after it, with no deadlock, stale admission or partial writes.
+18. Direct invocation of the versioned signed-command function using the Gate ingress execution principal races with Gate closure and a concurrent P3 `revoke_catalog_role`; every command is either admitted before the close linearization point and included in the quiescence proof, or rejected after it, with no deadlock, stale admission or partial writes.
+19. The application `pinmarket_runtime` principal cannot EXECUTE the signed-command function or any Gate-control procedure; the Gate-control principal cannot execute signed Product commands; the lease signer cannot write Product data.
+20. A correctly signed stale lease, restored local OPEN projection, restored old trust pin, old target identity and old Gate generation are each rejected. Tests must include restore into both the same logical target and a replacement target.
+21. Every readiness activation boundary is fault-injected before/after durable commit; partial states remain non-admitting and retries reconcile by the original IDs.
+22. Lease replay, concurrent reuse, wrong command/target/purpose, expired or revoked lease, and lease rotation/revocation races are rejected or handled exactly as the reviewed lease-scope contract specifies.
 
 ## 9. Phase B exit evidence for PB-01
 
@@ -337,7 +341,9 @@ PB-01 may be considered design-complete only when:
 - the close linearization point and admission serialization contract are unambiguous;
 - the transaction lifecycle source and complete admission-set proof are defined;
 - stale-worker fencing and commit/abort terminal evidence are specified;
-- the one-time readiness binding and invalidation semantics are reconciled with DM-108 and DM-116;
+- the one-time readiness binding, receipt-driven activation and invalidation semantics are reconciled with DM-108 and DM-116;
+- restore-safe live-target identity and current Gate trust/generation are independently verifiable outside the Product DB restore domain;
+- Gate execution, Gate control and Gate lease-signing principals have separate least-privilege contracts and no application Runtime bypass;
 - the acceptance tests map to the actual P3 concurrency/lock-order implementation boundary, including the direct Runtime function and concurrent role revocation, without assuming a particular technology;
 - independent review confirms no contradiction with DM-108, DM-110, DM-113 and DM-115.
 
