@@ -2,7 +2,7 @@
 
 **Repository:** `reza-7367/pinmarket-product`  
 **Branch:** `feature/f1-provisioning-installer`  
-**Status:** RESOLVED — binding target ownership established by DM-118; code migration remains pending  
+**Status:** RESOLVED — DM-118 implemented; focused populated-data migration proof passed in PostgreSQL 18 CI  
 **Date:** 2026-12-05  
 **Authority:** [DM-118 — Catalog Ownership of the Canonical Variant SaleUnit](DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md)
 
@@ -144,6 +144,6 @@ The implementation gate described above has been completed at source level on fe
 
 **Local evidence observed:** the user's PostgreSQL database has Catalog through 0046, Commerce through 0003, and Measurement through 0004 applied. catalog_saleunit exists, both old SaleUnit tables are absent, both Variant foreign keys point to Catalog and are validated, and the revision guard function references catalog_saleunit with no legacy measurement_saleunit reference.
 
-**Verification still open:** Catalog 0047 has not yet been shown applied locally; focused PostgreSQL tests have not yet run; and populated pre-transfer data preservation has not yet been demonstrated. The local database was fresh/empty. Do not describe the migration as fully data-preservation-verified until that separate populated-data proof exists.
+**Verification update — 2026-12-05:** GitHub Actions run [47520868595](https://github.com/reza-7367/pinmarket-product/actions/runs/47520868595), commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a`, passed the focused `catalog.test_saleunit_ownership_migration` test on PostgreSQL 18 (1/1). The test exercises the populated canonical registry, verifies exact full-table equality after forward transfer, preserves IDs, MeasurementUnit links and active flags, checks both Variant foreign keys and the exact MeasurementUnitRevision pin, and verifies rollback restoration of Commerce and Measurement SaleUnit rows and references.
 
-The historical audit findings above remain valid as a record of what was found at audit time; this addendum supersedes their required/pending implementation status. See ../status/CATALOG_IMPLEMENTATION_STATUS.md for the live checkpoint.
+This closes the populated-data migration proof gate. It is targeted CI evidence only; it is not a Full Suite run or production deployment. The separate focused Catalog/Measurement regression batch remains a milestone-level follow-up. The historical audit findings above remain valid as a record of what was found at audit time; this addendum supersedes their required/pending implementation status. See ../status/CATALOG_IMPLEMENTATION_STATUS.md for the live checkpoint.
