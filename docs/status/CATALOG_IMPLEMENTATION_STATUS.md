@@ -2138,9 +2138,9 @@ This is limited to the Django service-level schedule. FK/deferred checks, trigge
 
 **Disposition: PASS —** the exact independent-connection race `ProductRelationshipConcurrencyTests.test_relationship_edit_and_entity_scope_creation_serialize_on_relationship_identity` passed in Actions run #22 on PostgreSQL 18.6 / PostGIS 3.6.4 (1 test, 2.595s). The Scope worker waited on `catalog_productrelationship`; both operations completed and exactly one ENTITY Scope and one Scope-created Audit/Outbox event existed. Preserve this test; do not duplicate it.
 
-Adjacent tests already exist: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and `test_relationship_edit_and_publication_do_not_invert_revision_identity_assignment` (the last is a different competing operation). No exact two-connection race test for editing a relationship while creating ENTITY Scope for that same relationship was found. Do not add a duplicate structural test. When a PostgreSQL runtime is available, run one focused PostgreSQL race test observing the Scope worker wait on the ProductRelationship row via `pg_stat_activity`; the owner's standing delegation already covers this narrow test;  no test was run during this review.
+The exact race was added and passed: `ProductRelationshipConcurrencyTests.test_relationship_edit_and_entity_scope_creation_serialize_on_relationship_identity` in Actions run #22 (1 test, 2.595s). It observed the Scope worker waiting on the ProductRelationship identity, then verified both operations completed and exactly one ENTITY Scope plus one Scope-created Audit/Outbox event existed. Preserve the test; do not duplicate it.
 
-C8.1 remains OPEN / BLOCKING. Database-level implicit waits and actual non-owner Runtime effective-grant proof remain open; C8.2 remains blocked.
+This closes only the specified application-service schedule. Database-level implicit waits and actual non-owner Runtime effective-grant proof remain open; C8.1 remains OPEN / BLOCKING and C8.2 remains blocked.
 
 
 ## C8.1 row-7 source reconciliation — existing Scope vs grant/revoke authority (2026-12-05)
@@ -2159,9 +2159,9 @@ Existing coverage:
 - `CatalogScopeAssignmentLockOrderTests.test_existing_scope_lookup_locks_scope_before_actor_assignment` holds a grant transaction's Scope lock, verifies the existing-Scope lookup waits on a PostgreSQL lock, then confirms both operations finish and one active grant exists.
 - `RevokeCatalogRoleLockOrderTests.test_self_revoke_of_lower_pk_assignment_does_not_deadlock` and `test_revoking_another_users_assignment_does_not_deadlock` cover revoke Assignment ordering, but neither combines revocation of the lookup actor's authority with a concurrent existing-Scope lookup.
 
-**Exact remaining test:** use independent PostgreSQL connections. Have an authorized administrator revoke an actor's `catalog.permission_manage` Assignment on an existing CATEGORY Scope, pausing after the revoke transaction has locked that Scope. Start `get_or_create_catalog_scope()` for the same existing Scope as the actor being revoked; confirm through `pg_stat_activity` that the lookup waits on `catalog_catalogscope`. Release the revocation. The lookup must then fail with `PermissionDenied`, the Assignment must be inactive, no Scope-created event may be appended, and both workers must terminate without deadlock. This is a focused semantic/revalidation proof, not a reason to add another generic Scope-before-Assignment test.
+**Executed test:** `CatalogScopeAssignmentLockOrderTests.test_revoking_scope_management_authority_blocks_waiting_existing_scope_lookup` passed in Actions run #24 (1 test, 1.211s). The lookup was observed waiting on `catalog_catalogscope`; after revocation committed, it raised `PermissionDenied`, the Assignment was inactive, no Scope-created event was appended, and both workers terminated.
 
-**Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action; test execution is therefore not available here despite the user's standing authorization to manage focused tests. No application code or test was changed.
+**Execution:** the exact race passed on PostgreSQL 18.6 / PostGIS 3.6.4. No production service, model, migration, SQL, grant, or deployment change was made.
 
 C8.1 remains OPEN / BLOCKING. This row does not close direct-SQL behavior, FK/deferred checks, trigger-acquired locks, unique-index waits, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
 
@@ -2177,11 +2177,11 @@ Read-only source/test review on the active branch:
 - `test_concurrent_category_scope_inserts_wait_then_unique_index_rejects_duplicate` separately proves that concurrent direct Scope inserts wait on the unique-index conflict and leave one row. It is a low-level uniqueness test, not the service-level two-actor authority race.
 - Row 7's proposed revoke-vs-existing-Scope lookup covers an already-existing Scope. It does not cover the second actor losing a concurrent first-creation race and then attempting to use the winner's Scope.
 
-**Exact remaining test:** use independent PostgreSQL connections and two initially authorized actors for one new CATEGORY Scope. Pause the winning service call immediately after it has locked the target Category; start the second actor's service call and confirm via `pg_stat_activity` that it waits on `catalog_category`. While the loser is waiting, an authorized third operation revokes the loser's `catalog.permission_manage` Assignment (for example, its GLOBAL ADMIN Assignment), then commits. Release the winner. The winner must create exactly one Scope; after the Category wait resolves, the loser must re-read the existing Scope's authority and raise `PermissionDenied`, not return the winner's Scope. Assert the revoked Assignment is inactive, exactly one Scope and one Scope-created event exist, and all workers terminate without deadlock.
+**Executed test:** `CatalogScopeAssignmentLockOrderTests.test_scope_creation_loser_is_denied_after_authority_revocation` passed in Actions run #25 (1 test, 2.069s). It observed the loser waiting on `catalog_category`; after the winner committed and the loser's authority was revoked, the loser was denied. Exactly one Scope and one creation event remained.
 
 The existing Category identity lock means the service-level loser waits on the target identity before reaching the unique Scope row; do not misdescribe this as a service worker waiting on the unique index. The direct-insert test remains the separate unique-index proof.
 
-**Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action. No application code or test was changed.
+**Execution:** the exact combined service-level race passed on PostgreSQL 18.6 / PostGIS 3.6.4. The separate direct-insert test remains the low-level unique-index proof.
 
 C8.1 remains OPEN / BLOCKING. This row does not close database-level FK/deferred/trigger waits, other unique-index conflicts, direct SQL, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
 
@@ -2198,14 +2198,14 @@ Read-only source/test review on the active branch:
 - `remove_catalog_media_usage()`: locks owner revision → `catalog.media_manage` Assignment → CatalogMediaUsage row, then deletes the Usage. It does not explicitly lock the Asset or Derivative. The existing `CatalogMediaUsageLockOrderConcurrencyTests.test_media_removal_and_publication_do_not_invert_owner_assignment_locks` covers the distinct removal-vs-publication owner/Assignment schedule and asserts the removal is rejected after review freezes the owner while publication succeeds.
 - A same-Asset rights-review-vs-removal schedule is not a valid pair of successful service operations: a removable Usage can only have been attached to a READY/APPROVED Asset, while rights review accepts only QUARANTINED/PENDING Assets. Do not add an artificial successful-operation race for those mutually exclusive states.
 
-**Exact remaining test:** add two deterministic independent-connection PostgreSQL interleavings for rights review vs attach of the same quarantined Asset and its derivative:
+**Executed tests:** `CatalogMediaUsageLockOrderConcurrencyTests.test_rights_review_wins_then_waiting_media_attach_succeeds` and `test_media_attach_wins_then_waiting_rights_review_rejects_attach` passed in Actions run #28 (2 tests, 7.370s). Both observed a real wait on `media_assets_mediaasset`; review-first ended READY/APPROVED with one Usage referencing the exact Asset/Derivative, while attach-first created no Usage during QUARANTINED/PENDING and then review succeeded.
 
 1. **Rights review wins:** hold the Asset lock in the review worker after it is acquired; start attach and confirm it waits on the Asset row. Release review; it commits READY/APPROVED, after which attach must succeed and create exactly one Usage referencing that Asset and its Derivative.
 2. **Attach reaches Asset first:** hold the Asset lock in the attach worker; start rights review and confirm it waits. Release attach; because the Asset is still QUARANTINED/PENDING, attach must reject without creating Usage; review then succeeds and transitions the Asset to READY/APPROVED.
 
 Assert final Asset status/rights status, Usage presence or absence, exact Asset/Derivative references, expected rights-review and Usage Audit/Outbox effects where applicable, real PostgreSQL lock waiting, worker termination, and no deadlock. Do not add another remove/publication test or an invalid review-vs-removal success schedule.
 
-**Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action. No application code or test was changed.
+**Execution:** both valid same-Asset service interleavings passed on PostgreSQL 18.6 / PostGIS 3.6.4. The existing removal-vs-publication test remains preserved; no invalid review-vs-removal success race was added.
 
 C8.1 remains OPEN / BLOCKING. This row does not close database-trigger/FK/unique-index waits, direct SQL, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
 
