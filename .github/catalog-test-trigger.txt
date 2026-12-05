@@ -1,3 +1,3 @@
-# row 11: two deterministic media lock-winner orders
+# row 11 rerun after worker connection import fix
 catalog.test_media.CatalogMediaUsageLockOrderConcurrencyTests.test_rights_review_wins_then_waiting_media_attach_succeeds
 catalog.test_media.CatalogMediaUsageLockOrderConcurrencyTests.test_media_attach_wins_then_waiting_rights_review_rejects_attach
