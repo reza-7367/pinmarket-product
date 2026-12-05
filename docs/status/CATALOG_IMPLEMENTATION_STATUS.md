@@ -20,6 +20,17 @@ Django checks and makemigrations --check --dry-run passed in the focused runs. T
 
 **Next work:** continue read-only actual-schema database lock-graph reconciliation, then the Runtime effective-privilege proof. Reuse existing passing tests; do not repeat them. Do not start C8.2 Category Transfer implementation until C8.1 and verifier/Scope/bootstrap prerequisites are closed. This checkpoint supersedes older interim notes in this document that describe these focused schedules as pending or unexecuted.
 
+## 2026-12-05 — C8.1 direct-DML attribute-value trigger lock-order proof
+
+**Source finding:** Catalog migration 0043's typed attribute-value guard acquired owner/Product revision locks through a joined `FOR UPDATE OF` query and then acquired the CategoryRevision lock. The supported service path in `catalog/services/attribute_values.py::_lock_attribute_owner_revision_chain()` and the publication priority use the parent-first order CategoryRevision → ProductRevision → dependent ModelRevision/VariantRevision. The trigger did not explicitly encode that same sequential order for direct INSERT/UPDATE/DELETE paths, leaving a potential lock-order inversion outside the service path.
+
+**Correction:** Catalog migration 0048 redefines the existing guard function. It discovers the parent IDs without retaining row locks, then locks CategoryRevision → ProductRevision → the dependent owner revision, and revalidates the parent/category pins after locking. The same ordered protocol is applied to PRODUCT, MODEL, and VARIANT value tables. No existing migration was rewritten.
+
+**Focused validation:** `catalog.test_attribute_trigger_lock_order.CatalogAttributeTriggerLockOrderTests.test_direct_model_value_insert_obeys_publication_parent_to_child_lock_order` passed on PostgreSQL 18.6 / PostGIS 3.6.4 in GitHub Actions run [47561078279](https://github.com/reza-7367/pinmarket-product/actions/runs/47561078279), tested commit `816bb9c19f6ce6e858623a2ecc1fbae5a589350b`: **1 test, OK**. Django checks and `makemigrations --check --dry-run` passed. Full Catalog/Measurement regression and Full Suite were skipped. The runner emitted the existing non-fatal GDAL 3.8.4 `gis.W001` warning.
+
+**Evidence boundary:** The new schedule directly exercises MODEL-scope direct DML against the ProductRevision → ModelRevision lock prefix. PRODUCT and VARIANT trigger branches were aligned by the same migration and source-reviewed, but were not each given a separate two-connection schedule. This proof does not close FK/key-share/deferred checks, other triggers, unique-index waits, sequences, direct-DML privilege dispositions, or actual non-owner Runtime privileges. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked.
+
+
 ---
 
 ## Current SaleUnit implementation checkpoint — 2026-12-05
