@@ -26,7 +26,7 @@ When documents differ, apply this order:
 
 A later file date alone does not supersede an earlier decision. Supersession must be explicit or supported by a later owner-approved decision, contract, or verified implementation.
 
-**Inventory ownership rule (2026-12-05):** DM-117 is the binding owner-approved decision. Any older or archived document that assigns Inventory/InventoryMovement to Commerce is superseded for that ownership scope only. Such historical documents remain evidence, not implementation authority.
+**Inventory ownership rule (2026-12-05):** DM-117 is binding: Inventory/InventoryMovement belong to the independent Inventory domain. **SaleUnit ownership rule (2026-12-05):** DM-118 is binding: the canonical Variant SaleUnit belongs to Catalog; Measurement owns generic unit definitions/conversion. Commerce and Inventory consume that contract. The current code migration remains pending. **Market requirement:** Retail B2C and Wholesale B2B use the same Catalog, Commerce, and Inventory domains; the B2B party/offer model remains a design gate.
 
 ## Primary Catalog / Commerce / Inventory documents
 
@@ -41,6 +41,7 @@ A later file date alone does not supersede an earlier decision. Supersession mus
 ### Decisions
 - [Catalog/Commerce decision register](decisions/CATALOG_COMMERCE_DECISION_REGISTER.md)
 - [DM-117 — Inventory as an Independent Modular Domain](decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md)
+- [DM-118 — Catalog-owned canonical Variant SaleUnit](decisions/DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md)
 - [Catalog identity and category authority](decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md)
 - [SaleUnit ownership reconciliation](decisions/CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md)
 
