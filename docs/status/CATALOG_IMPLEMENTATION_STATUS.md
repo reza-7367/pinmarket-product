@@ -6,6 +6,22 @@
 **Last updated:** 2026-12-05  
 **Purpose:** Durable handoff record. This file distinguishes implemented work, locally verified results, and pending work. Git commits and migrations remain the source of truth for code changes.
 
+**Current C8.1 execution checkpoint — 2026-12-05 (active branch HEAD before this documentation reconciliation: 855fc6430ddbc2a78a3ec4b3e04e2834d64a7a80)**
+
+C8.1 remains **OPEN / BLOCKING**. Focused PostgreSQL 18.6 / PostGIS 3.6.4 evidence:
+
+- **PASS:** schedule rows 2, 4, 5, 7, 8 and 11, with exact runs #18, #19, #22, #24, #25 and #28.
+- **PASS:** row 10, three same-ReviewRequest schedules in Actions run #16 (47545642030).
+- **CLOSED by scoped structural proof:** rows 1, 3 and 9. These are limited application-service proofs, not global database lock-graph closure.
+- **BLOCKED:** rows 6 and 12 pending the Category Transfer/verifier/Runtime prerequisites.
+- **Still OPEN:** actual-schema FK/key-share/deferred-constraint, trigger, unique-index and sequence wait graph; direct-DML dispositions; signed verifier integration; and effective privileges under an actual non-owner Runtime login.
+
+Django checks and makemigrations --check --dry-run passed in the focused runs. The non-fatal gis.W001 warning from runner GDAL 3.8.4 remains. Full Catalog/Measurement regression and Full Suite were intentionally not run for these focused schedules.
+
+**Next work:** continue read-only actual-schema database lock-graph reconciliation, then the Runtime effective-privilege proof. Reuse existing passing tests; do not repeat them. Do not start C8.2 Category Transfer implementation until C8.1 and verifier/Scope/bootstrap prerequisites are closed. This checkpoint supersedes older interim notes in this document that describe these focused schedules as pending or unexecuted.
+
+---
+
 ## Current SaleUnit implementation checkpoint — 2026-12-05
 
 **DM-118 implementation: code migration and populated-data CI proof completed for the focused migration test.** This is the live checkpoint and supersedes older pending-SaleUnit statements and checkpoints later in this historical status file where they conflict.
@@ -61,7 +77,7 @@ No model, migration, runtime code, tests, database, or GitHub Actions were chang
 
 ### Global lock graph and Runtime privilege boundary
 
-The required PostgreSQL two-connection schedule list has now been reconciled against the current test source. See `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md` for the 12-row coverage matrix, existing test names, partial/open gaps, and recommended non-duplicative test batch. This is a source inventory only; no test was run for this reconciliation.
+The required PostgreSQL two-connection schedule list has been reconciled and subsequently updated with focused execution evidence. See `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md` for the 12-row matrix and exact CI runs. The earlier statement that no test was run describes the initial source-inventory review only; it is superseded by the focused execution checkpoint at the top of this status file.
 
 - Service-level lock-order corrections, including deterministic multi-object Assignment locking, have PostgreSQL regression evidence. Run 45010691417 passed the full Catalog/Measurement regression on tested source commit `e13121e4353d8421f94d1bb30bd0d0e75d4e4773`; this is evidence for that tested code baseline, not proof that the complete database lock graph is closed.
 - The static migration/trigger inventory covers the Catalog and Measurement migration families. The lock-order plan still identifies trigger-acquired owner locks, FK/deferred constraints, unique-index conflicts, sequence privileges, and direct-SQL child-first lock paths that require actual-schema/effective-privilege and adversarial concurrency proof.
