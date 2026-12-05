@@ -98,3 +98,21 @@ For the same ReviewRequest, decision/withdrawal and group creation serialize on 
 ### Evidence boundary
 
 These are static conclusions from current source and test inventory, not fresh runtime/concurrency test results. C8.1 remains OPEN / BLOCKING; actual non-owner Runtime privilege matrix, signed verifier integration, trigger/FK/unique-index wait graph, and remaining uncovered schedules are not closed by this review.
+
+
+## 8. C8.1 row-10 PostgreSQL race tests implemented (2026-12-05)
+
+**Code change:** catalog/test_review_workflow.py now contains CatalogReviewPublicationRaceConcurrencyTests with three PostgreSQL-only independent-connection schedules:
+
+1. DECIDE obtains the ReviewRequest lock first; group creation demonstrably waits, then succeeds after approval.
+2. Group creation obtains the lock first while the request is IN_REVIEW; it rejects, then the waiting decision approves.
+3. WITHDRAW obtains the lock first; group creation demonstrably waits, then rejects the committed WITHDRAWN request.
+
+The tests use separate worker connections, bounded lock_timeout, a test-only QuerySet wrapper that pauses only after the first worker has obtained the row lock, and pg_stat_activity to verify that the competing SQL statement actually waits on a PostgreSQL Lock for catalog_catalogreviewrequest. They assert final request/decision/group/member state, worker termination, and exact Audit/Outbox pairing through event UUID and payload.audit_event_id linkage. No production service, model, migration, SQL, grant, or event contract was changed.
+
+**Validation status: IMPLEMENTED — RUNTIME TESTS NOT YET RUN.** This session has no checked-out repository/PostgreSQL test runtime, and the available GitHub connection exposes repository read/write operations but no workflow-dispatch action. Therefore no test pass is claimed. The focused class still requires execution on PostgreSQL:
+python manage.py test catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests
+
+**Row disposition:** row 9 remains CLOSED by structural proof, scoped to the member-order inversion. Row 10 is IMPLEMENTED / AWAITING POSTGRESQL EXECUTION; it is not closed until all three tests pass. C8.1 remains OPEN / BLOCKING. Actual non-owner Runtime privileges, real-schema signed verifier integration, and the global trigger/FK/unique-index wait graph remain outstanding. C8.2 remains blocked.
+
+**Source commit:** 4695155f3e6341297f9fb00c4194acd488de6e79 (test file; preceding same-file implementation commits: cbd75f1c879e793b12b22ced6a5de912c67e0433, 5e9266e853296c271be1c7fee980d7803094599c).
