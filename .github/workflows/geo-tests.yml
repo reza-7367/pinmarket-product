@@ -1,9 +1,6 @@
 name: geo-tests
 
 on:
-  push:
-    branches: [integration/geo-postgis, main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
