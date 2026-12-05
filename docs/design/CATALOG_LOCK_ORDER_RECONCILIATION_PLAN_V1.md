@@ -737,3 +737,29 @@ Assert final Asset status/rights status, Usage presence or absence, exact Asset/
 **Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action. No application code or test was changed.
 
 C8.1 remains OPEN / BLOCKING. This row does not close database-trigger/FK/unique-index waits, direct SQL, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
+
+
+## C8.1 rows 2–3 reconciliation — VariantPackage schedules (2026-12-05)
+
+### Row 2 — VariantPackage creation vs Product-family publication
+
+**Disposition: PRESENT — exact independent-connection PostgreSQL race test exists; fresh execution evidence on the current branch is pending.**
+
+The current branch contains `catalog/test_publication.py::CatalogPublicationConcurrencyTests.test_concurrent_variant_package_creation_and_publication_do_not_invert_identity_assignment` (method name verified in the fetched source; its containing class should be confirmed from the current full test file before invoking it). The test uses separate worker connections. It pauses publication after the Product → ProductModel → ProductVariant identity chain has been acquired, starts `create_variant_package()` for the same ProductVariant, observes the package creator waiting on a PostgreSQL Lock via `pg_stat_activity`, then releases publication and asserts both publication and package creation complete without either worker remaining alive. This is the exact row-2 schedule; do not add another test.
+
+No test was executed in this review. The current session has no checked-out PostgreSQL runtime and no GitHub Actions workflow-dispatch capability. The next available PostgreSQL validation should invoke this exact method only, not the whole publication module.
+
+### Row 3 — VariantPackageRevision creation vs ProductVariantRevision publication
+
+**Disposition: CLOSED — no valid service-level opposite-order shared-row schedule was found; preserve the existing structural test.**
+
+Source comparison:
+
+- `create_variant_package_revision()` reads the pinned `ProductVariantRevision` without a row lock because it must already be PUBLISHED and is immutable. It then locks the Product → ProductModel → ProductVariant identity chain, locks the `VariantPackage` identity, re-reads and validates the pin/owner association, locks the final edit-draft Assignment authority, and locks the PackageType before inserting a new revision.
+- ProductVariant publication locks its target DRAFT revision row(s) before the Product-family identity chain. The pinned PUBLISHED revision read by package-revision creation cannot be the target DRAFT revision being published: they are different immutable lifecycle states and rows. Creation therefore does not hold a lock on the revision row that publication needs.
+- VariantPackageRevision publication locks its already-existing target revision row(s), then the same Product-family identity chain, then the VariantPackage owner identity, and only later publish permission Assignments. Package-revision creation takes the shared Product-family identity chain before VariantPackage identity and final Assignment authority, so the shared mutable identity/Assignment prefix is aligned. A newly inserted package revision cannot simultaneously be an approved publication-group member because its ReviewRequest/group membership can only exist after the row has been created and submitted through the review lifecycle.
+- Publication does not lock PackageType in the reviewed validation path, so the PackageType lock acquired by revision creation has no reverse edge in this pairwise schedule.
+
+The existing `catalog/test_variant_packages.py::VariantPackageTests.test_package_revision_locks_identity_and_package_before_permission` verifies that the pinned immutable ProductVariantRevision is not row-locked and that identity/package locks precede final permission. It is a structural ordering test, not a concurrency test; a new race test is not justified because the proposed opposite-order shared revision lock does not exist under the service preconditions above.
+
+**Boundary:** row 3 is closed only for this application-service schedule. This does not prove implicit FK key-share/deferred waits, trigger-acquired locks, unique-index waits, direct SQL, or the actual non-owner Runtime privilege matrix. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. No application code or test was changed, and no test/workflow was run for this source review.
