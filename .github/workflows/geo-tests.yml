@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   geo:
-    name: geo tests (required)
+    name: geo tests (manual)
     runs-on: ubuntu-latest
     services:
       postgres:
