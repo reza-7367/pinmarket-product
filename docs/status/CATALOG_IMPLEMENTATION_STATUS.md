@@ -2083,3 +2083,20 @@ No production code, service lock order, model, migration, SQL, event contract, r
 python manage.py test catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests
 
 Do not claim row 10 closed until that command passes. Row 9 remains CLOSED by structural proof, limited to publication member-order inversion. C8.1 remains OPEN/BLOCKING because actual non-owner Runtime grants, signed verifier integration, global trigger/FK/unique-index wait graph, and remaining uncovered schedules are still open. C8.2 Category Transfer remains blocked.
+
+
+## C8.1 row-10 PostgreSQL verification — 2026-12-05
+
+**Status update: row 10 CLOSED for the specified same-ReviewRequest schedules; C8.1 remains OPEN / BLOCKING.**
+
+The three `CatalogReviewPublicationRaceConcurrencyTests` introduced in `catalog/test_review_workflow.py` have passed on PostgreSQL 18.6. GitHub Actions run [47545642030](https://github.com/reza-7367/pinmarket-product/actions/runs/47545642030) checked out commit `e006f0aade3b29498dadf449bdedc0cea025471f` and ran the focused test class: **3 tests in 3.608 seconds — OK**. Passing cases:
+
+1. Decision obtains the ReviewRequest lock first; waiting publication-group creation proceeds after approval.
+2. Publication-group creation obtains the lock first while the request is IN_REVIEW; it rejects, then the waiting decision approves.
+3. Withdrawal obtains the lock first; waiting publication-group creation rejects the committed WITHDRAWN request.
+
+The tests use independent PostgreSQL connections, verify the competing SQL statement actually waits on the ReviewRequest lock through `pg_stat_activity`, assert final request/decision/group/member state, and check exact Audit/Outbox event pairing, event UUID, and `payload.audit_event_id` linkage. Worker termination is also asserted. Django system checks and `makemigrations --check --dry-run` completed. The runner reported the non-fatal `gis.W001` warning because GDAL 3.8.4 was installed; GDAL 3.9+ is recommended for spatial-reference file/network blocking.
+
+**Scope boundary:** the Full Catalog/Measurement regression step was skipped; no Full Suite was run. Row 10 is closed only for these three specified same-ReviewRequest schedules. Row 9 remains closed by its scoped structural proof. C8.1 is not accepted: rows 1, 4, 5, 7, 8 and 11 remain partial/open; row 6 and row 12 remain blocked by Category Transfer/verifier/Runtime prerequisites; the global database-level FK/deferred/trigger/unique-index wait graph and actual non-owner Runtime effective-grant proof remain open. C8.2 Category Transfer remains blocked.
+
+No production service, model, migration, SQL, role/grant, key/secret, database, deployment, or Feature Flag change was made for this verification. No new tests or workflows were run while updating this status document.
