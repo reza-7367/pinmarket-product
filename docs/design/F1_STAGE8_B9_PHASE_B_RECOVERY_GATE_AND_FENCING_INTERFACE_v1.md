@@ -137,7 +137,8 @@ PB-07 defines the detailed receipt-driven sequence. The logical operations are:
 2. Under exclusive L0, the Gate-control DB principal prepares a non-admitting local projection for the exact target/generation and returns a durable receipt.
 3. The external Gate consumes the reserved authorization and issues a GateAdmissionLease bound to that receipt, activation_id, target and generation; state becomes LEASE_ISSUED, still not ingress-open.
 4. The Gate-control DB principal verifies/activates the exact lease under exclusive L0 and returns a durable DB activation receipt.
-5. The external Gate verifies that receipt and only then enables the exact ingress target; state becomes ADMISSION_AUTHORIZED.
+5. The external Gate verifies that receipt and records ADMISSION_AUTHORIZED while external ingress remains denied.
+6. The external ingress controller enables only the exact target/release/generation and records INGRESS_ENABLED.
 
 These are separate durable operations across trust/DB domains, not one distributed atomic transaction. Every step has a stable identity, authenticated lookup and idempotent retry. Any unknown outcome, mismatch, restore, invalidation or trust uncertainty leaves admission denied. The local projection is never the authority for current external Gate state. A stale lease or restored projection must not be sufficient to execute a command; PB-01 AR-01/AR-02 remain blocking until the live-target and anti-rollback proof is complete.
 
