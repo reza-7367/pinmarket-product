@@ -9,7 +9,7 @@
 **Repository:** `reza-7367/pinmarket-product`  
 **Active work branch:** `feature/f1-provisioning-installer`  
 **Roadmap last reconciled:** 2026-12-05  
-**Latest evidence checkpoint (2026-12-05):** C8.1 focused PostgreSQL schedules are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`: rows 2/4/5/7/8/10/11 have passing execution evidence; rows 1/3/9 have scoped structural closure. A supplemental direct-DML attribute-trigger lock-order proof passed in Actions run `47561078279` after Catalog migration 0048. The populated-data SaleUnit migration proof remains recorded in status/README.  
+**Latest evidence checkpoint (2026-12-05):** C8.1 focused PostgreSQL schedules are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`: rows 2/4/5/7/8/10/11 have passing execution evidence; rows 1/3/9 have scoped structural closure. A supplemental direct-DML typed-attribute-value trigger proof passed in Actions run `47561078279` after migration 0048. A subsequent read-only source audit identified an uncovered AttributeValueChoice trigger lock-order inversion (migrations 0009/0032); see `docs/reports/CATALOG_ATTRIBUTE_VALUE_CHOICE_TRIGGER_LOCK_AUDIT_2026-12-05.md`. The populated-data SaleUnit migration proof remains recorded in status/README.  
 **Current high-level disposition:** C8.1 remains OPEN / BLOCKING on the global actual-schema lock/wait graph, direct-DML dispositions, signed verifier integration and effective non-owner Runtime privileges; rows 6/12 remain blocked. C8.2 must not start. F1 Stage 8/B9 also remains OPEN; Catalog is not yet an end-to-end production/release-complete product.
 
 ---
@@ -860,3 +860,14 @@ Django system checks and `makemigrations --check --dry-run` passed in these focu
 ### C8.1 supplemental trigger evidence — 2026-12-05
 
 Catalog migration 0048 aligns typed attribute-value trigger locks with the parent-first revision order. The targeted direct-MODEL-DML PostgreSQL schedule passed in Actions run [47561078279](https://github.com/reza-7367/pinmarket-product/actions/runs/47561078279) (1 test). This is a scoped trigger-path proof only; it does not close the global FK/deferred/unique-index/sequence graph or Runtime privilege gate. See the implementation status, coverage report, and lock-order plan for the exact scope. C8.1 remains OPEN / BLOCKING.
+
+
+## 2026-12-05 — AttributeValueChoice direct-DML trigger audit
+
+A read-only source/migration review at the current checkpoint identified a separate lock-order inversion in the AttributeValueChoice INSERT path. Migration 0032's BEFORE INSERT cardinality trigger locks the AttributeValue row first; migration 0009's subsequent integrity trigger locks the joined owner revision chain and then CategoryRevision. The supported service path locks CategoryRevision → ProductRevision → dependent owner revision → AttributeValue. A direct-DML writer can therefore hold the value row while waiting for a parent revision that a service writer holds while waiting for the value row.
+
+This is a new source-proven candidate wait cycle, not a reproduced deadlock. The previous migration 0048 / Actions run #32 covers direct typed AttributeValue INSERT only and does not cover AttributeValueChoice. No code, migration, test, database, or Runtime grant was changed in this audit batch; no test or workflow was run.
+
+**Next authorized batch:** implement a forward-only migration after 0048 that redefines both AttributeValueChoice trigger functions to acquire CategoryRevision → ProductRevision → dependent owner revision → AttributeValue, with parent-pin revalidation; then run one focused independent-connection PostgreSQL schedule for MODEL-scope direct AttributeValueChoice INSERT. Source-review PRODUCT, VARIANT, and DELETE branches. Preserve all prior PASS evidence and do not run Full Suite.
+
+C8.1 remains **OPEN / BLOCKING**. This finding adds to the direct-DML blocker list; it does not alter the existing 12-row schedule matrix or close any global FK/key-share/deferred/unique-index/sequence or non-owner Runtime gate. C8.2 remains blocked.
