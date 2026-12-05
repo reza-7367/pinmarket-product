@@ -712,3 +712,17 @@ Evidence boundary: static review and test specification only. No source code, mi
 - **Current gates:** row 9 CLOSED by scoped structural proof; row 10 IMPLEMENTED / AWAITING POSTGRESQL EXECUTION. C8.1 remains OPEN/BLOCKING pending test evidence plus actual non-owner Runtime privilege proof, signed verifier integration, complete trigger/FK/unique-index wait graph, and remaining uncovered schedules. C8.2 remains blocked.
 
 No full suite, unrelated tests, migrations, SQL, or GitHub Actions workflow was run.
+
+## 2026-12-05 — GitHub Actions workflow governance cleanup
+
+**Scope:** `.github/workflows/` on `feature/f1-provisioning-installer` only. All five repository workflows remain manual-only (`workflow_dispatch`); no application, migration, SQL, database, role/grant, key/secret, infrastructure, or deployment change was made.
+
+- `catalog-postgres-tests.yml`: retained as the focused PostgreSQL test runner. Removed obsolete `push`-event branches from step conditions; targeted vs full Catalog/Measurement scope is now selected only through explicit manual inputs. Full regression remains an explicit choice, never a default.
+- `geo-tests.yml`: retained the focused PostGIS geo-test job; removed the separate `full-suite` job that ran the entire Django suite. Job label now correctly identifies manual execution.
+- `f1-provisioning-installer.yml`: retained; it validates the catalog security installer, real migrated-schema path, and related Django integration.
+- `pgsodium-ed25519-proof.yml`: retained; it exercises the repository's Ed25519/pgsodium proof assets under `devtools/ed25519_envelope_proof`.
+- `postgres-privilege-proof.yml`: retained; it invokes the dedicated `devtools/postgres_privilege_proof/run.sh` proof.
+
+**Deletion decision:** no remaining workflow was deleted. The three security/installer workflows have distinct, extant proof assets and deleting them would remove validation coverage rather than remove confirmed dead automation. The two test workflows are also distinct (Catalog/Measurement PostgreSQL vs Geo/PostGIS).
+
+**Execution policy:** no workflow or test was run during this cleanup. Future execution requires an explicit manual dispatch and an agreed test scope. Full-suite execution is not part of routine validation.
