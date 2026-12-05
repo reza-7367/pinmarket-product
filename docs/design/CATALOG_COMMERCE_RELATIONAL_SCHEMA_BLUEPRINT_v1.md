@@ -7,7 +7,7 @@
 
 ## 1. Design principles
 
-1. Modular monolith; domain boundaries are logical first. Django app boundaries are not decided here.
+1. Modular monolith with distinct Django app boundaries for Catalog, Commerce, and Inventory; no separate microservice deployment is implied.
 2. Stable Identity rows are separate from immutable Revision rows.
 3. Published data is immutable. Edits create new revisions.
 4. Every child revision pins exact parent revision IDs.
@@ -286,7 +286,7 @@ These remain implementation/design choices and must not be guessed:
 - Django app boundaries and module layout.
 - UUID vs bigint PKs and whether public identifiers are separate.
 - Exact Revision payload strategy and normalized query projections.
-- Exact SaleUnit/MeasurementUnit conversion storage and precision policy.
+- Exact MeasurementUnit conversion storage and precision policy; SaleUnit ownership itself is fixed by DM-118.
 - Exact table layout for polymorphic typed Attribute values.
 - Exact SQL triggers/composite constraints for cross-table ownership invariants.
 - Publication isolation level and locking protocol.
@@ -303,12 +303,12 @@ These remain implementation/design choices and must not be guessed:
 1. Freeze and verify isolated baseline/backup.
 2. Finish row-level source audit and legacy mapping ledger.
 3. Finalize Order snapshot fields and retention rules.
-4. Finalize SaleUnit and measurement precision/conversion policy.
+4. Implement the DM-118 Catalog-owned SaleUnit migration and finalize Measurement precision/conversion policy.
 5. Build Catalog identity/revision/taxonomy foundation.
 6. Build Attribute definitions, category inheritance, typed values, choices.
 7. Build VariantPackage, GTIN, Brand, Media, governance/publication.
 8. Build StoreProduct, StoreOffer, and CommercialPackage.
-9. Design and build the independent Inventory bounded context only after DM-117's SaleUnit, location, stock identity, and integration gates are closed.
+9. Design and build the independent Inventory bounded context after the DM-118 SaleUnit migration and the remaining location, stock identity, and integration gates are closed.
 10. Backfill LegacyProductMapping in dry-run, then idempotent staged batches.
 11. Migrate Cart/Checkout to StoreOffer and Decimal quantities.
 12. Migrate Orders/Payment/Returns/Settlement with immutable snapshots.
