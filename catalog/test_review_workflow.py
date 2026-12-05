@@ -10,6 +10,9 @@ import time
 
 from catalog.models import (
     CatalogAuditEvent,
+    CatalogOutboxEvent,
+    CatalogPublicationGroup,
+    CatalogPublicationGroupMember,
     CatalogReviewDecision,
     CatalogReviewRequest,
     CatalogRole,
@@ -21,6 +24,7 @@ from catalog.models import (
     catalog_assignment_write,
     catalog_scope_write)
 from catalog.services.revisions import create_category, create_category_revision
+from catalog.services.publication import create_catalog_publication_group
 from catalog.services.review import (
     decide_catalog_review,
     start_catalog_review,
@@ -406,4 +410,278 @@ class CatalogReviewRequestUniqueIndexConcurrencyTests(TransactionTestCase):
         self.assertEqual(
             CatalogReviewRequest.objects.filter(category_revision=self.revision).count(),
             1,
+        )
+
+
+
+class CatalogReviewPublicationRaceConcurrencyTests(TransactionTestCase):
+    """Prove review decisions/withdrawal serialize with publication-group creation."""
+
+    def setUp(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Review/publication row-lock schedules require PostgreSQL.")
+        self.editor, self.reviewer, self.publisher = _fixture_governance_actors()
+        self.category = create_category(actor=self.editor)
+        self.revision = create_category_revision(
+            category_id=self.category.pk,
+            name="Review publication race category",
+            actor=self.editor,
+        )
+        self.request = submit_catalog_revision(
+            revision=self.revision,
+            actor=self.editor,
+            reason="Deterministic review/publication race proof.",
+        )
+        start_catalog_review(request_id=self.request.pk, actor=self.reviewer)
+
+    def _run_lock_race(self, *, first_name, first_operation, second_name, second_operation):
+        first_locked = Event()
+        release_first = Event()
+        second_pid = Queue()
+        outcomes = Queue()
+        original_select_for_update = CatalogReviewRequest.objects.select_for_update
+
+        class ObservedQuerySet:
+            def __init__(self, queryset):
+                self.queryset = queryset
+
+            def _after_lock(self):
+                first_locked.set()
+                if not release_first.wait(timeout=15):
+                    raise TimeoutError("Timed out releasing the first ReviewRequest lock.")
+
+            def get(self, *args, **kwargs):
+                result = self.queryset.get(*args, **kwargs)
+                self._after_lock()
+                return result
+
+            def __iter__(self):
+                rows = list(self.queryset)
+                self._after_lock()
+                return iter(rows)
+
+            def __getattr__(self, name):
+                return getattr(self.queryset, name)
+
+        def observe_select_for_update(*args, **kwargs):
+            queryset = original_select_for_update(*args, **kwargs)
+            if current_thread().name == first_name:
+                return ObservedQuerySet(queryset)
+            return queryset
+
+        def worker(name, operation, report_pid=False):
+            close_old_connections()
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '8s'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    pid = cursor.fetchone()[0]
+                if report_pid:
+                    second_pid.put(pid)
+                result = operation()
+                outcomes.put((name, "ok", result))
+            except BaseException as exc:
+                outcomes.put((name, "error", exc))
+            finally:
+                close_old_connections()
+
+        first_thread = Thread(
+            target=worker,
+            args=(first_name, first_operation),
+            name=first_name,
+            daemon=True,
+        )
+        second_thread = Thread(
+            target=worker,
+            args=(second_name, second_operation, True),
+            name=second_name,
+            daemon=True,
+        )
+
+        with patch.object(
+            CatalogReviewRequest.objects,
+            "select_for_update",
+            side_effect=observe_select_for_update,
+        ):
+            first_thread.start()
+            try:
+                self.assertTrue(
+                    first_locked.wait(timeout=10),
+                    f"{first_name} did not acquire the ReviewRequest row lock.",
+                )
+                second_thread.start()
+                pid = second_pid.get(timeout=5)
+                deadline = time.monotonic() + 10
+                observed_lock_wait = False
+                while time.monotonic() < deadline:
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            SELECT wait_event_type, query
+                              FROM pg_stat_activity
+                             WHERE pid = %s
+                            """,
+                            [pid],
+                        )
+                        activity = cursor.fetchone()
+                    if (
+                        activity
+                        and activity[0] == "Lock"
+                        and "catalog_catalogreviewrequest" in activity[1]
+                    ):
+                        observed_lock_wait = True
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(
+                    observed_lock_wait,
+                    f"{second_name} did not actually wait on the ReviewRequest row.",
+                )
+            finally:
+                release_first.set()
+
+        first_thread.join(timeout=20)
+        second_thread.join(timeout=20)
+        self.assertFalse(first_thread.is_alive(), f"{first_name} did not terminate.")
+        self.assertFalse(second_thread.is_alive(), f"{second_name} did not terminate.")
+        results = [outcomes.get_nowait(), outcomes.get_nowait()]
+        return {name: (status, value) for name, status, value in results}
+
+    def _approve(self):
+        actor = User.objects.get(pk=self.reviewer.pk)
+        return decide_catalog_review(
+            request_id=self.request.pk,
+            reviewer=actor,
+            decision=CatalogReviewDecision.Decision.APPROVE,
+        )
+
+    def _withdraw(self):
+        actor = User.objects.get(pk=self.editor.pk)
+        return withdraw_catalog_review(request_id=self.request.pk, actor=actor)
+
+    def _create_group(self):
+        actor = User.objects.get(pk=self.publisher.pk)
+        return create_catalog_publication_group(
+            actor=actor,
+            review_request_ids=[self.request.pk],
+        )
+
+    def _assert_event_pair(self, *, action, event_type, entity_type, entity_id, expected_count):
+        audits = list(CatalogAuditEvent.objects.filter(
+            action=action, entity_type=entity_type, entity_id=entity_id,
+        ))
+        outbox = list(CatalogOutboxEvent.objects.filter(
+            event_type=event_type,
+            aggregate_type=entity_type,
+            aggregate_id=entity_id,
+        ))
+        self.assertEqual(len(audits), expected_count, (action, audits))
+        self.assertEqual(len(outbox), expected_count, (event_type, outbox))
+        if expected_count:
+            self.assertEqual(len(audits), 1)
+            self.assertEqual(len(outbox), 1)
+            self.assertEqual(outbox[0].event_id, audits[0].event_id)
+            self.assertEqual(outbox[0].payload["audit_event_id"], audits[0].pk)
+            self.assertEqual(outbox[0].payload["event_type"], event_type)
+        return audits, outbox
+
+    def test_decision_wins_then_waiting_group_creation_succeeds_atomically(self):
+        results = self._run_lock_race(
+            first_name="review-decision-first",
+            first_operation=self._approve,
+            second_name="publication-group-second",
+            second_operation=self._create_group,
+        )
+        self.assertEqual(results["review-decision-first"][0], "ok", results)
+        self.assertEqual(results["publication-group-second"][0], "ok", results)
+
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, CatalogReviewRequest.Status.APPROVED)
+        self.assertEqual(self.request.decisions.filter(
+            decision=CatalogReviewDecision.Decision.APPROVE
+        ).count(), 1)
+        self.assertEqual(CatalogPublicationGroup.objects.count(), 1)
+        group = CatalogPublicationGroup.objects.get()
+        self.assertEqual(
+            list(CatalogPublicationGroupMember.objects.filter(
+                group=group,
+            ).values_list("review_request_id", flat=True)),
+            [self.request.pk],
+        )
+        self._assert_event_pair(
+            action="REVIEW_APPROVE",
+            event_type="catalog.review.approve.v1",
+            entity_type="catalog.category",
+            entity_id=self.category.pk,
+            expected_count=1,
+        )
+        self._assert_event_pair(
+            action="PUBLICATION_GROUP_CREATED",
+            event_type="catalog.publication_group.created.v1",
+            entity_type="catalog.catalogpublicationgroup",
+            entity_id=group.pk,
+            expected_count=1,
+        )
+
+    def test_group_creation_wins_then_waiting_decision_approves_after_rejection(self):
+        results = self._run_lock_race(
+            first_name="publication-group-first",
+            first_operation=self._create_group,
+            second_name="review-decision-second",
+            second_operation=self._approve,
+        )
+        self.assertEqual(results["publication-group-first"][0], "error", results)
+        self.assertIsInstance(results["publication-group-first"][1], ValidationError)
+        self.assertEqual(results["review-decision-second"][0], "ok", results)
+
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, CatalogReviewRequest.Status.APPROVED)
+        self.assertEqual(self.request.decisions.filter(
+            decision=CatalogReviewDecision.Decision.APPROVE
+        ).count(), 1)
+        self.assertEqual(CatalogPublicationGroup.objects.count(), 0)
+        self.assertEqual(CatalogPublicationGroupMember.objects.count(), 0)
+        self._assert_event_pair(
+            action="REVIEW_APPROVE",
+            event_type="catalog.review.approve.v1",
+            entity_type="catalog.category",
+            entity_id=self.category.pk,
+            expected_count=1,
+        )
+        self._assert_event_pair(
+            action="PUBLICATION_GROUP_CREATED",
+            event_type="catalog.publication_group.created.v1",
+            entity_type="catalog.catalogpublicationgroup",
+            entity_id=0,
+            expected_count=0,
+        )
+
+    def test_withdrawal_wins_then_waiting_group_creation_rejects_withdrawn_request(self):
+        results = self._run_lock_race(
+            first_name="review-withdrawal-first",
+            first_operation=self._withdraw,
+            second_name="publication-group-after-withdrawal",
+            second_operation=self._create_group,
+        )
+        self.assertEqual(results["review-withdrawal-first"][0], "ok", results)
+        self.assertEqual(results["publication-group-after-withdrawal"][0], "error", results)
+        self.assertIsInstance(results["publication-group-after-withdrawal"][1], ValidationError)
+
+        self.request.refresh_from_db()
+        self.assertEqual(self.request.status, CatalogReviewRequest.Status.WITHDRAWN)
+        self.assertEqual(self.request.decisions.count(), 0)
+        self.assertEqual(CatalogPublicationGroup.objects.count(), 0)
+        self.assertEqual(CatalogPublicationGroupMember.objects.count(), 0)
+        self._assert_event_pair(
+            action="REVIEW_WITHDRAWN",
+            event_type="catalog.review.withdrawn.v1",
+            entity_type="catalog.category",
+            entity_id=self.category.pk,
+            expected_count=1,
+        )
+        self._assert_event_pair(
+            action="PUBLICATION_GROUP_CREATED",
+            event_type="catalog.publication_group.created.v1",
+            entity_type="catalog.catalogpublicationgroup",
+            entity_id=0,
+            expected_count=0,
         )
