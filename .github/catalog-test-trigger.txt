@@ -1,2 +1,2 @@
-# retry after trigger parser correction
+# retry after adding explicit audit imports
 catalog.test_governance.CatalogScopeAssignmentLockOrderTests.test_revoking_scope_management_authority_blocks_waiting_existing_scope_lookup
