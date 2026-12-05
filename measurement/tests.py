@@ -7,7 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import DatabaseError, IntegrityError, close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase, skipUnlessDBFeature
 
-from .models import MeasurementDimension, MeasurementUnit, MeasurementUnitRevision, SaleUnit
+from .models import MeasurementDimension, MeasurementUnit, MeasurementUnitRevision
 from .services import (
     create_measurement_unit,
     create_measurement_unit_revision,
@@ -42,7 +42,6 @@ class MeasurementRegistrySeedTests(TestCase):
             )
         }
         self.assertEqual(units, expected)
-        self.assertEqual(SaleUnit.objects.count(), len(expected))
         self.assertTrue(
             all(
                 unit.current_published_revision.revision_number == 1
@@ -228,11 +227,6 @@ class MeasurementRevisionLifecycleTests(TestCase):
                 is_active=False,
             )
 
-    def test_sale_unit_is_unique_per_measurement_unit(self):
-        unit = MeasurementUnit.objects.get(code="kg")
-        with self.assertRaises(IntegrityError), transaction.atomic():
-            SaleUnit.objects.create(measurement_unit=unit)
-
 
 class MeasurementPostgreSQLGuardTests(TestCase):
     @skipUnlessDBFeature("supports_transactions")
@@ -268,17 +262,6 @@ class MeasurementPostgreSQLGuardTests(TestCase):
         unit = MeasurementUnit.objects.get(code="g")
         with self.assertRaises(DatabaseError), transaction.atomic():
             MeasurementUnit.objects.filter(pk=unit.pk).update(code="gram")
-
-    def test_sale_unit_measurement_identity_is_immutable(self):
-        sale_unit = SaleUnit.objects.get(measurement_unit__code="g")
-        kilogram = MeasurementUnit.objects.get(code="kg")
-        with self.assertRaises(ValidationError):
-            sale_unit.measurement_unit = kilogram
-            sale_unit.save()
-        if connection.vendor != "postgresql":
-            self.skipTest("PostgreSQL trigger behavior is required.")
-        with self.assertRaises(DatabaseError), transaction.atomic():
-            SaleUnit.objects.filter(pk=sale_unit.pk).update(measurement_unit=kilogram)
 
     def test_database_rejects_wrong_current_revision_owner(self):
         if connection.vendor != "postgresql":
