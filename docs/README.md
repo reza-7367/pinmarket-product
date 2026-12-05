@@ -28,6 +28,10 @@ A later file date alone does not supersede an earlier decision. Supersession mus
 
 **Inventory ownership rule (2026-12-05):** DM-117 is binding: Inventory/InventoryMovement belong to the independent Inventory domain. **SaleUnit ownership rule (2026-12-05):** DM-118 is binding: the canonical Variant SaleUnit belongs to Catalog; Measurement owns generic unit definitions/conversion. Commerce and Inventory consume that contract. The ownership migrations through Catalog 0047, Commerce 0003, and Measurement 0004 are implemented. On 2026-12-05, the focused PostgreSQL 18 CI test `catalog.test_saleunit_ownership_migration` passed at commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a`, proving the forward transfer, complete row-value equality against the populated pre-transfer registry, preserved primary keys/MeasurementUnit links, Variant and VariantRevision references, and rollback restoration. This is targeted migration evidence, not a Full Suite run or production deployment. See the current checkpoint in status/CATALOG_IMPLEMENTATION_STATUS.md. **Market requirement:** Retail B2C and Wholesale B2B use the same Catalog, Commerce, and Inventory domains; the B2B party/offer model remains a design gate.
 
+## Current acceptance checkpoint
+
+C8.1 is **OPEN / BLOCKING**. Focused PostgreSQL 18.6 / PostGIS 3.6.4 evidence is recorded for schedule rows 2, 4, 5, 7, 8, 10 and 11; rows 1, 3 and 9 have scoped structural closure. The global actual-schema lock/wait graph and effective non-owner Runtime privilege proof remain open; rows 6 and 12 and C8.2 remain blocked. Continue from the root `CATALOG_MASTER_ROADMAP.md` and the current [lock-order coverage matrix](reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md). Do not repeat passing schedules.
+
 ## Primary Catalog / Commerce / Inventory documents
 
 ### Architecture and boundaries
