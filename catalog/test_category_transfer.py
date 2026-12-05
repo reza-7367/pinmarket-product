@@ -1,5 +1,4 @@
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError
 from queue import Queue
 from threading import Event, Thread
 from time import monotonic, sleep
