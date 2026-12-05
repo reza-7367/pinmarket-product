@@ -100,9 +100,11 @@ jobs:
         shell: bash
         run: |
           cat > "$RUNNER_TEMP/pinmarket_ci_django.py" <<'PY'
+          import os
           import sys
           import django
 
+          os.environ.setdefault("DJANGO_SETTINGS_MODULE", "FreshMarket.settings")
           django.setup()
 
           from django.conf import settings
