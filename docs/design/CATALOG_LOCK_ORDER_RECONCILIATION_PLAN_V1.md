@@ -579,3 +579,36 @@ Existing tests do not provide a combined independent-connection proof for DECIDE
 - Row 9: PARTIAL — source ordering and an existing reversed-order regression are present; no duplicate sort-only test. Determine whether a concrete shared-row two-connection schedule exists.
 - Row 10: OPEN — add the minimum pairwise ReviewRequest interleavings and atomic event assertions.
 - These findings do not close the global lock graph, the actual Runtime privilege boundary, or C8.1. No verifier DDL, migration, role/grant, key/secret, database, or deployment action is authorized by this reconciliation.
+
+
+## 20. Final disposition of publication member-order schedule and exact row-10 test plan (2026-12-05)
+
+### 20.1 Row 9 — close by structural proof, retain regression
+
+The row-9 concern is specifically whether different member/input orders can produce opposite lock acquisition over the same mutable rows. Current invariants prevent that schedule:
+
+- `CatalogPublicationGroupMember.review_request` is a OneToOne relation, so one ReviewRequest cannot be a member of two groups.
+- `CatalogReviewRequest` has a conditional unique constraint for each revision-target FK, so a revision target has one review request.
+- `create_catalog_publication_group()` locks its selected requests in ascending PK order; a second group attempt for an already-member request serializes on that request and then fails the membership check.
+- `publish_catalog_publication_group()` locks its own member rows by PK, requests by PK, then revisions by the closed model-priority/PK order. The existing reversed-member-order test protects the revision ordering.
+- Shared Category identity rows are locked by ascending PK. Shared Product-family identities and ancestors are locked by `lock_identity_set()` in Product → ProductModel → ProductVariant order, each by ascending PK.
+
+Thus valid groups have disjoint membership/request/revision lock rows; where owner/dependency identities overlap, the shared rows are acquired in a common deterministic order. No valid pair of opposite member orders creates a shared-row inversion for this schedule. **Close row 9 by structural proof**, keep the existing test, and do not add a synthetic concurrency test. This closure is limited to the member-order schedule; it does not close database trigger/FK/unique-index waits elsewhere in C8.1.
+
+### 20.2 Row 10 — three deterministic PostgreSQL schedules
+
+Use a PostgreSQL-only `TransactionTestCase`, separate worker-thread connections (`close_old_connections()`), bounded lock timeouts, and deterministic Events. A test-only wrapper around the `CatalogReviewRequest.objects.select_for_update().get()` result may pause the first worker *after* it has acquired the request row lock. Start the competing service worker, verify its backend is waiting on a PostgreSQL Lock for the ReviewRequest query (using `pg_stat_activity`), then release the first worker. Do not use timing sleeps as the synchronization proof.
+
+All three schedules use one valid PUBLISH ReviewRequest in `IN_REVIEW`, with independent editor/submitter, reviewer, and publisher actors:
+
+1. **DECIDE wins → group creation waits → succeeds.** Reviewer approves while holding the ReviewRequest row; group creation must wait, then observe APPROVED and create exactly one group/member. Final state: request APPROVED, exactly one APPROVE decision, one `REVIEW_APPROVE` audit paired with `catalog.review.approve.v1` Outbox, and one `PUBLICATION_GROUP_CREATED` audit paired with `catalog.publication_group.created.v1` Outbox. Verify event IDs/audit linkage and membership points to the exact request.
+2. **Group creation wins → decision waits → group rejected, decision succeeds.** Group creation holds the row while status is IN_REVIEW; after release it must raise the service's expected ValidationError and create no group/member or group-created audit/outbox. The waiting decision then approves. Final state: request APPROVED, one APPROVE decision/event pair, zero group/member and zero group-created event pair.
+3. **WITHDRAW wins → group creation waits → group rejected.** Submitter withdraws while holding the ReviewRequest row; group creation waits, then observes WITHDRAWN and raises ValidationError. Final state: request WITHDRAWN, no decision, one `REVIEW_WITHDRAWN` audit paired with `catalog.review.withdrawn.v1` Outbox, and zero group/member/group-created event pair.
+
+For each event pair, assert exactly one Audit row and one Outbox row for the expected event type, matching event UUID and `payload.audit_event_id`; assert no orphaned or duplicate event. Assert worker threads finish, the competing worker demonstrably waited on the target row, and no deadlock/lock-timeout outcome occurred.
+
+The third schedule is not redundant with the first two: WITHDRAWN is a distinct terminal state, and group creation must not admit it. A fourth group-first-vs-withdraw schedule is not required for the minimum set: it has the same precondition (`IN_REVIEW`) and same group rejection as schedule 2, while schedule 3 proves the distinct terminal state is re-read after waiting.
+
+### 20.3 Implementation boundary
+
+This is a test specification only. Do not change service lock order unless a test demonstrates a real defect. Do not change model constraints, migrations, or event contracts for this row. Run only the new focused PostgreSQL tests plus directly affected review/publication tests after implementation; no Full Suite and no workflow dispatch without separate need/authorization.
