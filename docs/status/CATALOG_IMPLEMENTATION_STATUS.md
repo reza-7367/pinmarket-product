@@ -6,6 +6,23 @@
 **Last updated:** 2026-12-05  
 **Purpose:** Durable handoff record. This file distinguishes implemented work, locally verified results, and pending work. Git commits and migrations remain the source of truth for code changes.
 
+## Current SaleUnit implementation checkpoint — 2026-12-05
+
+**DM-118 implementation: migration code committed; local verification partially complete.** This section supersedes older pending-SaleUnit statements and checkpoints later in this historical status file where they conflict.
+
+- \`catalog.SaleUnit\` is now the canonical owner. Catalog migration 0046 creates the Catalog model, copies Commerce rows with primary-key and relation verification, changes both ProductVariant and ProductVariantRevision foreign keys, and replaces the Measurement-referencing revision trigger.
+- Measurement migration 0004 and Commerce migration 0003 remove the former registries. Their reverse paths restore legacy rows from Catalog while preserving IDs and MeasurementUnit links.
+- Catalog migration 0047 restores the database-level immutable MeasurementUnit identity guard on Catalog SaleUnit.
+- Measurement admin no longer references SaleUnit. SaleUnit administration is registered under Catalog. Commerce tests assert Catalog ownership. Catalog measurement-pin tests own SaleUnit invariant coverage. measurement/tests.py no longer imports or tests the removed Measurement SaleUnit model.
+- Implementation commits: 00bea6f (ownership migration), c10fc98 (rollback preservation), d7cdbe7 (Catalog identity guard migration), 55f0ca4 (Catalog SaleUnit invariant tests), and 8434a38 (remove obsolete Measurement SaleUnit tests).
+- User-observed local PostgreSQL evidence: migrations through Catalog 0046, Commerce 0003, and Measurement 0004 are applied; catalog_saleunit exists; old commerce_saleunit and measurement_saleunit tables are absent; both ProductVariant foreign keys target catalog_saleunit and are validated; the revision trigger function references catalog_saleunit and not measurement_saleunit.
+- The local database has not yet been shown to have Catalog 0047 applied. The new identity-guard trigger still needs local migration application and direct PostgreSQL verification.
+- Catalog/Measurement focused tests have not yet been run against the updated branch. The new Catalog identity tests and cleaned Measurement tests remain pending execution.
+- Preservation on a non-empty pre-transfer database has not yet been demonstrated by the fresh local database. Migration code includes row-value assertions and rollback restoration, but a disposable populated migration proof remains a separate evidence gate.
+- No Full Suite or GitHub Actions run was performed. No changes were made to Stores, Cart, or Orders. Commerce Index-name warnings remain out of scope.
+
+**Next local verification:** synchronize this branch, apply only pending Catalog 0047, verify its trigger, then run the smallest PostgreSQL-backed Catalog SaleUnit and Measurement test selections. Do not reset the development database.
+
 ## Architecture decision update — DM-117 (2026-12-05)
 
 **OWNER-APPROVED / BINDING:** Inventory and warehouse management are an independent bounded context and dedicated Django app (`inventory/`) inside the PinMarket modular monolith, separate from Commerce. See `docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md`.
