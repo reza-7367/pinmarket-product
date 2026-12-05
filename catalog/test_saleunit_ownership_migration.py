@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
-from django.test import TestCase
+from django.test import TransactionTestCase
 
 
 PRE_SALE_UNIT_OWNERSHIP = [
@@ -12,7 +12,7 @@ PRE_SALE_UNIT_OWNERSHIP = [
 ]
 
 
-class SaleUnitOwnershipMigrationTests(TestCase):
+class SaleUnitOwnershipMigrationTests(TransactionTestCase):
     """Prove that populated Commerce SaleUnit references survive ownership transfer."""
 
     def test_forward_transfer_preserves_rows_and_variant_pins(self):
