@@ -118,7 +118,7 @@ Evidence is operation- and target-bound. Re-submission of identical evidence is 
 ### 4.6 `authorize_readiness`
 
 **Caller:** separately authorized recovery/deployment coordinator; never Product Runtime or Product signer.  
-**Input:** exact target identity, restore generation and marker (for restore), candidate release, authority identity/generation, gate_generation, trust epoch, manifest sequence, latest verified journal/checkpoint/Registry head, evidence digest and policy version.  
+**Input:** exact target identity, restore generation and marker (for restore), candidate release, authority identity/generation, gate_generation, trust epoch, manifest sequence, latest verified journal/checkpoint/Registry head, exact Registry receipt and both Witness COMMITTED receipt references/digests, local projection and signer key-disablement evidence where applicable, restore_evidence_id/bundle digest where applicable, evidence digest and policy version.  
 **Effect:** evaluates every applicable independent gate and, only on success, transitions to READY and issues a one-time authorization bound to the exact input tuple.  
 **Result:** authenticated readiness authorization ID, exact binding tuple, current gate_generation, single-use semantics and verification evidence digest.
 
