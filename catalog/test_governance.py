@@ -838,6 +838,7 @@ class CatalogScopeAssignmentLockOrderTests(TransactionTestCase):
 
 
     def test_revoking_scope_management_authority_blocks_waiting_existing_scope_lookup(self):
+        from catalog.models import CatalogAuditEvent, CatalogOutboxEvent
         lookup_actor = User.objects.create_user("09120000914", password="test-only")
         with transaction.atomic(), catalog_assignment_write():
             authority_assignment = CatalogRoleAssignment.objects.create(
