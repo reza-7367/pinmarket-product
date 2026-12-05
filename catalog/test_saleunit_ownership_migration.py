@@ -62,14 +62,15 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
             )
             units = {}
             for dimension, code, name, symbol, factor, is_base in unit_specs:
+                # At this historical migration state, descriptive unit fields
+                # live on MeasurementUnitRevision, not MeasurementUnit. Units must
+                # start inactive until their first revision is published because
+                # the database guard requires an active unit to have a current pin.
                 unit = MeasurementUnit.objects.using(database).create(
                     dimension_id=dimension.pk,
                     code=code,
-                    name=name,
-                    symbol=symbol,
-                    to_base_factor=Decimal(factor),
                     is_base_unit=is_base,
-                    is_active=True,
+                    is_active=False,
                 )
                 revision = MeasurementUnitRevision.objects.using(database).create(
                     measurement_unit_id=unit.pk,
@@ -83,6 +84,9 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 MeasurementUnitRevision.objects.using(database).filter(
                     pk=revision.pk
                 ).update(status="PUBLISHED", published_at=timezone.now())
+                MeasurementUnit.objects.using(database).filter(pk=unit.pk).update(
+                    is_active=True
+                )
                 sale_unit = MeasurementSaleUnit.objects.using(database).create(
                     measurement_unit_id=unit.pk,
                     is_active=True,
