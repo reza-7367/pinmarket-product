@@ -101,10 +101,11 @@ Read-only inspection of the current branch establishes the following facts:
 
 The following items remain unresolved and must not be hidden by the completed draft documents:
 
-1. **Authoritative direct-database admission boundary:** the current sole Runtime entry point is identified as `catalog_security.consume_signed_command(bytea,bytea)`, but the mechanism that checks/consumes current external Gate authorization for every direct invocation is not designed or implemented. A Django-only flag, HTTP middleware or application boolean is insufficient.
-2. **P3 concurrency/lock-order reconciliation:** define the close linearization point, admission serialization and transaction-set completeness proof at the real database execution boundary; reconcile it with Stage 5 L1–L6 and P3 Scope/Assignment ordering, including a direct-function/concurrent-revocation test.
-3. **Independent review:** a reviewer independent of this drafting pass must reconcile PB-01…PB-07 against DM-108…DM-115, B5/B8 and DM-116, record findings and approve closure or return specific corrections.
-4. **Implementation qualification remains later:** even after Phase B design closure, Phase C provider/failure-domain qualification and later implementation/isolated acceptance gates require separate authorization.
+1. **Gate-boundary design review:** independently validate the PB-01 two-layer candidate: no Runtime database bypass, fail-closed external ingress, generation-bound GateAdmissionLease, local projection anti-rollback/reconciliation and exact transaction drain proof. The current SQL function does not yet implement it.
+2. **P3 concurrency/lock-order reconciliation:** validate the proposed L0 admission barrier before Stage 5 L1–L6, ensure no code path acquires L0 after domain locks, and prove no cycle with P3 Scope/Assignment ordering. A real PostgreSQL test must race direct `consume_signed_command`, Gate close and `revoke_catalog_role`.
+3. **Gate trust/bootstrap:** define and independently pin the GateAdmissionLease authenticator without reusing Product, Root, ERA or Authority Snapshot-Signing key purposes; reconcile this trust reference with PB-03.
+4. **Independent review:** a reviewer independent of this drafting pass must reconcile PB-01…PB-07 against DM-108…DM-115, B5/B8 and DM-116, record findings and approve closure or return specific corrections.
+5. **Implementation qualification remains later:** even after Phase B design closure, Phase C provider/failure-domain qualification and later implementation/isolated acceptance gates require separate authorization.
 
 The earlier Installer workflow's Django test job stopped at the existing five Commerce models.E034 system-check errors before the P3 `RevokeCatalogRoleLockOrderTests` were reached. This is not evidence that P3 failed. The direct execution-boundary design dependency therefore remains unresolved and untested; do not claim otherwise.
 
