@@ -145,10 +145,10 @@ These are separate durable operations across trust/DB domains, not one distribut
 
 **Caller:** gate itself on observed safety event, or authorized operator/coordinator.  
 **Triggers:** new revocation, new restore, target/release change, authority/head/trust change, gate uncertainty, fencing anomaly, evidence expiry/revocation or policy-defined safety event.  
-**Effect:** atomically invalidates unused authorization, advances gate_generation as required, closes admission and returns to CLOSED or BLOCKED.  
-**Result:** durable invalidation receipt binding old authorization, cause, prior/new generation and affected target.
+**Effect:** invalidates any unused/reserved authorization and any lease issued under the prior generation, advances gate_generation, and closes external ingress. If DB projection preparation or lease activation has occurred, Gate-control must acquire exclusive L0, mark the exact projection CLOSED/non-admitting and return a durable projection-closure receipt. If that cannot be proven, the Gate remains BLOCKED and ingress denied.  
+**Result:** durable invalidation receipt binding old authorization, activation_id, any lease_id, cause, prior/new generation and affected target, plus the DB closure receipt where applicable.
 
-No old authorization can be reactivated. A fresh complete reconciliation and authorization is required.
+No old authorization or lease can be reactivated. A fresh complete reconciliation, new activation_id and authorization under a fresh generation are required.
 
 ## 5. In-flight transaction and fencing contract
 
