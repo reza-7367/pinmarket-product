@@ -49,6 +49,7 @@ The following identities are distinct and MUST NOT be conflated:
 | `restore_evidence_id` | Identity of one exact-target restore evidence bundle | Bound to target, marker/generation and candidate release |
 | `readiness_authorization_id` | Identity of one one-time Recovery Gate readiness authorization | Bound to exact target/generation/evidence; never reusable |
 | `consumption_id` | Identity of one attempt to consume a readiness authorization | Stable for the exact consume request; cannot change target binding |
+| `gate_lease_id` | Identity of one generation-bound execution capability issued after readiness consumption | Bound to one target/release/gate_generation; stale after close/reopen |
 | `authority_generation` | Monotonic authority lifecycle generation | Cannot be lowered or silently replaced |
 | `journal_generation` | Identity of one journal history lineage | Cannot be inferred from a restored backup alone |
 | `registry_generation` | Identity of the logical monotonic Registry history | Cannot be silently changed by backup restore/rebuild |
