@@ -1,7 +1,11 @@
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError
-from django.db import DatabaseError, transaction
-from django.test import TestCase
+from queue import Queue
+from threading import Event, Thread
+from time import monotonic, sleep
+
+from django.db import DatabaseError, close_old_connections, connections, transaction
+from django.test import TestCase, TransactionTestCase
 
 from catalog.services.category_transfer import (
     lock_category_transfer_endpoints,
@@ -227,3 +231,183 @@ class CategoryTransferValidationTests(TestCase):
             )
 
         self.assertFalse(ProductCategoryTransfer.objects.filter(product=product).exists())
+
+
+class CategoryTransferAssignmentTriggerLockOrderTests(TransactionTestCase):
+    def setUp(self):
+        self.editor, self.reviewer, self.publisher = _fixture_governance_actors()
+        source = create_category(actor=self.editor)
+        target = create_category(actor=self.editor)
+        target_revision = create_category_revision(
+            category_id=target.pk, name="Published transfer target", actor=self.editor,
+        )
+        publish_revision_for_test(target_revision)
+        target.refresh_from_db()
+        self.product = create_product(category_id=source.pk, actor=self.editor)
+
+        with catalog_scope_write():
+            source_scope = CatalogScope.objects.create(
+                scope_type=CatalogScopeType.CATEGORY, category=source,
+            )
+            target_scope = CatalogScope.objects.create(
+                scope_type=CatalogScopeType.CATEGORY, category=target,
+            )
+        with catalog_assignment_write():
+            source_admin = CatalogRoleAssignment.objects.create(
+                user=self.reviewer, role=CatalogRole.ADMIN, scope=source_scope,
+            )
+            target_admin = CatalogRoleAssignment.objects.create(
+                user=self.publisher, role=CatalogRole.ADMIN, scope=target_scope,
+            )
+
+        self.transfer = ProductCategoryTransfer.objects.create(
+            product=self.product,
+            source_category=source,
+            target_category=target,
+            submitted_by=self.editor,
+            reason="Transfer trigger lock-order proof",
+        )
+        ProductCategoryTransferDecision.objects.create(
+            transfer=self.transfer, side="SOURCE", decision="APPROVE",
+            reviewer=self.reviewer, authority_assignment=source_admin,
+            authority_scope=source_scope,
+        )
+        ProductCategoryTransferDecision.objects.create(
+            transfer=self.transfer, side="TARGET", decision="APPROVE",
+            reviewer=self.publisher, authority_assignment=target_admin,
+            authority_scope=target_scope,
+        )
+        self.transfer.refresh_from_db()
+        self.assertEqual(self.transfer.status, ProductCategoryTransfer.Status.APPROVED)
+        self.source = source
+        self.target = target
+
+    def test_transfer_assignment_trigger_waits_for_product_before_locking_transfer(self):
+        product_locked = Event()
+        transfer_locked = Event()
+        release_first = Event()
+        second_started = Event()
+        t2_pid = Queue()
+        t1_command = Queue()
+        outcomes = Queue()
+
+        def product_then_transfer_worker():
+            close_old_connections()
+            try:
+                with transaction.atomic():
+                    Product.objects.select_for_update().get(pk=self.product.pk)
+                    product_locked.set()
+                    command = t1_command.get(timeout=15)
+                    if command == "ABORT":
+                        raise RuntimeError("test aborted first worker to avoid reproducing the old inversion")
+                    ProductCategoryTransfer.objects.select_for_update().get(pk=self.transfer.pk)
+                    transfer_locked.set()
+                    if not release_first.wait(timeout=15):
+                        raise TimeoutError("Timed out releasing Product/Transfer locks")
+                outcomes.put(("first", None))
+            except BaseException as exc:
+                outcomes.put(("first", exc))
+            finally:
+                close_old_connections()
+
+        def assignment_insert_worker():
+            close_old_connections()
+            try:
+                connection = connections["default"]
+                connection.ensure_connection()
+                t2_pid.put(connection.connection.get_backend_pid())
+                second_started.set()
+                with transaction.atomic():
+                    ProductCategoryAssignment.objects.create(
+                        assignment_type=ProductCategoryAssignment.Kind.TRANSFER,
+                        product=self.product,
+                        category=self.target,
+                        previous_category=self.source,
+                        transfer=self.transfer,
+                        assigned_by=self.editor,
+                    )
+                outcomes.put(("second", None))
+            except BaseException as exc:
+                outcomes.put(("second", exc))
+            finally:
+                close_old_connections()
+
+        first = Thread(target=product_then_transfer_worker, daemon=True)
+        second = Thread(target=assignment_insert_worker, daemon=True)
+        first.start()
+        self.assertTrue(product_locked.wait(timeout=10), "First worker did not lock Product")
+        second.start()
+
+        try:
+            self.assertTrue(second_started.wait(timeout=10), "Assignment worker did not start")
+            pid = t2_pid.get(timeout=10)
+            deadline = monotonic() + 10
+            waiting = False
+            while monotonic() < deadline:
+                with connections["default"].cursor() as cursor:
+                    cursor.execute(
+                        "SELECT wait_event_type FROM pg_stat_activity WHERE pid = %s",
+                        [pid],
+                    )
+                    row = cursor.fetchone()
+                if row and row[0] == "Lock":
+                    waiting = True
+                    break
+                sleep(0.05)
+            self.assertTrue(waiting, "Assignment trigger did not wait on the held Product lock")
+
+            # A correct trigger discovers Transfer, then locks Category -> Product
+            # before it requests a row lock on Transfer. The previous trigger took
+            # RowShareLock on Transfer first, creating Transfer -> Product.
+            with connections["default"].cursor() as cursor:
+                cursor.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1 FROM pg_locks
+                         WHERE pid = %s
+                           AND relation = 'catalog_productcategorytransfer'::regclass
+                           AND mode = 'RowShareLock'
+                           AND granted
+                    )
+                    """,
+                    [pid],
+                )
+                transfer_locked_early = cursor.fetchone()[0]
+
+            if transfer_locked_early:
+                t1_command.put("ABORT")
+                first.join(timeout=10)
+                second.join(timeout=10)
+                self.fail(
+                    "Assignment trigger locked ProductCategoryTransfer before waiting for Product"
+                )
+
+            t1_command.put("LOCK_TRANSFER")
+            self.assertTrue(
+                transfer_locked.wait(timeout=10),
+                "First worker could not acquire Transfer after Product",
+            )
+            release_first.set()
+            first.join(timeout=10)
+            second.join(timeout=10)
+            self.assertFalse(first.is_alive(), "First worker did not terminate")
+            self.assertFalse(second.is_alive(), "Assignment worker did not terminate")
+
+            results = [outcomes.get_nowait(), outcomes.get_nowait()]
+            errors = [exc for _, exc in results if exc is not None]
+            self.assertEqual(errors, [])
+            self.assertTrue(
+                ProductCategoryAssignment.objects.filter(
+                    transfer=self.transfer,
+                    assignment_type=ProductCategoryAssignment.Kind.TRANSFER,
+                ).exists()
+            )
+        finally:
+            release_first.set()
+            if first.is_alive():
+                try:
+                    t1_command.put_nowait("ABORT")
+                except Exception:
+                    pass
+            first.join(timeout=10)
+            second.join(timeout=10)
