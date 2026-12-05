@@ -1,179 +1,184 @@
-# Catalog Next Acceptance Stage — Lock-Order Closure and Governed Category Transfer
+# Catalog C8.1 / C8.2 Next Acceptance Stage — Lock Graph, Runtime Boundary, Category Transfer
 
 **Repository:** `reza-7367/pinmarket-product`  
 **Branch:** `feature/f1-provisioning-installer`  
-**Status:** NEXT CATALOG ACCEPTANCE STAGE IDENTIFIED — implementation must follow the gates below  
+**Status:** C8.1 OPEN / BLOCKING; C8.2 is sequenced after C8.1 and C8.3 prerequisites  
 **Checkpoint:** 2026-12-05  
-**Authority:** `CATALOG_MASTER_ROADMAP.md`, approved Category identity/transfer contracts, protected-write audit v2, and the current source tree.
+**Authority:** `CATALOG_MASTER_ROADMAP.md` and the approved protected-write / Category Transfer contracts.
 
-> This is a stage-navigation and implementation-readiness record. It does not create a new product decision, weaken any security contract, or authorize database roles/grants, credentials, production keys, deployment, D4, or feature-flag changes.
+> This is a stage-specific execution note. The root `CATALOG_MASTER_ROADMAP.md` remains the canonical stage order. This note does not create a new product decision or authorize production roles/grants, credentials, key provisioning, D4, deployment, or feature-flag changes.
 
-## 1. Stage selection
+## 1. Correct stage order
 
-The next Catalog capability to close is **governed Product Category Transfer and its protected-write boundary**. It is the next direct blocker after the already verified DM-118 SaleUnit ownership work.
+The active stage is **C8.1 — Global lock graph and effective Runtime privilege boundary**. Do not implement Category Transfer services or verifier DDL yet.
 
-Do not begin by writing the transfer service immediately. The approved transfer contract depends on a consistent lock protocol across Category hierarchy, Product identity, publication, revision editing, governance assignments, and database triggers. The current source contains read-only transfer helpers and the aggregate/decision models, but not the complete SUBMIT / DECIDE / APPLY workflow or a signed PostgreSQL transfer operation.
+The approved sequence is:
 
-The stage is therefore sequenced as:
+1. **C8.1:** close the global lock-order and implicit-wait graph; define direct-DML dispositions and the effective Runtime/verifier/migrator privilege matrix.
+2. Freeze the actual-schema verifier, signer/Actor-binding and provisioning contract under the approved database-only SQL-compromise threat model.
+3. **C8.3 prerequisites:** implement and prove generic signed event operation 1, signed CATEGORY/ENTITY Scope operations 4/5, and owner/migrator-only bootstrap against actual Django Catalog tables. Keep Outbox delivery disabled.
+4. **C8.2:** only then integrate Category Transfer SUBMIT/DECIDE/REJECT/STALE/APPLY through the fixed verifier. No ORM fallback and no second Audit/Outbox append.
+5. Complete focused adversarial PostgreSQL acceptance, then one coherent Catalog/Measurement regression for the completed implementation batch.
 
-1. Reconcile and freeze the current cross-service lock graph using the latest source, triggers, FK effects, and existing concurrency evidence.
-2. Add only missing independent-connection PostgreSQL schedules; reuse successful existing evidence rather than repeating it.
-3. Implement the Django SUBMIT / DECIDE / APPLY orchestration against the approved transfer contract.
-4. Implement and verify the typed signed PostgreSQL operation boundary and real-schema adapter path under the approved cryptographic/key-custody constraints.
-5. Close the transfer acceptance matrix, then continue the remaining protected-write operations (including signed CATEGORY/ENTITY Scope creation) in dependency order.
+This ordering follows the current root roadmap. The earlier draft of this note that placed Category Transfer immediately after lock-order closure is superseded by this C8.1 → verifier/Scope/bootstrap → C8.2 sequence.
 
-## 2. What already exists in the active branch
+## 2. C8.1 current evidence — what exists
 
-### 2.1 Category identity and history foundations
+### 2.1 Source and migration inventory
 
-- `Product.category` is the authoritative current Category identity. Ordinary ProductRevision creation must not reclassify Product.
-- `ProductCategoryAssignment` records initial assignment and transfer history; its model rejects update/delete.
-- `ProductCategoryTransfer` and `ProductCategoryTransferDecision` models exist.
-- The transfer aggregate constrains source and target to differ, has a single open request per Product, and has explicit SUBMITTED / APPROVED / REJECTED / STALE / COMMITTED states.
-- Decisions are append-only at the model boundary, one per side, and one per reviewer per transfer.
-- Existing database guards and focused tests cover important invariants including current published leaf eligibility, exact source/target category authority, distinct reviewers, submitter separation, revoked authority, and immutable history.
+- `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md` records a source audit of Catalog and Measurement migration trigger families, including explicit row locks, deferred constraints, FK edges, partial unique indexes and trigger-induced waits.
+- The static inventory includes the trigger-sensitive families listed in §§23–24 and the initial/deferred-constraint pass in §25.
+- The plan's PostgreSQL catalog snapshot records 209 FKs across public, 171 owned by Catalog/Measurement; all 171 were DEFERRABLE INITIALLY DEFERRED. It also records 134 unique/primary B-tree indexes (45 partial) and 123 non-internal triggers in that tested disposable schema.
+- These counts are a historical PostgreSQL 18 disposable-schema snapshot, not a claim about a currently deployed database.
 
-### 2.2 Existing Category Transfer service surface
+### 2.2 Existing actual-schema inventory harness
 
-`catalog/services/category_transfer.py` currently exposes only:
+`devtools/postgres_privilege_proof/inspect_actual_schema.sql` is a read-only inventory. It reports:
+- session/effective identity, role attributes and memberships;
+- database/schema/table/column/sequence/function ACLs and ownership;
+- foreign-key actions, deferrability and validation;
+- constraints, unique/exclusion indexes and triggers;
+- SECURITY DEFINER state, owners and function settings;
+- default privileges.
 
-- `lock_category_transfer_endpoints()`: locks both endpoint Category identities in ascending PK order.
-- `validate_published_leaf_category()`: checks the target's current published revision, fail-closed malformed hierarchy state, and current published children.
+`devtools/postgres_privilege_proof/run.sh` creates an isolated PostgreSQL 18/PostGIS disposable database, applies the real Django migrations through the migrator assuming the non-login owner role, creates disposable Runtime/Verifier roles, installs a proof verifier, and runs the inventory in Runtime, Migrator, Owner and Verifier contexts.
 
-The module explicitly states that these helpers do not mutate Product.category. There are no complete service entry points for SUBMIT, DECIDE, or APPLY in this module.
+This is valuable **actual-migrated-schema inventory evidence**. It is not evidence of the effective grants of any existing development, Staging, or Production database login. The roles and credentials are created inside the disposable test environment.
 
-### 2.3 Event and Audit foundations
+### 2.3 Existing disposable privilege proof — exact boundary
 
-- `catalog/services/event_registry.py` already defines closed event specs for transfer submitted, source approved, target approved, rejected, and committed events.
-- `catalog/services/audit.py` already performs semantic cross-checks for transfer aggregate IDs, decision rows, and the final ProductCategoryAssignment history row.
-- These application-level registries and checks do **not** mean that the signed PostgreSQL verifier currently enforces the same semantics. The protected-write audit explicitly keeps that verifier boundary open.
+The current `verify.py` asserts:
+- Runtime cannot assume Owner/Migrator/Verifier, create in the public schema, read the proof-private key store, or execute anything except the fixed proof routine.
+- Runtime has SELECT-only access to the six governance tables: Scope, RoleAssignment, AuditEvent, OutboxEvent, Permission and RolePermission.
+- Runtime direct DML is denied for those six tables.
+- Additional trigger-sensitive direct DML checks cover ProductCategoryAssignment and GTINCurrentAssignment.
+- A candidate read-only Runtime cannot execute existing Django `SELECT ... FOR UPDATE` paths on Category, Product, Scope, ReviewRequest, MeasurementUnit and MeasurementUnitRevision because PostgreSQL requires UPDATE privilege for the tested row-lock operation.
+- Signed grant/revoke, a domain event, replay rejection and selected Audit/Outbox atomicity are tested in the disposable proof model.
 
-### 2.4 Existing evidence — do not repeat without a reason
+`verify_orm.py` specifically tests Assignment bulk-create and QuerySet.update denial. The current proof does **not** establish a final deployable Runtime permission model for all ordinary Catalog workflows.
 
-`catalog/test_category_transfer.py` contains focused model/guard/helper tests for:
-- initial assignment history and append-only behavior;
-- two exact side approvals by distinct reviewers;
-- non-leaf target rejection;
-- GLOBAL authority not substituting for category-side authority;
-- submitter self-approval denial;
-- published leaf eligibility and malformed/current-child cases;
-- sorted endpoint lock helper behavior;
-- revoked first-approval and revoked submitter authority.
+### 2.4 Lock helper and trigger experiments
 
-These tests do not prove a complete service workflow, atomic APPLY, signed verifier behavior, actual Runtime direct-DML denial, or the full cross-service lock graph.
+The disposable `run.sh` also contains experiments that:
+- temporarily grant a narrow UPDATE column privilege and expose a SECURITY DEFINER row-lock helper for Assignment, then remove the grant/function;
+- demonstrate the real migrated Product initial-assignment trigger is SECURITY INVOKER and fails closed without its needed history write capability;
+- temporarily install a dedicated NOLOGIN SECURITY DEFINER history writer for an isolated experiment, then remove it and restore Runtime Product INSERT denial.
 
-## 3. Lock-order gate — must close before transfer service implementation
+These are proof experiments, not an approved production lock API, trigger ownership model, or Runtime grant template.
 
-The approved transfer contract requires:
+### 2.5 Service-level evidence already recorded
 
-- Transfer: sorted source/target Category identity locks → Product identity → transfer aggregate/request/decision → exact authority Assignment rows.
-- Category parent-edge creation: child and parent Category identity locks in sorted order, with matching PostgreSQL enforcement.
-- Publication: group/request/member revision rows → sorted affected Category identities → dependent endpoint revisions → Product-family identities → permission Assignments.
-- ProductRevision creation retains BrandRevision → Product identity and must not acquire Category locks after Product.
-- All authority must be re-read under the agreed locks. Moving permission checks earlier is not an acceptable fix.
+The root roadmap records that the service-level Assignment lock-order correction batch passed the historical PostgreSQL Catalog/Measurement regression at tested commit `e13121e4353d8421f94d1bb30bd0d0e75d4e4773` (run 45010691417). Reuse this evidence. Do not repeat the service-level Assignment batch merely to reconfirm it.
 
-### 3.1 Reconciliation rules
+The root roadmap also records synthetic Category Transfer PostgreSQL operations 2/3/6/7/8 as passed in run 44979444345. This does not prove real Django-schema Runtime integration or provide the missing Category Transfer Django services.
 
-The older lock-order audit contains findings that later sections explicitly corrected or reclassified. Do not reopen those stale claims. In particular:
+## 3. C8.1 gaps still open
 
-- CategoryAttribute creation and ProductRelationship editing were later reclassified against the corrected current source.
-- The alleged MeasurementUnit published-revision inversion was retracted because the paths lock different revision rows.
-- The pinned ProductVariantRevision lock in VariantPackage revision creation was identified as unnecessary and scheduled for removal.
-- Relationship endpoint revision sort-key alignment, publication owner-identity locks, attribute-value choice order, GTIN request/approval order, and media-removal owner-lock order have later correction records and concurrency-test evidence.
+### 3.1 No final Runtime grant model
 
-Before implementation, inspect the current branch source rather than treating the first audit snapshot as current truth. Reconcile the later evidence in sections 14–18 of `CATALOG_SCOPE_CREATE_OPERATION_V1.md` / the protected-write audit trail, and verify which commit/test result actually covers the active branch.
+The disposable candidate Runtime is effectively read-only for the protected tables and cannot use existing Django row-lock paths that require `SELECT FOR UPDATE`. Granting UPDATE merely to make ORM row locks work would create a write capability unless a separately reviewed narrow-column/API design proves otherwise.
 
-### 3.2 Residual lock and privilege questions
+The architecture must define, per table and function:
+- whether Runtime may SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER;
+- whether row locks are acquired through a fixed SECURITY DEFINER lock coordinator or another approved narrow mechanism;
+- how normal application writes remain possible without broad direct DML;
+- which writes are verifier-only, owner/migrator-only, worker-only, or normal service writes;
+- exact sequence USAGE/SELECT/UPDATE and function EXECUTE permissions;
+- role membership, SET ROLE, ownership, PUBLIC/default ACL and schema CREATE rules.
 
-The current protected-write audit still identifies trigger-level lock behavior that differs from Django service lock order for direct SQL writes, including MediaUsage deletion, AttributeValueChoice guards, and GTIN approval. The target Runtime identity must not be allowed to bypass the reviewed service/verifier boundary with direct DML.
+Do not apply blanket REVOKE or broad grants speculatively. Either can break normal service behavior or reopen the direct-write boundary.
 
-The lock-graph gate is not closed until:
-1. every current `select_for_update` path and material row-locking trigger is inventoried;
-2. FK/cascade/unique-index and trigger-induced locks are included;
-3. every conflicting path has one documented lock order;
-4. missing two-connection PostgreSQL schedules pass without deadlock or partial state;
-5. actual least-privilege Runtime denial is proven on the real migrated schema, not inferred from synthetic grants.
+### 3.2 Trigger-sensitive table coverage is incomplete
 
-No production role/grant change is part of this stage. Disposable proof and real Runtime-login acceptance are separate.
+The plan's §§23–24 inventory identifies direct-write/trigger-sensitive families including:
+- Product/Model/Variant scalar attribute values and AttributeValueChoice;
+- CategoryAttribute and CategoryAttributeChoice;
+- CategoryRevision parent edges;
+- CatalogMediaUsage and MediaAsset/Derivative paths;
+- GTINChangeRequest / GTINCurrentAssignment;
+- ProductCategoryAssignment and ProductCategoryTransfer/Decision;
+- Product/Model/Variant and revision lifecycle tables;
+- CatalogReviewDecision;
+- Measurement pins and MeasurementUnit identity/revision;
+- the six protected governance tables.
 
-## 4. Transfer implementation contract
+The current executable direct-DML assertions do not exercise every one of these tables. Only the six governance tables plus ProductCategoryAssignment and GTINCurrentAssignment have explicit direct-DML assertions in the inspected `verify.py` path. The actual intended Runtime disposition for each remaining table is not yet demonstrated by this proof.
 
-The implementation must follow `CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md` exactly.
+### 3.3 PostgreSQL implicit wait graph is not closed
 
-### SUBMIT
+The inventory identifies partial unique-index conflict families for AttributeValueChoice, CatalogMediaUsage, CatalogReviewRequest, CatalogRoleAssignment, CatalogScope, GTINChangeRequest, ProductCategoryAssignment/ProductCategoryTransfer, and MeasurementUnit.
 
-- Authenticate an active actor.
-- Read Product's source Category optimistically; never accept source Category from caller input.
-- Lock source and target Category identities in sorted PK order, then Product.
-- Re-read the source Category and reject/retry if stale.
-- Verify the submitter's source-category edit authority.
-- Validate the target is distinct, active, current-published, and a leaf under the locks.
-- Create immutable transfer request and append the submission Audit/Outbox event atomically.
+The remaining schedule matrix must cover, or rigorously exclude:
+- concurrent attach/replace of attribute choices;
+- media attach/remove/reorder/primary races;
+- review-request create/decision races;
+- grant/revoke and duplicate active assignment races;
+- concurrent CATEGORY/ENTITY Scope creation and Scope creation vs grant/revoke;
+- GTIN request/approval/reassignment conflicts;
+- initial Product Category assignment vs open transfer creation/finalization;
+- MeasurementDimension base-unit designation races;
+- deferred-FK commit/rollback waits across relevant parent/child writes;
+- Category hierarchy publication/parent-edge creation vs transfer;
+- transfer vs ProductRevision creation and two concurrent transfers for one Product.
 
-### DECIDE
+A passing service-level lock test or a migration catalog inventory alone does not close these unique-index and deferred-FK wait edges.
 
-- Read immutable source/target IDs optimistically.
-- Lock both Category identities in sorted order, then Product, then request/decision rows, then exact authority Assignments.
-- Revalidate Product source and request state.
-- Require exact source- or target-Category CATALOG_ADMIN authority with `catalog.permission_manage`.
-- Enforce one decision per side, distinct reviewers, no submitter self-approval, no GLOBAL substitution, and current active authority.
-- A single approval must never change Product.category. Rejection terminates the request.
+### 3.4 Existing branch and workflow evidence must be checked, not guessed
 
-### APPLY / COMMIT
+The current lock-order plan contains historical intermediate statuses (for example, an older run marked in progress) that are superseded by later roadmap entries. The root roadmap is the current checkpoint for the completed service-level batch. Before scheduling any test, identify the exact commit and completed workflow result that already covers it. Do not rerun a successful schedule or a whole suite just because an older paragraph says pending.
 
-- Lock Category endpoints → Product → request/decisions → exact authority Assignments.
-- Revalidate source snapshot, target leaf state, both approvals, reviewer separation, and active authority.
-- Atomically update Product.category, append exactly one transfer assignment-history row, and append matching Audit/Outbox events with stable event identity.
-- Stale requests cannot overwrite later state; retries are idempotent.
-- No Scope, role assignment, or unrelated identity is cloned, cascaded, revoked, or rewritten.
+## 4. C8.1 completion checklist
 
-The signed command must bind the exact operation/version, Actor, Product, source/target Categories, transfer request, decision side/reviewer, authority Assignment/Scope IDs, event ID, nonce, issue/expiry times, and key ID. PostgreSQL must independently re-read and enforce the domain and authority state. The verifier must use the caller's existing Django connection/transaction and must not commit independently.
-
-## 5. Acceptance gates
-
-A stage is not DONE until all applicable gates pass:
-
-| Gate | Required evidence |
+| Gate | Required closure evidence |
 |---|---|
-| G1 — lock protocol | Current-source whole-tree and trigger/FK lock inventory, reviewed lock matrix, no unresolved inversion |
-| G2 — concurrency | Independent-connection PostgreSQL schedules for parent-edge creation vs transfer, Category publication vs transfer, ProductRevision creation vs transfer, two transfers of one Product, grant/revoke vs decisions, and any remaining trigger conflicts |
-| G3 — SUBMIT | Authorized and unauthorized actor, stale source, target eligibility, idempotency, atomic transfer + Audit/Outbox |
-| G4 — DECIDE | Exact source/target authority, reviewer distinctness, self-approval denial, GLOBAL denial, revoked authority, stale/replay handling |
-| G5 — APPLY | Exactly one Product category change and assignment history; both decisions revalidated; atomic rollback at each forced failure point |
-| G6 — signed boundary | Typed canonical envelope, asymmetric key separation, exact event registry, nonce/replay/expiry, verifier-side state re-evaluation |
-| G7 — Runtime boundary | Actual least-privilege Runtime cannot directly mutate protected tables or bypass via GUC/ContextVar; only exact verifier EXECUTE is allowed |
-| G8 — real-schema adapter | Positive/negative Django-to-verifier operation on the actual migrated Catalog schema, independent connections, no synthetic-only proof |
-| G9 — documentation | Update status ledger, decision register if applicable, this stage record, and root roadmap with commit and exact evidence |
+| C8.1-A — source lock graph | Current branch whole-tree lock inventory, including every `select_for_update`, joined-row lock target, explicit trigger lock, FK/deferred/unique-index wait and sequence effect |
+| C8.1-B — schedule matrix | Existing passing two-connection tests mapped to each conflict family; only missing schedules added and run on PostgreSQL |
+| C8.1-C — Runtime table matrix | Every Catalog/Measurement table and sequence mapped to exact Runtime/Verifier/Owner/Migrator privileges and ownership |
+| C8.1-D — direct-write assertions | Actual migrated schema Runtime tests for all protected and trigger-sensitive table DML/DDL surfaces, not just synthetic governance tables |
+| C8.1-E — normal workflow compatibility | Required normal Catalog services still work under the final Runtime permission model; no broad UPDATE grant merely to satisfy ORM row locks |
+| C8.1-F — function boundary | Exact verifier/lock-coordinator EXECUTE allowlist, non-login owner separation, fixed safe search_path, no PUBLIC execution, no role escalation |
+| C8.1-G — evidence | PostgreSQL version, tested commit, exact schedule/test names, result and skipped tests recorded in this plan, status ledger and root roadmap |
 
-Targeted tests are run after each code slice. A coherent Catalog/Measurement regression is run only when the implementation batch is ready. Do not run Full Suite or unrelated workflows.
+## 5. C8.2 Category Transfer — explicitly downstream
 
-## 6. Dependency and authorization boundaries
+The following foundations already exist:
+- authoritative Product.category identity;
+- append-only ProductCategoryAssignment history;
+- ProductCategoryTransfer and ProductCategoryTransferDecision models and database guards;
+- exact source/target approval and leaf-validation test coverage;
+- event registry entries for submitted, approved, rejected and committed events;
+- semantic Audit/Outbox validation against persisted transfer/decision/history rows;
+- sorted Category endpoint lock and target-leaf validation helpers.
 
-- The signed verifier/crypto boundary must use the approved asymmetric design and independent key custody; the historical HMAC proof is not sufficient evidence of private-key separation.
-- B5 signer acceptance and Runtime session-table privileges are separate F1 gates and must be reconciled before claiming end-to-end signed Product Create readiness.
-- Signed CATEGORY/ENTITY Scope-create operations 4/5 remain blocked until the complete lock graph, typed contract, verifier implementation, and actual Runtime-login tests are accepted.
-- GLOBAL Scope/bootstrap remains owner/migrator-only.
-- No key/secret provisioning, role/grant changes, production database operation, D4, Staging/Production deployment, or feature-flag change is authorized here.
-- Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
-- Inventory, Stores, Cart, Orders, Logistics, and shared-core integration remain outside this stage.
+The following remain open:
+- complete Django SUBMIT / DECIDE / REJECT / STALE / APPLY services;
+- signed PostgreSQL transfer operation and typed Django adapter;
+- real-schema state/authority re-evaluation, replay, idempotency and atomic rollback;
+- actual Runtime direct-DML denial for transfer and assignment-history tables;
+- focused adversarial PostgreSQL acceptance for transfer-vs-publication, parent-edge creation, ProductRevision creation, grant/revoke, stale requests and duplicate transfers.
 
-## 7. Immediate next action
+**Do not start these C8.2 writes until C8.1 and the C8.3 verifier/Scope/bootstrap prerequisites are closed.** No ORM fallback and no second Audit/Outbox append are permitted.
 
-Perform a **fresh read-only lock-order reconciliation against the current branch source**, with the output limited to:
-1. current lock-taking Django service paths;
-2. material trigger/FK/unique-index lock effects;
-3. existing correction commits and independent-connection test evidence that can be reused;
-4. genuinely unresolved conflicts and the exact minimal PostgreSQL schedules still needed.
+## 6. Immediate next action
 
-Do not rerun already-passed tests. Do not implement transfer services or verifier DDL until this gate is closed. Once G1/G2 are satisfied, implement SUBMIT/DECIDE first, then APPLY through the signed verifier boundary.
+Continue C8.1 with a read-only reconciliation of the current source and proof harness. The next implementation/design artifact should be an explicit **per-table Runtime privilege disposition matrix** paired with the missing lock/schedule matrix. In particular:
 
-## 8. Source documents
+1. Map every table/sequence/function in `inspect_actual_schema.sql` to the intended Runtime/Verifier/Owner/Migrator capabilities.
+2. Separate true protected-write tables from ordinary domain tables that require normal service writes.
+3. Resolve how Django row-lock operations will work without broad Runtime UPDATE privileges; treat the disposable lock-function experiment as evidence, not as the final design.
+4. Add direct-DML denial assertions for each table whose final disposition is deny, plus positive normal-service workflow tests for each permitted write class.
+5. Add only the missing PostgreSQL independent-connection schedules for partial unique indexes and deferred-FK/trigger waits.
+6. Obtain independent review of the resulting matrix before any production role/grant or verifier DDL change.
 
-- `CATALOG_MASTER_ROADMAP.md` — canonical stage order and project checkpoint.
-- `docs/design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md` — binding Category Transfer operation and lock semantics.
-- `docs/decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md` — Product identity-level Category authority.
-- `docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md` — protected-table inventory and acceptance matrix.
-- `docs/design/CATALOG_SCOPE_CREATE_OPERATION_V1.md` — operations 4/5 and prior lock-order reconciliation history.
-- `docs/design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md` — closed transfer event family.
-- `docs/status/CATALOG_IMPLEMENTATION_STATUS.md` — implementation and test evidence ledger.
-- `docs/decisions/CATALOG_COMMERCE_DECISION_REGISTER.md` — binding decision index and supersession.
+No application code, SQL migration, database, role/grant, key/secret, deployment, D4 or Feature Flag change is authorized by this note. Keep `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`.
+
+## 7. Source documents
+
+- `CATALOG_MASTER_ROADMAP.md` — canonical project order and current checkpoint.
+- `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md` — detailed lock protocol and historical correction evidence.
+- `docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md` — protected tables, Runtime boundary and acceptance matrix.
+- `docs/design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md` — operation and Category Transfer invariants.
+- `docs/design/CATALOG_SCOPE_CREATE_OPERATION_V1.md` — signed Scope-create operations 4/5 and lock constraints.
+- `docs/design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md` — closed event families.
+- `docs/status/CATALOG_IMPLEMENTATION_STATUS.md` — current implementation/test ledger.
+- `docs/decisions/CATALOG_COMMERCE_DECISION_REGISTER.md` — binding decisions and supersession.
