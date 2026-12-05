@@ -1,0 +1,1 @@
+C8.1 post-0049 PostgreSQL 18 schema inventory
