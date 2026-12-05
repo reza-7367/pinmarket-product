@@ -645,3 +645,17 @@ A read-only comparison of relationship creation, publication dependency validati
 - Publication's additional group/member/request and relationship-target revision locks have no corresponding acquisition in relationship creation, so they do not create a reverse shared-row edge for this pairwise schedule.
 
 **Disposition:** row 1 is CLOSED by application-service lock-prefix structural proof for both new and existing ProductRelationship paths. Preserve `test_endpoint_revision_locks_match_publication_identity_order` and `test_relationship_edit_and_publication_do_not_invert_revision_identity_assignment`; no duplicate two-connection test is justified absent a changed contract or reproduced defect. This does not close implicit FK/deferred/trigger/unique-index waits or direct SQL behavior; those remain global C8.1 database-level gates. No test, SQL, migration, or workflow was run for this static review.
+
+## C8.1 row-4 source reconciliation — 2026-12-05
+
+The schedule-coverage report's row-4 inventory was stale: the current branch already contains `catalog/test_governance.py::CatalogAttributeScopeLockOrderTests::test_category_attribute_and_entity_scope_creation_serialize_on_definition_identity`. The test is independent-connection PostgreSQL coverage and must be preserved, not duplicated.
+
+Source lock-prefix comparison:
+
+1. `create_category_attribute()`: CategoryRevision → AttributeDefinition → final `catalog.edit_draft` Assignment resolution → CategoryAttribute/choice writes.
+2. `get_or_create_catalog_scope()` for AttributeDefinition: AttributeDefinition identity lock/re-read → existing Scope lock if present → final scope-management Assignment resolution; when no Scope exists, authority is resolved before Scope insertion.
+3. CategoryAttribute creation does not lock CatalogScope, so the Scope row adds no reverse shared-row edge for this pair. Both paths serialize on the same AttributeDefinition identity before their relevant authorization Assignment work.
+
+The existing test deliberately holds the CategoryAttribute transaction after the CategoryRevision and AttributeDefinition locks, confirms the independent ENTITY Scope worker is actually waiting on the AttributeDefinition row via `pg_stat_activity`, then checks both operations complete and exactly one row of each type exists.
+
+**Disposition: PARTIAL — source review and test presence confirmed; test execution evidence is not established for the current branch by this review.** The row-10 focused workflow at `e006f0aade3b29498dadf449bdedc0cea025471f` ran only its named ReviewRequest race class and is not row-4 evidence. Preserve the existing test; do not add or run tests in this documentation/source-review step. Next validation, when authorized, is the existing row-4 method only. C8.1 remains OPEN / BLOCKING; global database-level wait edges and actual Runtime privileges remain unresolved; C8.2 remains blocked.

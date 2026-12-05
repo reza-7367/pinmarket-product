@@ -2115,3 +2115,20 @@ Read-only source comparison of `catalog/services/relationships.py`, `catalog/ser
 Preserve `catalog/test_relationships.py::test_endpoint_revision_locks_match_publication_identity_order` and `catalog/test_relationships.py::test_relationship_edit_and_publication_do_not_invert_revision_identity_assignment`. No additional new-relationship race test is justified on the current service lock graph absent a changed contract or reproduced defect.
 
 **Evidence boundary:** this is a source-level application-service proof, not a fresh test result and not a database-wide proof. FK key-share/deferred checks, trigger-acquired locks, unique-index waits, direct SQL and actual Runtime privileges remain in C8.1's global database/privilege gate. No tests, SQL, migrations, or workflows were run for this review.
+
+## C8.1 row-4 — CategoryAttribute / AttributeDefinition ENTITY Scope reconciliation (2026-12-05)
+
+**Disposition: PARTIAL — existing independent-connection test found; no duplicate test required; execution evidence pending.**
+
+The current branch contains `catalog/test_governance.py::CatalogAttributeScopeLockOrderTests::test_category_attribute_and_entity_scope_creation_serialize_on_definition_identity`. The earlier schedule-coverage statement that no matching test existed was incorrect and is superseded by this addendum.
+
+Read-only source review:
+
+- `create_category_attribute()` locks CategoryRevision, then AttributeDefinition, then performs the final `catalog.edit_draft` permission check before writing CategoryAttribute.
+- AttributeDefinition ENTITY Scope creation locks/re-reads AttributeDefinition before locking an existing Scope (if any) and before resolving current `catalog.permission_manage` authority; for a new Scope, authority is checked before insertion.
+- CategoryAttribute creation does not acquire CatalogScope. Both paths therefore share the AttributeDefinition serialization point and do not have an opposite shared Scope-row acquisition in this pairwise service schedule.
+- The existing PostgreSQL test uses independent worker connections, verifies the Scope worker waits on the AttributeDefinition row in `pg_stat_activity`, then asserts both operations finish and one CategoryAttribute plus one ENTITY Scope exist.
+
+The test was present in the source snapshot `e006f0aade3b29498dadf449bdedc0cea025471f`, but the workflow associated with that SHA executed only `CatalogReviewPublicationRaceConcurrencyTests`; it did not execute the row-4 test. Therefore no passing row-4 runtime result is claimed. Preserve the existing test and include it in the next explicitly authorized focused PostgreSQL batch. No tests or workflows were run for this review.
+
+This is limited to the Django service-level schedule. FK/deferred checks, trigger-acquired locks, unique-index waits, direct SQL, signed verifier integration, and actual non-owner Runtime effective grants remain unresolved. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. No code, migration, SQL, database, grant, or Feature Flag change was made.

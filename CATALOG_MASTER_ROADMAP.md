@@ -747,3 +747,17 @@ Read-only source comparison closed lock-order schedule row 1 at the application-
 **Scope limit:** this structural proof does not close FK key-share/deferred waits, trigger-acquired locks, unique-index conflicts, direct SQL, or the actual Runtime privilege boundary. C8.1 remains OPEN/BLOCKING; C8.2 remains blocked. Remaining partial/open schedules are rows 4, 5, 7, 8 and 11; rows 6 and 12 remain blocked by verifier/Runtime prerequisites.
 
 **Next authorized action:** continue read-only reconciliation of row 4 (CategoryAttribute creation vs AttributeDefinition ENTITY Scope creation). Identify the exact shared rows and lock prefixes before authorizing a test or source change. No tests, workflows, SQL, migrations, or database operations were run for this review.
+
+## C8.1 row-4 reconciliation — 2026-12-05
+
+The read-only audit found that row 4's existing test was already present in the active branch, contrary to the prior coverage-table entry. Preserve it; do not add a duplicate:
+
+- Test: `catalog.test_governance.CatalogAttributeScopeLockOrderTests.test_category_attribute_and_entity_scope_creation_serialize_on_definition_identity`.
+- `create_category_attribute()` locks CategoryRevision → AttributeDefinition → final edit-draft Assignment authorization.
+- AttributeDefinition ENTITY Scope creation locks/re-reads AttributeDefinition → existing Scope (if any) → final scope-management Assignment authorization; new Scope creation checks authority before insertion.
+- CategoryAttribute creation does not lock CatalogScope. The two service paths therefore serialize on AttributeDefinition and do not establish a reverse Scope-row edge.
+- The existing test uses independent PostgreSQL connections, observes the Scope worker waiting on the AttributeDefinition row through `pg_stat_activity`, and checks both operations complete with exactly one CategoryAttribute and one ENTITY Scope.
+
+**Status: PARTIAL — source sequence and test presence confirmed; no row-4 test pass is claimed.** The focused workflow at `e006f0aade3b29498dadf449bdedc0cea025471f` ran only the ReviewRequest race class, not this test. Include the existing row-4 method in the next explicitly authorized focused PostgreSQL validation; do not add another test. No test, workflow, SQL, migration, or application code was run/changed during this reconciliation.
+
+C8.1 remains OPEN / BLOCKING. Global database-level FK/deferred/trigger/unique-index waits, signed verifier integration and actual non-owner Runtime grants remain open; C8.2 remains blocked. **Next authorized review:** row 5 (ProductRelationship edit vs ProductRelationship ENTITY Scope creation), read-only source/lock-prefix reconciliation only.
