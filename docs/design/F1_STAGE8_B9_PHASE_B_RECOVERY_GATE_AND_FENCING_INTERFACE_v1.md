@@ -124,14 +124,17 @@ Evidence is operation- and target-bound. Re-submission of identical evidence is 
 
 The authorization is not a reusable boolean. It cannot be copied to another target, release, restore marker, authority generation, head or gate generation.
 
-### 4.7 `consume_readiness_authorization`
+### 4.7 Readiness activation across Gate and Product DB
 
-**Caller:** the separately controlled ingress/deployment boundary.  
-**Input:** one-time readiness authorization and exact target/generation binding.  
-**Effect:** atomically consumes the authorization and enables only the bound ingress target under the authorized generation.  
-**Result:** durable consumption receipt and a fresh generation-bound GateAdmissionLease (or equivalent authenticated capability) for the exact target/release/gate_generation. The lease is not the readiness authorization; it is an execution-boundary capability whose older generation becomes invalid after close. Reuse across target/generation, replay of a consumed readiness authorization, stale generation or any changed binding is rejected.
+PB-07 defines the detailed receipt-driven sequence. The logical operations are:
 
-The exact mechanism by which every database-function invocation is bound to the consumed authorization and current fencing generation is an implementation-level design dependency. It must be proven to cover direct DB callers, not merely HTTP routing. Until that proof exists, ingress cannot be considered gated and Phase B remains open.
+1. Reserve the one-time readiness authorization for one immutable activation_id; state becomes ACTIVATION_PENDING and ingress remains denied.
+2. Under exclusive L0, the Gate-control DB principal prepares a non-admitting local projection for the exact target/generation and returns a durable receipt.
+3. The external Gate consumes the reserved authorization and issues a GateAdmissionLease bound to that receipt, activation_id, target and generation; state becomes LEASE_ISSUED, still not ingress-open.
+4. The Gate-control DB principal verifies/activates the exact lease under exclusive L0 and returns a durable DB activation receipt.
+5. The external Gate verifies that receipt and only then enables the exact ingress target; state becomes ADMISSION_AUTHORIZED.
+
+These are separate durable operations across trust/DB domains, not one distributed atomic transaction. Every step has a stable identity, authenticated lookup and idempotent retry. Any unknown outcome, mismatch, restore, invalidation or trust uncertainty leaves admission denied. The local projection is never the authority for current external Gate state. A stale lease or restored projection must not be sufficient to execute a command; PB-01 AR-01/AR-02 remain blocking until the live-target and anti-rollback proof is complete.
 
 ### 4.8 `invalidate_readiness`
 
@@ -212,12 +215,13 @@ This supplies a database-execution linearization point as well as the external i
 ### E. Reopening after readiness
 
 1. Complete the required journal/checkpoint/Registry/Witness, local projection, signer-disablement and target-bound restore evidence.
-2. Issue and consume the one-time readiness authorization under PB-07.
-3. Under exclusive L0, update the local projection to the exact newly authorized target/release/gate_generation and verify its binding to the external Gate state.
-4. Issue a fresh generation-bound GateAdmissionLease (or equivalent capability) only for the authorized target/generation.
-5. Release L0 and allow the external ingress controller to admit only that exact target/release/generation.
+2. Reserve the one-time readiness authorization for an immutable activation_id; do not yet issue a usable lease.
+3. Under exclusive L0, prepare the exact target/release/gate_generation projection in a non-admitting state and obtain the durable DB receipt.
+4. The external Gate consumes the reserved authorization and issues a GateAdmissionLease bound to the DB receipt and activation_id.
+5. Under exclusive L0, verify and activate the exact lease/projection; obtain a durable DB activation receipt.
+6. The external Gate verifies the DB activation receipt and only then enables the exact target/release/generation.
 
-An old lease fails because its gate_generation no longer matches. A restored Product DB row cannot reopen ingress: after restore the external controller remains closed until the target identity, local projection, trust/head and new generation have been independently reconciled. If the external Gate/controller becomes unavailable, its network/admission path fails closed even if a stale local projection says OPEN.
+This sequence follows PB-07 and is receipt-driven; it is not a distributed atomic transaction. Unknown/partial outcomes remain closed. A restored Product DB row cannot reopen ingress. The live target identity and current Gate trust/generation must be proven from outside the Product DB restore domain; a local projection plus a previously valid lease is insufficient. If the external Gate/controller or target attestation is unavailable, admission remains denied.
 
 ### F. P3 compatibility and proof obligation
 
