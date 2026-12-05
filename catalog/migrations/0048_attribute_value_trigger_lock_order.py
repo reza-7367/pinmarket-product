@@ -49,8 +49,8 @@ BEGIN
         owner_revision_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.product_variant_revision_id ELSE NEW.product_variant_revision_id END;
         SELECT vr.product_revision_id INTO product_revision_id
           FROM catalog_productvariantrevision vr WHERE vr.id = owner_revision_id;
-        SELECT category_revision_id INTO category_revision_id
-          FROM catalog_productrevision WHERE id = product_revision_id;
+        SELECT pr.category_revision_id INTO category_revision_id
+          FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
     END IF;
 
     IF category_revision_id IS NULL OR product_revision_id IS NULL THEN
