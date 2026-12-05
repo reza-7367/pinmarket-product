@@ -31,9 +31,16 @@ It is intentionally narrower than the broader migration plan and schema blueprin
 - StoreProduct
 - StoreOffer
 - CommercialPackage
-- SaleUnit
 - store-specific commercial title/description/SKU/media
 - price and commercial availability
+
+### Catalog owns SaleUnit (DM-118)
+
+- The controlled canonical SaleUnit identity used by ProductVariant.
+- The ProductVariant and ProductVariantRevision references to that SaleUnit.
+- The SaleUnit-to-MeasurementUnit association. Generic units and conversions remain Measurement-owned.
+
+SaleUnit is a canonical sellable-Variant characteristic, not an offer, price, package, or stock record. Commerce and Inventory consume the Catalog-owned contract; neither creates a duplicate SaleUnit registry.
 
 ### Inventory owns (DM-117)
 
@@ -219,6 +226,18 @@ StoreOffer is the commercial offer layer and owns store-specific commercial cond
 Multiple offers may share one StoreProduct; they may consume the same underlying Inventory through the Inventory contract. Stock ownership remains independent of StoreProduct.
 
 Catalog revisions must not silently overwrite Store-specific commercial fields.
+
+## 9A. Shared retail and wholesale Commerce requirement
+
+**Owner-confirmed product requirement (2026-12-05):** Retail stores selling to end customers and wholesalers selling to stores must use the same Catalog, Commerce, and Inventory domains. They are two commercial markets within one Commerce bounded context, not separate copies of the three apps and not separate microservices.
+
+- **Retail (B2C):** a business sells to an end customer under consumer-facing offer, price, package, and availability rules.
+- **Wholesale (B2B):** a wholesaler sells to a store/business under buyer eligibility or relationship rules, wholesale price lists, quantity breaks, minimum order quantities, package multiples, quote/contract terms, and applicable payment/credit terms.
+- A business may be a seller in one relationship and a buyer in another. A store may buy wholesale and resell through its retail offers.
+- Both markets reference the same canonical ProductVariant and SaleUnit from Catalog and the same stock truth from Inventory. Different offers or prices must not duplicate ProductVariant identity or physical stock.
+- Commerce owns the commercial terms and transaction context. Inventory owns physical stock, reservations, and movements. Wholesale package conversion remains Commerce-owned and converts to the canonical Variant SaleUnit.
+- The existing StoreProduct/StoreOffer model is store-centric and must not be assumed to cover wholesaler identity or all B2B relationships without further design. The authoritative identity/onboarding source for wholesalers, the typed seller/buyer party contract, and the exact wholesale offer aggregate remain explicit design gates. Do not create a second Store identity or use GenericForeignKey as an integrity substitute.
+- No edits to Stores, Cart, or Orders are authorized by this requirement. Their future integration must be handled through separately approved contracts/adapters.
 
 ## 10. Inventory contract
 
