@@ -668,3 +668,19 @@ Append or revise the relevant stage entry using this structure:
 - **Next authorized action:**
 
 Do not mark a stage DONE unless its own acceptance criteria and evidence are satisfied. Keep historical notes for provenance, but ensure the executive checkpoint and current stage log always describe the latest verified state.
+
+
+---
+
+## 2026-12-05 — C8.1 static reconciliation: publication groups and review races
+
+**Active stage remains C8.1. C8.2 Category Transfer remains blocked until C8.1 is accepted.**
+
+Read-only source review completed for lock-coverage rows 9 and 10:
+
+- **Row 9 (multi-member publication groups): PARTIAL.** The service acquires group, member, request, revision, dependent-identity, then permission locks in deterministic order. The existing reversed-member-order test already checks revision lock order; it must not be duplicated. It does not prove a concurrent two-connection schedule. First identify a concrete valid shared-row schedule; if uniqueness/immutability excludes one, document that waiver.
+- **Row 10 (review decision/withdrawal vs group creation): OPEN.** These paths serialize on the same ReviewRequest row. Group creation requires APPROVED PUBLISH; withdrawal only accepts SUBMITTED/IN_REVIEW. The current tests lack deterministic independent-connection DECIDE-vs-group-create and WITHDRAW-vs-group-create proofs with atomic Audit/Outbox assertions.
+
+**Next action:** add only the missing PostgreSQL two-connection schedules for row 10, then reassess row 9 for a concrete shared-row race. Keep existing tests; no duplicate sort-only test. After the coherent lock batch, run the smallest directly affected PostgreSQL tests and one coherent Catalog/Measurement regression at the milestone boundary. Do not run Full Suite.
+
+**Evidence boundary:** static source/test inventory only; no tests, migrations, database operations, or GitHub Actions were run for this review. C8.1 remains OPEN/BLOCKING; actual non-owner Runtime privilege proof and signed verifier integration remain open. Prior source checkpoint: 1a02822245d8d48512a014eeecc783be98339cf3. Documentation commits below are not test evidence.
