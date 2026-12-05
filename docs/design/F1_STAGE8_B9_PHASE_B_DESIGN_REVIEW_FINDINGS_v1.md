@@ -15,7 +15,7 @@ The advancement protocol in the current Phase B design is directionally consiste
 - Journal/checkpoint/Registry/Witness completion precedes the local one-way REVOKED projection.
 - Root/ERA, provider, cryptographic-suite, infrastructure and rollout choices remain gated; the Feature Flag must remain OFF.
 
-No approved architecture decision needs to be reopened. The findings below are missing or underspecified Phase B contracts, not permission to choose providers or implement them.
+No approved architecture decision needs to be reopened. The findings below are missing or underspecified Phase B contracts, not permission to choose providers or implement them. An internal consistency pass across all seven proposed supplements is recorded in `F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md`; it is not independent approval and does not close any finding.
 
 ## 2. Blocking Phase B design findings
 
