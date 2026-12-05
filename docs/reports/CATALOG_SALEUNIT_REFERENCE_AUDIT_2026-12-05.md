@@ -120,3 +120,18 @@ This audit and migration plan authorize no changes to `stores/`, `cart/`, or `or
 ## 8. Search completeness caveat
 
 The source references listed above are confirmed from direct file inspection. GitHub's code-search index returned no usable matches for this branch/repository, so this report does not claim that every reference across every Python, SQL, or operational file has been enumerated. The full local branch search in Phase A remains a mandatory gate before writing the migration.
+
+## 9. Post-audit implementation update — 2026-12-05
+
+This report is a historical read-only audit. The implementation gaps identified above have since been addressed on feature/f1-provisioning-installer:
+
+- Catalog migration 0046 moves SaleUnit ownership and both Variant foreign keys to Catalog, copies the former Commerce rows with value/identity checks, and replaces the stale Measurement-table trigger.
+- Commerce migration 0003 and Measurement migration 0004 remove their former SaleUnit models and include reverse restoration from Catalog.
+- Catalog migration 0047 adds the PostgreSQL identity guard for immutable SaleUnit-to-MeasurementUnit association.
+- measurement/admin.py and measurement/tests.py no longer reference SaleUnit. Catalog admin/tests own the corresponding behavior; Commerce tests assert Catalog ownership.
+
+The user verified locally that migrations through Catalog 0046, Commerce 0003, and Measurement 0004 are applied; the new table exists, old tables are absent, both Variant foreign keys point to Catalog and are validated, and the revision trigger references catalog_saleunit rather than the deleted Measurement table.
+
+This does not yet establish full acceptance: Catalog 0047 still needs local application and trigger verification; focused PostgreSQL tests remain pending; and preservation of rows from a populated pre-transfer database has not been demonstrated. The local database was fresh/empty. No Full Suite or GitHub Actions run is claimed.
+
+The current status ledger is ../status/CATALOG_IMPLEMENTATION_STATUS.md. This addendum supersedes the audit's earlier required/pending implementation statements without rewriting the historical findings.
