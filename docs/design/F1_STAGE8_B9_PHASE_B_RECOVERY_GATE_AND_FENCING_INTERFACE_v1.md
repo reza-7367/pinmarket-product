@@ -171,7 +171,9 @@ The implementation must define how a transaction holding database locks is drain
 
 ### A. External ingress control
 
-- All Runtime access capable of invoking the signed-command function must pass through one Gate-controlled database ingress/admission path. Database network policy must deny a bypass route from Web Workers or other Runtime clients directly to the database.
+- All access capable of invoking the signed-command function must pass through one Gate-controlled database ingress/admission path. Database network policy must deny a bypass route from Web Workers or other application clients directly to that execution capability.
+- The current Stage 5 contract grants EXECUTE on the function to `pinmarket_runtime`. That grant cannot remain usable by an application identity that can bypass the Gate. Before implementation, the owner must explicitly choose and authorize either (a) all connections using that credential are exclusively mediated by the Gate controller and the credential is unavailable to application workers, or (b) EXECUTE is moved to a Gate-only database identity while the application Runtime identity cannot invoke the function directly. Option (b) amends the Stage 5 privilege contract and requires a separate role/grant authorization. Neither option is selected or authorized here.
+- The in-function GateAdmissionLease check is defense-in-depth; it does not replace the no-bypass connection/identity boundary.
 - The ingress controller is fail-closed: loss of Gate control, loss of current authorization, proxy failure or target uncertainty denies new signed-command calls.
 - The controller binds connections/transactions to the exact target, release and current gate_generation. Old-generation sessions are terminated or fenced before a later generation is admitted.
 - Other application database traffic may use its separately approved path; this Gate boundary must specifically and completely mediate every invocation of the signed-command function.
