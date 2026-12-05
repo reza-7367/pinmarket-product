@@ -50,6 +50,8 @@ The current document defines event/checkpoint fields and the later Registry/Witn
 
 **Required Phase B closure:** define the logical operation inputs/results, idempotency rules, error classes, durable receipt envelope and transaction boundary for append, head read, checkpoint creation/signing and verification. Do not select a serialization library, algorithm or provider here.
 
+**Design work started:** `F1_STAGE8_B9_PHASE_B_JOURNAL_AND_CHECKPOINT_INTERFACES_v1.md` proposes append/lookup/head/range-verification and checkpoint prepare/sign/verify interfaces, durable receipt semantics, retry/error behavior and Registry/Witness handoff. It remains a draft pending independent reconciliation against DM-108…DM-110 and DM-113; it does not close PB-02.
+
 ### PB-03 — Trust-manifest and Root/ERA transition records are not decomposed
 
 **Source contracts:** DM-109 §§4–8; DM-114 §§2–7.
