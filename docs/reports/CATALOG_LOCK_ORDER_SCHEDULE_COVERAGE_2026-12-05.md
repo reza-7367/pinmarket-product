@@ -5,7 +5,23 @@
 **Branch:** `feature/f1-provisioning-installer`  
 **Purpose:** Reconcile the concurrency schedules required by `CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md` with the current source test inventory, so the next engineering batch adds only missing coverage.
 
-> This is a source/test-inventory review. Test-method presence is not a fresh passing result. Historical CI evidence is named with its tested commit and scope. No test or workflow was run to create this report.
+> The initial matrix was created from a source/test-inventory review; test-method presence alone was not treated as a pass. The execution evidence was appended later and is consolidated in the current checkpoint below. Historical CI evidence is named with its tested scope. No new test or workflow was run during this documentation reconciliation.
+
+**Current C8.1 execution checkpoint — 2026-12-05 (active branch HEAD before this documentation reconciliation: 855fc6430ddbc2a78a3ec4b3e04e2834d64a7a80)**
+
+C8.1 remains **OPEN / BLOCKING**. Focused PostgreSQL 18.6 / PostGIS 3.6.4 evidence:
+
+- **PASS:** schedule rows 2, 4, 5, 7, 8 and 11, with exact runs #18, #19, #22, #24, #25 and #28.
+- **PASS:** row 10, three same-ReviewRequest schedules in Actions run #16 (47545642030).
+- **CLOSED by scoped structural proof:** rows 1, 3 and 9. These are limited application-service proofs, not global database lock-graph closure.
+- **BLOCKED:** rows 6 and 12 pending the Category Transfer/verifier/Runtime prerequisites.
+- **Still OPEN:** actual-schema FK/key-share/deferred-constraint, trigger, unique-index and sequence wait graph; direct-DML dispositions; signed verifier integration; and effective privileges under an actual non-owner Runtime login.
+
+Django checks and makemigrations --check --dry-run passed in the focused runs. The non-fatal gis.W001 warning from runner GDAL 3.8.4 remains. Full Catalog/Measurement regression and Full Suite were intentionally not run for these focused schedules.
+
+**Next work:** continue read-only actual-schema database lock-graph reconciliation, then the Runtime effective-privilege proof. Reuse existing passing tests; do not repeat them. Do not start C8.2 Category Transfer implementation until C8.1 and verifier/Scope/bootstrap prerequisites are closed. This checkpoint supersedes older interim notes in this document that describe these focused schedules as pending or unexecuted.
+
+---
 
 ## 1. Executive disposition
 
