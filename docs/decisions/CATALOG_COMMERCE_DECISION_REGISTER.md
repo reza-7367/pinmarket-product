@@ -3,7 +3,7 @@
 **Status:** Consolidated decision index  
 **Repository:** reza-7367/pinmarket-product  
 **Branch:** feature/f1-provisioning-installer  
-**Recorded:** 2026-12-04
+**Recorded:** 2026-12-05
 
 This register consolidates the Catalog/Commerce decisions formerly scattered through the root architecture reconciliation, decision queue, decision log, and individual decision records. It is an index and concise statement of outcomes; the linked detailed contracts remain authoritative for implementation.
 
@@ -35,7 +35,7 @@ The approved Catalog decision set DM-065 through DM-076 establishes:
 - Commerce owns StoreProduct, StoreOffer, and CommercialPackage, and consumes Inventory through an explicit contract; it must not own or directly mutate Inventory state.
 - Inventory can operate without an offer being published.
 - The current `commerce.Inventory` and `commerce.InventoryMovement` implementation is transitional; no model move, migration, or cutover is authorized by this decision.
-- SaleUnit ownership is unchanged for now and must be reconciled before the independent Inventory schema/API is finalized.
+- SaleUnit ownership was resolved after DM-117 by DM-118: Catalog owns the canonical Variant SaleUnit; the code migration remains pending.
 - Stores, Cart, and Orders remain protected domains; this decision authorizes no code changes in them.
 
 DM-117 supersedes DM-075 only for Inventory and InventoryMovement ownership and supersedes conflicting Commerce-owned Inventory statements in earlier contracts/blueprints. The full binding decision and acceptance criteria are in [DM-117 — Inventory as an Independent Modular Domain](DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md).
