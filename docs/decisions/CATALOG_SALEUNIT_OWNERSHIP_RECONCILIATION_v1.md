@@ -130,3 +130,20 @@ The read-only reference audit is recorded in [SaleUnit Reference Audit](../repor
 The audit did not run Django startup, admin autodiscovery, migration graph checks, or PostgreSQL. These must be tested after the additive migration is implemented. GitHub code-search indexing returned no usable results, so a complete local branch search for model imports, FK strings, raw table names, SQL functions/triggers, tests, and operational references remains a hard gate before implementation.
 
 **Implementation sequence refined:** create Catalog SaleUnit and data-copy migration after the current ownership migrations; alter both ProductVariant and ProductVariantRevision FKs; replace trigger function; update app/admin/service/test references; verify preservation; only then remove Commerce SaleUnit in a later migration. Do not edit historical migrations or re-pin historical MeasurementUnitRevision values.
+
+## 11. Implementation addendum — 2026-12-05
+
+The implementation gate described above has been completed at source level on feature/f1-provisioning-installer:
+
+1. Catalog 0046 creates catalog.SaleUnit, copies Commerce rows with the same primary keys and MeasurementUnit links, and validates copied values.
+2. Both ProductVariant and ProductVariantRevision now reference catalog.SaleUnit.
+3. The ProductVariantRevision Measurement trigger now reads catalog_saleunit while retaining MeasurementUnit/MeasurementUnitRevision checks.
+4. Commerce 0003 and Measurement 0004 remove the former SaleUnit models. Their reverse operations restore the legacy rows from Catalog with preserved identifiers and associations.
+5. Catalog 0047 restores database-level immutability for SaleUnit.measurement_unit_id.
+6. Catalog admin and Catalog tests own SaleUnit administration and invariant coverage. Measurement admin/tests no longer reference the removed SaleUnit model. Commerce tests assert the Catalog ownership contract.
+
+**Local evidence observed:** the user's PostgreSQL database has Catalog through 0046, Commerce through 0003, and Measurement through 0004 applied. catalog_saleunit exists, both old SaleUnit tables are absent, both Variant foreign keys point to Catalog and are validated, and the revision guard function references catalog_saleunit with no legacy measurement_saleunit reference.
+
+**Verification still open:** Catalog 0047 has not yet been shown applied locally; focused PostgreSQL tests have not yet run; and populated pre-transfer data preservation has not yet been demonstrated. The local database was fresh/empty. Do not describe the migration as fully data-preservation-verified until that separate populated-data proof exists.
+
+The historical audit findings above remain valid as a record of what was found at audit time; this addendum supersedes their required/pending implementation status. See ../status/CATALOG_IMPLEMENTATION_STATUS.md for the live checkpoint.
