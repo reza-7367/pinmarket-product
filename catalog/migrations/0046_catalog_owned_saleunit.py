@@ -6,14 +6,23 @@ import django.db.models.deletion
 def copy_commerce_sale_units(apps, schema_editor):
     Source = apps.get_model("commerce", "SaleUnit")
     Target = apps.get_model("catalog", "SaleUnit")
-    if Target.objects.exists():
+    database = schema_editor.connection.alias
+    if Target.objects.using(database).exists():
         raise RuntimeError("Catalog SaleUnit target must be empty before ownership transfer.")
-    source_rows = list(Source.objects.order_by("pk").values_list("pk", "measurement_unit_id", "is_active"))
-    Target.objects.bulk_create([
+    source_rows = list(
+        Source.objects.using(database)
+        .order_by("pk")
+        .values_list("pk", "measurement_unit_id", "is_active")
+    )
+    Target.objects.using(database).bulk_create([
         Target(pk=pk, measurement_unit_id=unit_id, is_active=is_active)
         for pk, unit_id, is_active in source_rows
     ])
-    target_rows = list(Target.objects.order_by("pk").values_list("pk", "measurement_unit_id", "is_active"))
+    target_rows = list(
+        Target.objects.using(database)
+        .order_by("pk")
+        .values_list("pk", "measurement_unit_id", "is_active")
+    )
     if target_rows != source_rows:
         raise RuntimeError("Catalog SaleUnit transfer verification failed; source values differ.")
     if len({row[0] for row in source_rows}) != len(source_rows):
@@ -52,7 +61,8 @@ def restore_measurement_sale_units(apps, schema_editor):
 
 
 def reverse_copy_commerce_sale_units(apps, schema_editor):
-    apps.get_model("catalog", "SaleUnit").objects.all().delete()
+    database = schema_editor.connection.alias
+    apps.get_model("catalog", "SaleUnit").objects.using(database).all().delete()
 
 
 VARIANT_GUARD_SQL = r"""
