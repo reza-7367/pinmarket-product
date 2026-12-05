@@ -6,7 +6,9 @@
 
 > **توجه درباره معماری محصول:** بخش‌هایی از این README رفتار پیاده‌سازی قدیمی فروشگاه/محصول را توصیف می‌کنند و مرجع معماری هدف Catalog و Commerce نیستند. برای مالکیت دامنه‌ها، مدل canonical محصول، عرضه و موجودی، تصمیمات و قراردادهای جاری، [فهرست مستندات](docs/README.md) و [مبنای معماری Catalog/Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) مرجع هستند.
 
-مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/README.md) نگهداری می‌شوند. معماری هدف شامل سه دامنه‌ی مستقل Catalog، Commerce و Inventory است؛ تصمیم الزام‌آور استقلال Inventory در [DM-117](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) ثبت شده است. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
+مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/README.md) نگهداری می‌شوند.
+
+> **نقشه راه اصلی Catalog:** برای مشاهده وضعیت همه مراحل، کارهای انجام‌شده، موانع و گام بعدی، از [CATALOG_MASTER_ROADMAP.md](CATALOG_MASTER_ROADMAP.md) در ریشه مخزن شروع کنید. این فایل مرجع اصلی مسیریابی و ترتیب ادامه کار است و باید پس از هر مرحله به‌روزرسانی شود. معماری هدف شامل سه دامنه‌ی مستقل Catalog، Commerce و Inventory است؛ تصمیم الزام‌آور استقلال Inventory در [DM-117](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) ثبت شده است. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
 
 ---
 
