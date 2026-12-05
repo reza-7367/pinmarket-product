@@ -1934,3 +1934,19 @@ Implementation record: `docs/design/F1_P1_SIGNER_AND_PRODUCT_CREATE_IMPLEMENTATI
 - CI was expanded to test signer custody, IPC, form retry and real-schema Runtime adapter path. Verification pending at the time of this status entry.
 - Runtime session-table privileges are an explicit acceptance dependency. No role/grant change was made.
 - `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`; B5/B8 remain OPEN pending tests and Staging gates; B9 remains OPEN.
+
+
+## 46. SaleUnit ownership migration audit — DM-118 implementation gate (2026-12-05)
+
+**Architecture target remains approved; code migration is NOT implemented.** A read-only source/migration-history audit is recorded in `docs/reports/CATALOG_SALEUNIT_REFERENCE_AUDIT_2026-12-05.md`.
+
+Confirmed issues:
+- `catalog/models/identity.py`: ProductVariant points to `commerce.SaleUnit`.
+- `catalog/models/revisions.py`: ProductVariantRevision still points to `measurement.SaleUnit`, although current Measurement models and migration 0004 no longer provide that model.
+- `measurement/admin.py` and `catalog/test_measurement_pins.py` still import SaleUnit from Measurement.
+- Catalog migration 0018's ProductVariantRevision trigger function still queries `measurement_saleunit`; Measurement migration 0004 deletes that table. Catalog migration 0045 changes only the ProductVariant FK and does not replace the trigger.
+- Commerce currently defines the transitional SaleUnit model; Commerce tests still assert that ownership.
+
+The migration must add Catalog SaleUnit, copy Commerce rows preserving PKs and MeasurementUnit links, change both Variant and VariantRevision FKs, replace trigger SQL, move admin/test imports, then remove the transitional Commerce model in a later safe migration. Exact MeasurementUnitRevision pins and their source values must remain untouched. Historical migrations must not be rewritten.
+
+No code, migration, Stores, Cart, Orders, database, tests, Full Suite, or GitHub Actions were changed/run in this audit. GitHub code-search indexing did not provide usable results; a full branch-local reference search remains a mandatory pre-implementation gate. Inventory implementation remains blocked until this migration is complete and verified.
