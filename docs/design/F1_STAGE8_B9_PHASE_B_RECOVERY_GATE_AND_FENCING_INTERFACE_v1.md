@@ -49,7 +49,8 @@ The externally authoritative state is one of:
 | `CLOSED` | Default or deliberately closed; no readiness authorization is active | Denied |
 | `QUIESCING` | New admission is denied; transactions from the prior open generation are being drained/fenced | Denied |
 | `RECONCILING` | Quiescence is proven; independent revocation/restore evidence is being reconciled | Denied |
-| `READY` | A fresh, exact-target readiness authorization has been issued and not invalidated | Only the exact authorized target/generation may be enabled |
+| `READY` | A fresh, exact-target, one-time readiness authorization has been issued and not invalidated; it has not yet been consumed | Denied until consumption |
+| `ADMISSION_AUTHORIZED` | The one-time authorization has been atomically consumed by the authoritative ingress/execution boundary | Allowed only for the exact bound target and gate generation |
 | `BLOCKED` | Evidence, trust, freshness, fencing or policy invariant failed or is uncertain | Denied |
 
 The state is maintained outside the Product DB restore domain. A local DB diagnostic projection may mirror the state but cannot change it.
@@ -58,8 +59,10 @@ The state is maintained outside the Product DB restore domain. A local DB diagno
 
 - `CLOSED → QUIESCING`: authenticated close request; gate advances the fencing generation and establishes the close linearization point.
 - `QUIESCING → RECONCILING`: only after the gate has independently verified terminal/fenced status for every transaction admitted under the immediately preceding open generation.
-- `RECONCILING → READY`: only after the exact operation's required independent evidence, current trust/head checks and target-bound policy checks pass.
-- `READY → CLOSED`: explicit close, new revocation, restore start, target/release/head/trust change, readiness expiry/invalidation or administrative safety action.
+- `RECONCILING → READY`: only after the exact operation's required independent evidence, current trust/head checks and target-bound policy checks pass; the Gate issues an unused one-time authorization.
+- `READY → ADMISSION_AUTHORIZED`: only after the authoritative ingress/execution boundary atomically consumes that exact authorization and revalidates every binding.
+- `READY → CLOSED`: explicit close, new revocation, restore start, target/release/head/trust change, readiness invalidation or administrative safety action.
+- `ADMISSION_AUTHORIZED → CLOSED`: new revocation, restore, target/release/head/trust/generation change, fencing anomaly or administrative safety action.
 - Any state `→ BLOCKED`: contradiction, unknown outcome, missing proof, stale generation, trust failure, evidence mismatch or inability to establish current state.
 - `BLOCKED → CLOSED`: only through an authenticated, audited recovery transition that preserves the prior evidence and establishes a new gate generation. It does not itself reopen ingress.
 
