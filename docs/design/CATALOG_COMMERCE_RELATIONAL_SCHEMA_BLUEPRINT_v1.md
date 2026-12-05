@@ -283,7 +283,7 @@ Django Admin delete buttons being hidden is insufficient. Enforce through servic
 ## 6. Decisions deliberately not fixed by this blueprint
 
 These remain implementation/design choices and must not be guessed:
-- Django app boundaries and module layout.
+- Exact internal module layout within the approved Catalog, Commerce, and Inventory Django app boundaries.
 - UUID vs bigint PKs and whether public identifiers are separate.
 - Exact Revision payload strategy and normalized query projections.
 - Exact MeasurementUnit conversion storage and precision policy; SaleUnit ownership itself is fixed by DM-118.
@@ -339,7 +339,7 @@ Currency representation: monetary amount columns are integer Toman with explicit
 Store lifecycle semantics: DRAFT→PENDING_REVIEW→ACTIVE; SUSPENDED blocks all new sales; CLOSED is owner-requested business closure and requires review for reactivation; RETIRED is platform archival and permanently non-sellable. Store.is_open and weekly hours remain operational availability, not lifecycle status.
 
 
-## 12. Shared retail and wholesale Commerce requirements (owner-confirmed)
+## 10. Shared retail and wholesale Commerce requirements (owner-confirmed)
 
 Both retail stores and wholesalers use the same Catalog, Commerce, and Inventory bounded contexts. Commerce must support B2C sales to end customers and B2B sales from wholesalers to stores/businesses without duplicating ProductVariant identity or stock.
 
@@ -347,6 +347,6 @@ The eventual B2B model must express seller and buyer roles, buyer eligibility/re
 
 The current StoreProduct/StoreOffer rows are store-centric. Do not treat them as a proven generic wholesale model. The authoritative wholesaler identity/onboarding source, typed party references, and exact wholesale offer aggregate remain open design items. Do not create a duplicate Store identity or use a polymorphic GenericForeignKey as the integrity boundary. This logical blueprint does not authorize edits to Stores, Cart, or Orders.
 
-## 13. SaleUnit ownership amendment — DM-118
+## 11. SaleUnit ownership amendment — DM-118
 
 SaleUnit is Catalog-owned. The target is a single `catalog.SaleUnit` identity referenced by ProductVariant and ProductVariantRevision. Measurement owns generic unit definitions and conversion; Commerce and Inventory consume the Catalog-owned contract. Existing `commerce.SaleUnit` is transitional and requires a data-preserving migration. See DM-118 and the SaleUnit reconciliation for exact evidence and migration gates.
