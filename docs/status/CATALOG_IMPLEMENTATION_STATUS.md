@@ -6,7 +6,7 @@
 **Last updated:** 2026-12-05  
 **Purpose:** Durable handoff record. This file distinguishes implemented work, locally verified results, and pending work. Git commits and migrations remain the source of truth for code changes.
 
-**Current C8.1 execution checkpoint — 2026-12-05 (active branch HEAD before this documentation reconciliation: 855fc6430ddbc2a78a3ec4b3e04e2834d64a7a80)**
+**Current C8.1 execution checkpoint — 2026-12-05 (baseline before direct-DML trigger reconciliation: 6829ad73bfc3c9400e5f3c23b5ac348b09d7fc96)**
 
 C8.1 remains **OPEN / BLOCKING**. Focused PostgreSQL 18.6 / PostGIS 3.6.4 evidence:
 
