@@ -87,7 +87,7 @@ The draft set distinguishes:
 - INGRESS_ENABLED (external Gate verified DB activation receipt and enabled only the exact target);
 - ROLLOUT_APPROVED (separate Phase J decision).
 
-PB-01 was refined so READY does not itself admit traffic; admission follows one-time consumption. The Feature Flag remains an independent control and is not changed by any protocol or readiness result.
+PB-01/PB-07 were refined so READY, ACTIVATION_PENDING, LEASE_ISSUED and ADMISSION_AUTHORIZED do not themselves enable external ingress; INGRESS_ENABLED follows verified DB activation receipt and external Gate enablement. The Feature Flag remains an independent control and is not changed by any protocol or readiness result.
 
 ## 4. Static source-level review of the current execution and P3 lock boundaries
 
