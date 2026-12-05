@@ -248,6 +248,20 @@ The candidate in §5.1 has undergone an architecture-lead adversarial review rec
 
 A restored local OPEN projection, old generation or old lease must never be sufficient to execute a signed command. If current target identity, Gate trust or current generation cannot be independently established at the execution boundary, the only valid result is rejection and a closed Gate.
 
+## 5.3 Recommended logical separation of Gate principals
+
+**Architecture recommendation for the next review; not an approved role/grant change:**
+
+1. **Product Runtime principal:** retains ordinary application database permissions but has no EXECUTE privilege on the signed-command function and no access to Gate control/projection procedures.
+2. **Gate ingress execution principal:** the only application-facing database principal allowed to execute the versioned signed-command function. It has no direct table DML, key administration or Gate projection write privileges. Its credential is available only to the Gate ingress controller, never Django/Web Workers or general application processes.
+3. **Gate control principal:** can invoke only narrowly scoped Gate close/prepare/activate procedures that acquire the exclusive L0 barrier and update the Gate-owned projection. It cannot execute signed Product commands or administer keys/ledger/Product rows directly.
+4. **Gate lease-signing authority:** holds the separate GateAdmissionLease signing capability and issues leases only under the external Gate state machine. Its private signing material is unavailable to both DB principals and Product Runtime.
+5. **Database verifier/owner boundary:** validates the signed lease and exact binding using public trust material; it does not hold the Gate lease private key. Gate projection objects are writable only through the Gate-control procedures.
+
+The ingress controller must not be able to mint or renew leases by itself; the lease signer must not be able to write Product data; the Gate-control principal must not be able to execute Product commands. Network policy must deny application clients a direct route to the Gate execution capability. This separation is preferred over sharing `pinmarket_runtime` credentials with a proxy because a shared credential leaves a bypass path indistinguishable from legitimate Runtime use.
+
+This recommendation requires a versioned Stage 5 function/interface amendment, Installer manifest transition, Django adapter routing change and separately authorized role/grant changes before implementation. None is authorized by this design note.
+
 ## 6. Ordering with revocation and Registry/Witness advancement
 
 The binding sequence is:
