@@ -58,3 +58,16 @@ These are scoped proofs. They do not add up to a global actual-schema or actual-
 ## Final conclusion
 
 The project has made substantial progress and the focused tests are valuable. But C8.1's defining purpose is to prove the *global* database wait graph and the *actual* least-privilege Runtime boundary. Neither has been demonstrated end-to-end. Therefore the honest and technically defensible decision is **C8.1 OPEN / BLOCKING — NO-GO**, with the current audit concluded and the remaining closure work explicitly bounded above.
+
+
+## 2026-12-05 — Post-0049 schema inventory refresh
+
+**Disposable migration-derived inventory: PASS. Actual target Runtime database inventory: NOT PROVEN. C8.1 remains OPEN / BLOCKING.**
+
+The new detailed record is `docs/reports/CATALOG_C8_1_SCHEMA_INVENTORY_2026-12-05.md`. The dedicated PostgreSQL 18.6 / PostGIS 3.6.4 Actions run [47565654137](https://github.com/reza-7367/pinmarket-product/actions/runs/47565654137) applied Catalog migrations 0001–0049 and Measurement migrations 0001–0004 from an empty disposable database using the migrator → owner boundary. It captured read-only inventories under Runtime, Migrator, Owner and Verifier and uploaded artifact `15952370356` (SHA-256 `49add7be34e28de8baefd022397500ec9997a719f4f0bc5f9c4c02ef9b48b178`).
+
+Catalog + Measurement counts: 49 tables; 171 validated, deferrable, initially deferred FKs; 134 unique/primary indexes including 45 partial unique indexes; 49 sequences (46 Catalog, 3 Measurement); 648 constraints; 123 enabled non-internal triggers; 88 attached trigger functions; and 93 functions with effective PUBLIC EXECUTE (all SECURITY INVOKER). The wider public schema totals are distinct and are documented separately in the inventory report.
+
+The old summary's 74-sequence figure does not reconcile: this run finds 49 Catalog/Measurement sequences and 79 across all public schemas. Preserve this as an explicit historical-count discrepancy; do not silently reuse 74.
+
+The inventory is a fresh, migration-derived disposable baseline only. It does not establish any existing target database's actual Runtime identity or final grants. The inventory refresh therefore closes the repository-schema capture subtask, not C8.1's actual-Runtime exit criterion. The next authorized item is the concrete global wait-graph reconciliation using this exact inventory. Do not repeat completed service schedules or 0048/0049 focused proofs. C8.2 remains blocked.
