@@ -2076,7 +2076,7 @@ Read-only review of rows 9 and 10 in docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_CO
 
 Added CatalogReviewPublicationRaceConcurrencyTests to catalog/test_review_workflow.py. The class contains the three specified independent-connection schedules: decision-first then group-create success; group-create-first rejection followed by decision success; and withdrawal-first followed by group-create rejection. It verifies actual PostgreSQL lock waiting through pg_stat_activity, final ReviewRequest/decision/group/member state, and exact paired Audit/Outbox event identity and linkage.
 
-No production code, service lock order, model, migration, SQL, event contract, role/grant, or workflow was changed. The source commit is 4695155f3e6341297f9fb00c4194acd488de6e79.
+No production code, service lock order, model, migration, SQL, event contract, role/grant, or workflow was changed. The source commit is 3bc0627820bf2815616d2fe8af434d7c4b63855f.
 
 **Tests have NOT been run.** The current session has no repository checkout with a PostgreSQL test runtime, and the connected GitHub tools do not provide workflow dispatch. The required next validation is the focused PostgreSQL test class only:
 
