@@ -35,7 +35,7 @@ The approved Catalog decision set DM-065 through DM-076 establishes:
 - Commerce owns StoreProduct, StoreOffer, and CommercialPackage, and consumes Inventory through an explicit contract; it must not own or directly mutate Inventory state.
 - Inventory can operate without an offer being published.
 - The current `commerce.Inventory` and `commerce.InventoryMovement` implementation is transitional; no model move, migration, or cutover is authorized by this decision.
-- SaleUnit ownership was resolved after DM-117 by DM-118: Catalog owns the canonical Variant SaleUnit; the code migration remains pending.
+- SaleUnit ownership was resolved after DM-117 by DM-118: Catalog owns the canonical Variant SaleUnit. The ownership migration is implemented through Catalog 0047; local PostgreSQL verification through 0046 is recorded in the implementation status. Focused tests and populated-data preservation proof remain pending.
 - Stores, Cart, and Orders remain protected domains; this decision authorizes no code changes in them.
 
 DM-117 supersedes DM-075 only for Inventory and InventoryMovement ownership and supersedes conflicting Commerce-owned Inventory statements in earlier contracts/blueprints. The full binding decision and acceptance criteria are in [DM-117 — Inventory as an Independent Modular Domain](DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md).
@@ -47,7 +47,7 @@ See [Catalog Identity and Category Authority](CATALOG_IDENTITY_CATEGORY_AUTHORIT
 
 **APPROVED — binding.** The canonical SaleUnit assigned to ProductVariant is Catalog-owned (`catalog.SaleUnit`). Measurement owns generic dimensions, units, revisions, and conversion. Commerce owns offers, prices, CommercialPackage, and commercial terms; Inventory owns stock. Both Commerce and Inventory consume the Catalog-owned ProductVariant/SaleUnit contract. This removes the prohibited Catalog → Commerce dependency and the need for Inventory to depend on Commerce.
 
-The current `commerce.SaleUnit` model is transitional. The current ProductVariantRevision model still references the removed `measurement.SaleUnit`; this source-level mismatch must be corrected in a dedicated additive, data-preserving migration. DM-118 approves the target boundary, not a claim that code migration or tests are complete. See [DM-118](DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md) and the [SaleUnit reconciliation](CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md).
+The former `commerce.SaleUnit` and `measurement.SaleUnit` registries have been removed from current model state. Catalog 0046 transfers ownership and both Variant foreign keys to `catalog.SaleUnit`, replaces the stale Measurement-table revision trigger, and provides reverse data restoration. Catalog 0047 adds the database-level immutable MeasurementUnit identity guard. Local PostgreSQL checks confirm the 0046 schema and foreign-key/trigger targets; applying 0047 locally, focused tests, and populated-data migration proof remain pending. See [DM-118](DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md), the [SaleUnit reconciliation](CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md), and [implementation status](../status/CATALOG_IMPLEMENTATION_STATUS.md).
 
 ### Owner-confirmed product requirement — shared Retail and Wholesale Commerce (2026-12-05)
 
