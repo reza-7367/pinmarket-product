@@ -54,6 +54,7 @@ A readiness authorization is created by the external Recovery Gate only after al
 
 - protocol version;
 - immutable readiness_authorization_id and one-time consumption identity;
+- gate_lease_id for the generation-bound execution capability issued only after successful consumption (distinct from readiness_authorization_id);
 - gate_id and current gate_generation;
 - authority_id and authority_generation;
 - journal_generation and Registry generation;
@@ -147,11 +148,11 @@ No transition is inferred from protocol COMPLETE. No operator can set READY or A
 
 **Preconditions:** authorization exists, is unused and not invalidated; all bound values match current independently authoritative gate state; no newer revocation, restore, trust/head transition or gate generation has superseded it.
 
-**Atomic effect:** mark the authorization consumed exactly once and bind ADMISSION_AUTHORIZED to the exact target and gate generation. The authoritative execution boundary enforces that binding for every signed-command path, including direct database-function callers.
+**Atomic effect:** mark the authorization consumed exactly once and bind ADMISSION_AUTHORIZED to the exact target and gate generation. Issue a fresh generation-bound GateAdmissionLease (or equivalent authenticated capability) that the signed-command database execution boundary validates for every invocation, including direct SQL callers. The lease is not the readiness authorization and cannot survive a gate-generation change.
 
-**Result:** durable consumption receipt binding authorization ID, consumption identity, exact target/generation and evidence digest.
+**Result:** durable consumption receipt binding authorization ID, consumption identity, exact target/generation and evidence digest, plus the new gate_lease_id and its exact binding digest.
 
-The actual technical mechanism that makes every direct database-function invocation observe this consumed authorization and current fencing generation remains a PB-01 implementation design dependency. Until it is proven, no real ingress can be considered gated.
+The proposed PB-01 candidate is a two-layer fence: a Gate-controlled external database ingress path with no Runtime bypass, plus a generation-bound lease checked inside the sole Runtime-executable database function under an L0 admission barrier before the existing L1–L6 lock order. The Gate's trust pin, lease authentication, ingress controller and database projection remain subject to independent review and later qualification. Until the mechanism is proven, no real ingress can be considered gated.
 
 ### 5.3 get_readiness_authorization
 
