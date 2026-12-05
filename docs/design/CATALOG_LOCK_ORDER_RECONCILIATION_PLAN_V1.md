@@ -612,3 +612,18 @@ The third schedule is not redundant with the first two: WITHDRAWN is a distinct 
 ### 20.3 Implementation boundary
 
 This is a test specification only. Do not change service lock order unless a test demonstrates a real defect. Do not change model constraints, migrations, or event contracts for this row. Run only the new focused PostgreSQL tests plus directly affected review/publication tests after implementation; no Full Suite and no workflow dispatch without separate need/authorization.
+
+
+## 21. Row-10 race tests implemented; PostgreSQL execution pending (2026-12-05)
+
+The three schedules specified in §20.2 have been added to catalog/test_review_workflow.py as CatalogReviewPublicationRaceConcurrencyTests:
+
+- DECIDE-first / group-create-second: group creation must wait for the ReviewRequest lock and then succeed.
+- Group-create-first / DECIDE-second: group creation must reject the IN_REVIEW request; the waiting decision then succeeds.
+- WITHDRAW-first / group-create-second: group creation must wait and then reject the WITHDRAWN request.
+
+The test harness uses independent thread-local database connections, bounded PostgreSQL lock timeouts, an after-lock test wrapper, and pg_stat_activity confirmation of the competing ReviewRequest lock wait. Each schedule asserts terminal request state, decisions, group/member presence or absence, worker termination, and the exact Audit/Outbox event pair including shared event UUID and audit_event_id linkage.
+
+No production lock order, service, model, migration, SQL, or event contract was changed.
+
+**Status:** test implementation is committed, but the tests have not been executed. This session has neither a checked-out repository/PostgreSQL runtime nor a GitHub Actions dispatch capability. Run only python manage.py test catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests against PostgreSQL. Do not mark row 10 closed until the three schedules pass. Row 9 remains closed by its scoped structural proof; C8.1 remains OPEN/BLOCKING and C8.2 remains blocked.
