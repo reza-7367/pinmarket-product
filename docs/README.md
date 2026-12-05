@@ -47,6 +47,7 @@ A later file date alone does not supersede an earlier decision. Supersession mus
 
 ### Implementation and evidence
 - [Catalog implementation status](status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [SaleUnit reference audit and migration design gate](reports/CATALOG_SALEUNIT_REFERENCE_AUDIT_2026-12-05.md)
 - [Repository architecture and implementation-readiness audit](runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md)
 - [Catalog protected write-path audit v2](reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md)
 - [Legacy Catalog and migration evidence](reports/)
