@@ -80,8 +80,11 @@ The draft set distinguishes:
 - ADVANCEMENT_COMPLETE;
 - LOCAL_REVOCATION_RECONCILED;
 - RESTORE_EVIDENCE_VERIFIED;
-- READINESS_AUTHORIZED (one-time authorization issued, not yet consumed);
-- ADMISSION_AUTHORIZED (authorization consumed at the authoritative execution boundary);
+- READINESS_AUTHORIZED (one-time authorization issued, not yet reserved);
+- ACTIVATION_PENDING (authorization reserved; DB projection preparation pending);
+- LEASE_ISSUED (authorization consumed externally and generation-bound lease issued; DB activation pending);
+- ADMISSION_AUTHORIZED (DB lease/projection activation proven; external ingress still denied);
+- INGRESS_ENABLED (external Gate verified DB activation receipt and enabled only the exact target);
 - ROLLOUT_APPROVED (separate Phase J decision).
 
 PB-01 was refined so READY does not itself admit traffic; admission follows one-time consumption. The Feature Flag remains an independent control and is not changed by any protocol or readiness result.
