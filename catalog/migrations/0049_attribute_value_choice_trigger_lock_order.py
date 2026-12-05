@@ -170,26 +170,26 @@ BEGIN
               FROM catalog_productattributevalue v WHERE v.id = value_id;
             product_revision_id := owner_revision_id;
             owner_scope := 'PRODUCT';
-            SELECT category_revision_id INTO category_revision_id
-              FROM catalog_productrevision WHERE id = product_revision_id;
+            SELECT pr.category_revision_id INTO category_revision_id
+              FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
         ELSIF OLD.product_model_value_id IS NOT NULL THEN
             value_id := OLD.product_model_value_id;
             SELECT v.product_model_revision_id INTO owner_revision_id
               FROM catalog_productmodelattributevalue v WHERE v.id = value_id;
             owner_scope := 'MODEL';
-            SELECT product_revision_id INTO product_revision_id
-              FROM catalog_productmodelrevision WHERE id = owner_revision_id;
-            SELECT category_revision_id INTO category_revision_id
-              FROM catalog_productrevision WHERE id = product_revision_id;
+            SELECT mr.product_revision_id INTO product_revision_id
+              FROM catalog_productmodelrevision mr WHERE mr.id = owner_revision_id;
+            SELECT pr.category_revision_id INTO category_revision_id
+              FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
         ELSIF OLD.product_variant_value_id IS NOT NULL THEN
             value_id := OLD.product_variant_value_id;
             SELECT v.product_variant_revision_id INTO owner_revision_id
               FROM catalog_productvariantattributevalue v WHERE v.id = value_id;
             owner_scope := 'VARIANT';
-            SELECT product_revision_id INTO product_revision_id
-              FROM catalog_productvariantrevision WHERE id = owner_revision_id;
-            SELECT category_revision_id INTO category_revision_id
-              FROM catalog_productrevision WHERE id = product_revision_id;
+            SELECT vr.product_revision_id INTO product_revision_id
+              FROM catalog_productvariantrevision vr WHERE vr.id = owner_revision_id;
+            SELECT pr.category_revision_id INTO category_revision_id
+              FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
         ELSE
             RAISE EXCEPTION 'Exactly one attribute value owner is required';
         END IF;
@@ -201,29 +201,30 @@ BEGIN
         END IF;
         IF NEW.product_value_id IS NOT NULL THEN
             value_id := NEW.product_value_id;
-            owner_revision_id := NEW.product_value_id;
-            product_revision_id := NEW.product_value_id;
+            SELECT v.product_revision_id INTO owner_revision_id
+              FROM catalog_productattributevalue v WHERE v.id = value_id;
+            product_revision_id := owner_revision_id;
             owner_scope := 'PRODUCT';
-            SELECT category_revision_id INTO category_revision_id
-              FROM catalog_productrevision WHERE id = product_revision_id;
+            SELECT pr.category_revision_id INTO category_revision_id
+              FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
         ELSIF NEW.product_model_value_id IS NOT NULL THEN
             value_id := NEW.product_model_value_id;
             SELECT v.product_model_revision_id INTO owner_revision_id
           FROM catalog_productmodelattributevalue v WHERE v.id = value_id;
             owner_scope := 'MODEL';
-            SELECT product_revision_id INTO product_revision_id
-              FROM catalog_productmodelrevision WHERE id = owner_revision_id;
-            SELECT category_revision_id INTO category_revision_id
-              FROM catalog_productrevision WHERE id = product_revision_id;
+            SELECT mr.product_revision_id INTO product_revision_id
+              FROM catalog_productmodelrevision mr WHERE mr.id = owner_revision_id;
+            SELECT pr.category_revision_id INTO category_revision_id
+              FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
         ELSE
             value_id := NEW.product_variant_value_id;
             SELECT v.product_variant_revision_id INTO owner_revision_id
           FROM catalog_productvariantattributevalue v WHERE v.id = value_id;
             owner_scope := 'VARIANT';
-            SELECT product_revision_id INTO product_revision_id
-              FROM catalog_productvariantrevision WHERE id = owner_revision_id;
-            SELECT category_revision_id INTO category_revision_id
-              FROM catalog_productrevision WHERE id = product_revision_id;
+            SELECT vr.product_revision_id INTO product_revision_id
+              FROM catalog_productvariantrevision vr WHERE vr.id = owner_revision_id;
+            SELECT pr.category_revision_id INTO category_revision_id
+              FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
         END IF;
     END IF;
 
