@@ -116,3 +116,17 @@ No change to `stores/`, `cart/`, or `orders/` is authorized. No Inventory implem
 ## 9. Supersession
 
 This document supersedes the earlier v1 reconciliation only for SaleUnit ownership and dependency direction. DM-117 remains binding for Inventory ownership. DM-071 and DM-074 remain binding for Variant cardinality, measurement separation, and dimensional compatibility.
+
+
+## 10. Audit supplement — trigger, admin, and test references (2026-12-05)
+
+The read-only reference audit is recorded in [SaleUnit Reference Audit](../reports/CATALOG_SALEUNIT_REFERENCE_AUDIT_2026-12-05.md). It found additional concrete gaps beyond the two model fields:
+
+- `measurement/admin.py` imports and registers `SaleUnit` from `measurement.models`, but the current Measurement model module no longer defines that class. The admin registration must move to Catalog.
+- `catalog/test_measurement_pins.py` imports SaleUnit from the removed Measurement model and must be updated to the Catalog-owned model.
+- `commerce/tests.py` still treats SaleUnit as Commerce-owned and must assert the new Catalog ownership contract.
+- Catalog migration 0018 installs a ProductVariantRevision database trigger function that queries `measurement_saleunit`. Measurement migration 0004 deletes that table; Catalog migration 0045 changes only ProductVariant's FK and does not replace the trigger function. The new Catalog migration must replace the trigger SQL to query `catalog_saleunit` while preserving lock order, exact MeasurementUnitRevision pin validation, active-state checks, and revision immutability.
+
+The audit did not run Django startup, admin autodiscovery, migration graph checks, or PostgreSQL. These must be tested after the additive migration is implemented. GitHub code-search indexing returned no usable results, so a complete local branch search for model imports, FK strings, raw table names, SQL functions/triggers, tests, and operational references remains a hard gate before implementation.
+
+**Implementation sequence refined:** create Catalog SaleUnit and data-copy migration after the current ownership migrations; alter both ProductVariant and ProductVariantRevision FKs; replace trigger function; update app/admin/service/test references; verify preservation; only then remove Commerce SaleUnit in a later migration. Do not edit historical migrations or re-pin historical MeasurementUnitRevision values.
