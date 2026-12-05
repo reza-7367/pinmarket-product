@@ -2141,3 +2141,26 @@ This is limited to the Django service-level schedule. FK/deferred checks, trigge
 Adjacent tests already exist: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and `test_relationship_edit_and_publication_do_not_invert_revision_identity_assignment` (the last is a different competing operation). No exact two-connection race test for editing a relationship while creating ENTITY Scope for that same relationship was found. Do not add a duplicate structural test. If exact runtime evidence is required, authorize one focused PostgreSQL race test observing the Scope worker wait on the ProductRelationship row via `pg_stat_activity`; no test was run during this review.
 
 C8.1 remains OPEN / BLOCKING. Database-level implicit waits and actual non-owner Runtime effective-grant proof remain open; C8.2 remains blocked.
+
+
+## C8.1 row-7 source reconciliation — existing Scope vs grant/revoke authority (2026-12-05)
+
+**Disposition: PARTIAL / OPEN — source lock prefixes are aligned; the exact revoke-wins/scope-lookup interleaving is not yet covered.**
+
+Read-only source comparison on the active branch:
+
+- Existing Scope lookup in `get_or_create_catalog_scope()`: lock/re-read target identity chain → lock existing `CatalogScope` → resolve and lock the actor's narrowest active `catalog.permission_manage` Assignment. The authority check is performed after the Scope lock, so a caller waiting behind a grant/revoke does not rely on an earlier unlocked authority result.
+- `grant_catalog_role()`: lock target Scope → lock/revalidate scope-management authority → lock any existing active target Assignment → insert the grant. This matches the Scope-before-Assignment prefix.
+- `revoke_catalog_role()`: discover the target Assignment's `scope_id` without locking it → lock that Scope → lock authority candidates and target Assignment together in ascending Assignment PK order → reselect current authority → revoke. The unlocked `scope_id` read is discovery only; the later Scope and Assignment locks establish the mutation order.
+- For grant/revoke operations on the same Scope, the Scope row is the shared serialization point. No reverse Scope/Assignment edge was found in these service paths. When a broader authority Assignment (for example, GLOBAL) is used to authorize a lookup on a narrower Scope, revocation may contend on that Assignment but the Scope lookup does not subsequently acquire the authority Scope row; no pairwise cycle was identified from this path.
+
+Existing coverage:
+
+- `CatalogScopeAssignmentLockOrderTests.test_existing_scope_lookup_locks_scope_before_actor_assignment` holds a grant transaction's Scope lock, verifies the existing-Scope lookup waits on a PostgreSQL lock, then confirms both operations finish and one active grant exists.
+- `RevokeCatalogRoleLockOrderTests.test_self_revoke_of_lower_pk_assignment_does_not_deadlock` and `test_revoking_another_users_assignment_does_not_deadlock` cover revoke Assignment ordering, but neither combines revocation of the lookup actor's authority with a concurrent existing-Scope lookup.
+
+**Exact remaining test:** use independent PostgreSQL connections. Have an authorized administrator revoke an actor's `catalog.permission_manage` Assignment on an existing CATEGORY Scope, pausing after the revoke transaction has locked that Scope. Start `get_or_create_catalog_scope()` for the same existing Scope as the actor being revoked; confirm through `pg_stat_activity` that the lookup waits on `catalog_catalogscope`. Release the revocation. The lookup must then fail with `PermissionDenied`, the Assignment must be inactive, no Scope-created event may be appended, and both workers must terminate without deadlock. This is a focused semantic/revalidation proof, not a reason to add another generic Scope-before-Assignment test.
+
+**Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action; test execution is therefore not available here despite the user's standing authorization to manage focused tests. No application code or test was changed.
+
+C8.1 remains OPEN / BLOCKING. This row does not close direct-SQL behavior, FK/deferred checks, trigger-acquired locks, unique-index waits, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
