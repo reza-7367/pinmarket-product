@@ -34,21 +34,21 @@ BEGIN
     IF TG_TABLE_NAME = 'catalog_productattributevalue' THEN
         expected_scope := 'PRODUCT';
         owner_revision_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.product_revision_id ELSE NEW.product_revision_id END;
-        SELECT category_revision_id INTO category_revision_id
-          FROM catalog_productrevision WHERE id = owner_revision_id;
+        SELECT pr.category_revision_id INTO category_revision_id
+          FROM catalog_productrevision pr WHERE pr.id = owner_revision_id;
         product_revision_id := owner_revision_id;
     ELSIF TG_TABLE_NAME = 'catalog_productmodelattributevalue' THEN
         expected_scope := 'MODEL';
         owner_revision_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.product_model_revision_id ELSE NEW.product_model_revision_id END;
-        SELECT product_revision_id INTO product_revision_id
-          FROM catalog_productmodelrevision WHERE id = owner_revision_id;
-        SELECT category_revision_id INTO category_revision_id
-          FROM catalog_productrevision WHERE id = product_revision_id;
+        SELECT mr.product_revision_id INTO product_revision_id
+          FROM catalog_productmodelrevision mr WHERE mr.id = owner_revision_id;
+        SELECT pr.category_revision_id INTO category_revision_id
+          FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
     ELSE
         expected_scope := 'VARIANT';
         owner_revision_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.product_variant_revision_id ELSE NEW.product_variant_revision_id END;
-        SELECT product_revision_id INTO product_revision_id
-          FROM catalog_productvariantrevision WHERE id = owner_revision_id;
+        SELECT vr.product_revision_id INTO product_revision_id
+          FROM catalog_productvariantrevision vr WHERE vr.id = owner_revision_id;
         SELECT category_revision_id INTO category_revision_id
           FROM catalog_productrevision WHERE id = product_revision_id;
     END IF;
@@ -64,9 +64,9 @@ BEGIN
         RAISE EXCEPTION 'Attribute value owner has no valid CategoryRevision';
     END IF;
 
-    SELECT category_revision_id INTO discovered_product_revision_id
-      FROM catalog_productrevision
-     WHERE id = product_revision_id
+    SELECT pr.category_revision_id INTO discovered_product_revision_id
+      FROM catalog_productrevision pr
+     WHERE pr.id = product_revision_id
      FOR UPDATE;
     IF NOT FOUND OR discovered_product_revision_id IS DISTINCT FROM category_revision_id THEN
         RAISE EXCEPTION 'Attribute value ProductRevision category pin changed during lock acquisition';
