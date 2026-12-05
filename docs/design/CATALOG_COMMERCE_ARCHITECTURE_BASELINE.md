@@ -19,12 +19,17 @@ Catalog and Commerce are separate bounded domains in one PinMarket product.
 - Brand and GTIN identity.
 - Attribute definitions, typed values, choices, and revision binding.
 - VariantPackage and canonical package identity.
+- Canonical SaleUnit identity used by ProductVariant (DM-118); generic unit definitions and conversion remain Measurement-owned.
 - Canonical media usage and publication/revision governance.
 - Product relationships and duplicate-resolution identity.
 
 A Product must have at least one ProductVariant before publication. ProductModel is optional. ProductVariant is the sellable identity. Each ProductVariant has exactly one SaleUnit. A fundamental change to the sale basis requires a new Variant rather than mutating the existing sellable identity.
 
-### Commerce owns store-specific commercial state
+### Commerce owns commercial offers and terms for both markets
+
+Commerce is one bounded context supporting retail B2C and wholesale B2B transactions. It owns seller/buyer commercial terms, offers, prices, availability, package configurations, and market-specific selling policies. It does not own canonical ProductVariant SaleUnit or physical stock.
+
+### Current retail/store-specific commercial entities
 
 - StoreProduct: the association between a Store and a Catalog ProductVariant.
 - StoreOffer: store-specific price and availability.
