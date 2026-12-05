@@ -24,6 +24,33 @@ def copy_commerce_sale_units(apps, schema_editor):
         schema_editor.execute(statement)
 
 
+
+def restore_measurement_sale_units(apps, schema_editor):
+    Source = apps.get_model("catalog", "SaleUnit")
+    Target = apps.get_model("measurement", "SaleUnit")
+    database = schema_editor.connection.alias
+    if Target.objects.using(database).exists():
+        raise RuntimeError("Measurement SaleUnit rollback target must be empty.")
+    rows = list(
+        Source.objects.using(database)
+        .order_by("pk")
+        .values_list("pk", "measurement_unit_id", "is_active")
+    )
+    Target.objects.using(database).bulk_create([
+        Target(pk=pk, measurement_unit_id=unit_id, is_active=is_active)
+        for pk, unit_id, is_active in rows
+    ])
+    restored = list(
+        Target.objects.using(database)
+        .order_by("pk")
+        .values_list("pk", "measurement_unit_id", "is_active")
+    )
+    if restored != rows:
+        raise RuntimeError("Measurement SaleUnit rollback verification failed.")
+    for statement in schema_editor.connection.ops.sequence_reset_sql(no_style(), [Target]):
+        schema_editor.execute(statement)
+
+
 def reverse_copy_commerce_sale_units(apps, schema_editor):
     apps.get_model("catalog", "SaleUnit").objects.all().delete()
 
@@ -110,5 +137,8 @@ class Migration(migrations.Migration):
             name="sale_unit",
             field=models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name="catalog_variant_revisions", to="catalog.saleunit"),
         ),
+        # On rollback, restore the legacy Measurement SaleUnit rows before
+        # reversing ProductVariantRevision.sale_unit back to that table.
+        migrations.RunPython(migrations.RunPython.noop, restore_measurement_sale_units),
         migrations.RunSQL(VARIANT_GUARD_SQL, OLD_VARIANT_GUARD_SQL),
     ]
