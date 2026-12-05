@@ -816,3 +816,21 @@ Migration 0043's guard used joined `FOR UPDATE OF` locks for MODEL/VARIANT owner
 Migration 0048 replaces the function body without rewriting historical migration 0043. It first discovers the revision chain without locks, then acquires CategoryRevision, ProductRevision, and the dependent owner revision sequentially, rechecking the ProductRevision category pin and the dependent revision's ProductRevision association after locks are held. The PRODUCT path follows CategoryRevision → ProductRevision; MODEL and VARIANT extend that prefix to their respective owner revision.
 
 The MODEL direct-insert interleaving test passed in Actions run [47561078279](https://github.com/reza-7367/pinmarket-product/actions/runs/47561078279) on PostgreSQL 18.6 / PostGIS 3.6.4 (1 targeted test). The test uses independent connections and proves the trigger does not invert the publication ProductRevision → ModelRevision lock prefix. It does not establish all implicit FK/deferred/unique-index edges, separately exercise PRODUCT/VARIANT direct-DML schedules, or prove the actual Runtime privilege matrix. Keep C8.1 OPEN until the full actual-schema graph and Runtime gates are accepted.
+
+
+## 10. Direct-DML extension — AttributeValueChoice triggers (2026-12-05)
+
+The migration 0048 typed AttributeValue guard correction does not close the separate AttributeValueChoice trigger path.
+
+- `catalog_attribute_value_choice_cardinality_guard_fn()` (migration 0032) locks the AttributeValue row first on INSERT.
+- `catalog_attribute_value_choice_integrity_guard_fn()` (migration 0009) subsequently locks the value row and joined Product/Model/Variant owner revisions, then CategoryRevision.
+- The trigger names sort alphabetically as cardinality before integrity, making the INSERT sequence value-first.
+- `set_attribute_value_choices()` uses the opposite supported order: CategoryRevision → ProductRevision → dependent owner revision → final permission Assignment → AttributeValue.
+
+This is a source-proven candidate inversion for direct INSERT. The integrity function's DELETE branch also locks the value/owner chain through a joined locking query and must be corrected. No PostgreSQL deadlock was reproduced in this audit.
+
+**Required correction:** a forward-only migration after 0048 must redefine both trigger functions. Each branch must discover parent IDs without retained locks, then acquire CategoryRevision → ProductRevision → dependent Model/Variant revision → AttributeValue, revalidate the FK/category pins, and only then perform cardinality/effective-configuration/choice validation. The cardinality trigger must not lock the AttributeValue row before the parent chain. Preserve existing trigger names and all current integrity checks.
+
+**Required focused proof:** one independent-connection PostgreSQL 18 schedule for MODEL-scope direct INSERT into AttributeValueChoice, observing the real wait and proving the direct writer waits on the parent revision before acquiring the value row. Source-review PRODUCT, VARIANT, and DELETE branches. The existing Run #32 typed-value test is not a substitute and must not be repeated.
+
+This is an additional direct-DML blocker; it does not alter the existing 12-row service-level schedule matrix. C8.1 remains **OPEN / BLOCKING** and C8.2 remains blocked. The audit is source/migration review only, not live PostgreSQL catalog introspection or Runtime effective-privilege proof.
