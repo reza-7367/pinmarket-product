@@ -33,24 +33,24 @@ BEGIN
         owner_revision_id := NEW.product_value_id;
         product_revision_id := NEW.product_value_id;
         owner_scope := 'PRODUCT';
-        SELECT category_revision_id INTO category_revision_id
-          FROM catalog_productrevision WHERE id = product_revision_id;
+        SELECT pr.category_revision_id INTO category_revision_id
+          FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
     ELSIF NEW.product_model_value_id IS NOT NULL THEN
         value_id := NEW.product_model_value_id;
         owner_revision_id := NEW.product_model_value_id;
         owner_scope := 'MODEL';
-        SELECT product_revision_id INTO product_revision_id
-          FROM catalog_productmodelrevision WHERE id = owner_revision_id;
-        SELECT category_revision_id INTO category_revision_id
-          FROM catalog_productrevision WHERE id = product_revision_id;
+        SELECT mr.product_revision_id INTO product_revision_id
+          FROM catalog_productmodelrevision mr WHERE mr.id = owner_revision_id;
+        SELECT pr.category_revision_id INTO category_revision_id
+          FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
     ELSE
         value_id := NEW.product_variant_value_id;
         owner_revision_id := NEW.product_variant_value_id;
         owner_scope := 'VARIANT';
-        SELECT product_revision_id INTO product_revision_id
-          FROM catalog_productvariantrevision WHERE id = owner_revision_id;
-        SELECT category_revision_id INTO category_revision_id
-          FROM catalog_productrevision WHERE id = product_revision_id;
+        SELECT vr.product_revision_id INTO product_revision_id
+          FROM catalog_productvariantrevision vr WHERE vr.id = owner_revision_id;
+        SELECT pr.category_revision_id INTO category_revision_id
+          FROM catalog_productrevision pr WHERE pr.id = product_revision_id;
     END IF;
 
     IF product_revision_id IS NULL OR category_revision_id IS NULL THEN
@@ -63,21 +63,21 @@ BEGIN
         RAISE EXCEPTION 'Attribute value owner has no valid CategoryRevision';
     END IF;
 
-    SELECT category_revision_id INTO locked_category_revision_id
-      FROM catalog_productrevision
-     WHERE id = product_revision_id FOR UPDATE;
+    SELECT pr.category_revision_id INTO locked_category_revision_id
+      FROM catalog_productrevision pr
+     WHERE pr.id = product_revision_id FOR UPDATE;
     IF NOT FOUND OR locked_category_revision_id IS DISTINCT FROM category_revision_id THEN
         RAISE EXCEPTION 'Attribute value ProductRevision category pin changed during lock acquisition';
     END IF;
 
     IF owner_scope = 'MODEL' THEN
-        SELECT product_revision_id INTO discovered_product_revision_id
-          FROM catalog_productmodelrevision
-         WHERE id = owner_revision_id FOR UPDATE;
+        SELECT mr.product_revision_id INTO discovered_product_revision_id
+          FROM catalog_productmodelrevision mr
+         WHERE mr.id = owner_revision_id FOR UPDATE;
     ELSIF owner_scope = 'VARIANT' THEN
-        SELECT product_revision_id INTO discovered_product_revision_id
-          FROM catalog_productvariantrevision
-         WHERE id = owner_revision_id FOR UPDATE;
+        SELECT vr.product_revision_id INTO discovered_product_revision_id
+          FROM catalog_productvariantrevision vr
+         WHERE vr.id = owner_revision_id FOR UPDATE;
     ELSE
         discovered_product_revision_id := product_revision_id;
     END IF;
@@ -229,27 +229,27 @@ BEGIN
         RAISE EXCEPTION 'Choice value owner has no valid CategoryRevision';
     END IF;
 
-    SELECT category_revision_id INTO locked_category_revision_id
-      FROM catalog_productrevision
-     WHERE id = product_revision_id FOR UPDATE;
+    SELECT pr.category_revision_id INTO locked_category_revision_id
+      FROM catalog_productrevision pr
+     WHERE pr.id = product_revision_id FOR UPDATE;
     IF NOT FOUND OR locked_category_revision_id IS DISTINCT FROM category_revision_id THEN
         RAISE EXCEPTION 'Choice value ProductRevision category pin changed during lock acquisition';
     END IF;
 
     IF owner_scope = 'MODEL' THEN
-        SELECT status, product_revision_id
+        SELECT mr.status, mr.product_revision_id
           INTO owner_status, discovered_product_revision_id
-          FROM catalog_productmodelrevision
-         WHERE id = owner_revision_id FOR UPDATE;
+          FROM catalog_productmodelrevision mr
+         WHERE mr.id = owner_revision_id FOR UPDATE;
     ELSIF owner_scope = 'VARIANT' THEN
-        SELECT status, product_revision_id
+        SELECT vr.status, vr.product_revision_id
           INTO owner_status, discovered_product_revision_id
-          FROM catalog_productvariantrevision
-         WHERE id = owner_revision_id FOR UPDATE;
+          FROM catalog_productvariantrevision vr
+         WHERE vr.id = owner_revision_id FOR UPDATE;
     ELSE
-        SELECT status INTO owner_status
-          FROM catalog_productrevision
-         WHERE id = owner_revision_id;
+        SELECT pr.status INTO owner_status
+          FROM catalog_productrevision pr
+         WHERE pr.id = owner_revision_id;
         discovered_product_revision_id := owner_revision_id;
     END IF;
     IF NOT FOUND OR discovered_product_revision_id IS DISTINCT FROM product_revision_id THEN
