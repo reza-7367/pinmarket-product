@@ -32,7 +32,7 @@
 | ProductRevision | FK Product; revision number unique per Product | Immutable canonical Product data |
 | ProductModel | FK Product | Optional model identity |
 | ProductModelRevision | FK ProductModel + exact ProductRevision | Immutable model data |
-| ProductVariant | FK Product; optional ProductModel | Sellable variant identity |
+| ProductVariant | FK Product; optional ProductModel; exactly one Catalog SaleUnit | Sellable variant identity |
 | ProductVariantRevision | FK ProductVariant + exact ProductModelRevision when applicable | Immutable variant data and exactly one SaleUnit |
 | ProductRelationship | Typed source/target identity relations | Related, substitute, accessory, compatible, etc. |
 
@@ -55,6 +55,7 @@ Identity rows hold stable internal IDs and lifecycle pointers. User-visible cano
 | AttributeValueChoice | FK typed value + exact AttributeChoiceRevision | Selected choices for SINGLE/MULTIPLE_CHOICE |
 | MeasurementDimension | Stable dimension identity | Length, mass, volume, count, etc. |
 | MeasurementUnit | FK dimension; conversion definition | Canonical structured units |
+| SaleUnit | One-to-one FK MeasurementUnit | Catalog-controlled eligibility identity for a ProductVariant's canonical sale basis |
 
 AttributeDefinition Scope is exactly PRODUCT, MODEL, VARIANT and immutable. Supported data types are exactly TEXT, INTEGER, DECIMAL, BOOLEAN, DATE, SINGLE_CHOICE, MULTIPLE_CHOICE.
 
@@ -76,7 +77,8 @@ AttributeDefinition Scope is exactly PRODUCT, MODEL, VARIANT and immutable. Supp
 | GTINAssignment | FK exact VariantPackageRevision | Validated global identifier with validity history |
 
 Rules:
-- ProductVariant has exactly one SaleUnit FK to the shared controlled SaleUnit reference defined in the Commerce measurement vocabulary; the Catalog Variant pins its selected unit in its immutable revision.
+- ProductVariant has exactly one FK to Catalog-owned SaleUnit; ProductVariantRevision pins the selected SaleUnit and exact MeasurementUnitRevision.
+- DM-118 supersedes the earlier Commerce-owned SaleUnit vocabulary. MeasurementUnit and MeasurementUnitRevision remain shared Measurement infrastructure.
 - VariantPackage is optional and zero-to-many per Variant.
 - A GTIN is attached to an exact VariantPackageRevision, never inferred or attached casually to Product.
 - Current valid GTIN assignment is globally unique.
@@ -108,23 +110,25 @@ Each usage records owner, ordering, primary flag, alt text/caption if needed, an
 
 Roles exactly: CATALOG_ADMIN, CATALOG_EDITOR, CATALOG_REVIEWER, CATALOG_VIEWER. Roles bundle permissions; all checks are permission- and scope-based. Creator cannot approve their own sensitive change. Two-person control requires two distinct users. AuditEvent and OutboxEvent are written in the same transaction as the protected domain change.
 
-### F. Commerce
+### F. Commerce — shared Retail and Wholesale markets
+
+Commerce is one bounded context serving both retail (B2C) and wholesale (B2B) transactions. These are market modes and policy sets, not separate copies of Catalog, Commerce, or Inventory.
 
 | Entity | Key relationships | Purpose |
 |---|---|---|
-| SaleUnit | Existing controlled sale-unit reference; ownership remains subject to the separate SaleUnit decision | Canonical sale-unit definitions for ProductVariant/commercial sale basis |
-| StoreProduct | FK Store + ProductVariant | One Store's commercial presence of a Variant |
-| StoreOffer | FK StoreProduct | Price and commercial terms |
+| StoreProduct | FK Store + ProductVariant | Current store-centric commercial presence of a Variant; not presumed to be the final generic wholesale seller model |
+| StoreOffer | FK StoreProduct | Current retail/store offer price and commercial terms |
 | CommercialPackage | FK StoreOffer; optional FK VariantPackage | Store's sellable package/conversion |
 | OfferAvailability / lifecycle | StoreOffer | Whether an offer may be purchased |
 | LegacyProductMapping | Unique legacy source key; target references | Traceable legacy migration |
+| WholesaleOffer / B2B commercial aggregate | Seller/buyer party contract + ProductVariant + package/price terms | Required capability; exact aggregate and party identity source remain a detailed-design gate, not a final table decision |
 
-### G. Inventory (independent bounded context — DM-117)
+### G. Inventory (independent bounded context — DM-117; canonical unit boundary — DM-118)
 
 | Entity | Key relationships | Purpose |
 |---|---|---|
 | StockLocation | Inventory-owned location within a Store/warehouse boundary | Physical/logical stock-holding location |
-| InventoryItem / StockBalance | StockLocation + canonical ProductVariant reference | Quantity held at a location in the canonical unit |
+| InventoryItem / StockBalance | StockLocation + canonical ProductVariant reference + Catalog SaleUnit contract | Quantity held at a location in the canonical Variant unit |
 | InventoryMovement | InventoryItem + source event | Immutable stock ledger and audit trail |
 | Reservation | Inventory item + consuming reference/contract | Held quantity for a bounded business operation |
 
@@ -134,7 +138,7 @@ Constraints:
 - Unique(Store, ProductVariant) on StoreProduct.
 - StoreOffer does not own stock.
 - CommercialPackage conversion factor must be positive and dimensionally compatible with Variant SaleUnit.
-- Inventory quantity is Decimal in SaleUnit.
+- Inventory quantity is Decimal in the Catalog-owned ProductVariant SaleUnit.
 - Offers associated with the same StoreProduct may consume shared stock through the Inventory contract; this does not create Commerce ownership or a StoreProduct-to-Inventory ownership relationship.
 - StoreProduct title, description, SKU, and media remain Store-specific.
 - StoreOffer price, discount, and commercial conditions are never stored on Catalog Product/Variant.
@@ -332,3 +336,16 @@ Use a controlled MeasurementDimension and MeasurementUnit registry. Initial dime
 Currency representation: monetary amount columns are integer Toman with explicit denomination metadata (amount_unit=TOMAN) and currency identity IRR. The numeric amount must never be interpreted as Rial merely because the ISO currency identity is IRR. Gateway adapters convert denomination only according to the provider's documented contract. Legacy Toman amounts migrate without multiplying by ten inside the canonical application amount fields.
 
 Store lifecycle semantics: DRAFT→PENDING_REVIEW→ACTIVE; SUSPENDED blocks all new sales; CLOSED is owner-requested business closure and requires review for reactivation; RETIRED is platform archival and permanently non-sellable. Store.is_open and weekly hours remain operational availability, not lifecycle status.
+
+
+## 12. Shared retail and wholesale Commerce requirements (owner-confirmed)
+
+Both retail stores and wholesalers use the same Catalog, Commerce, and Inventory bounded contexts. Commerce must support B2C sales to end customers and B2B sales from wholesalers to stores/businesses without duplicating ProductVariant identity or stock.
+
+The eventual B2B model must express seller and buyer roles, buyer eligibility/relationship, wholesale price lists and quantity tiers, minimum order quantities, package multiples, quote/contract terms, and applicable payment/credit terms. A commercial party may be a seller in one transaction and a buyer in another; a store can buy wholesale and resell retail.
+
+The current StoreProduct/StoreOffer rows are store-centric. Do not treat them as a proven generic wholesale model. The authoritative wholesaler identity/onboarding source, typed party references, and exact wholesale offer aggregate remain open design items. Do not create a duplicate Store identity or use a polymorphic GenericForeignKey as the integrity boundary. This logical blueprint does not authorize edits to Stores, Cart, or Orders.
+
+## 13. SaleUnit ownership amendment — DM-118
+
+SaleUnit is Catalog-owned. The target is a single `catalog.SaleUnit` identity referenced by ProductVariant and ProductVariantRevision. Measurement owns generic unit definitions and conversion; Commerce and Inventory consume the Catalog-owned contract. Existing `commerce.SaleUnit` is transitional and requires a data-preserving migration. See DM-118 and the SaleUnit reconciliation for exact evidence and migration gates.
