@@ -684,3 +684,14 @@ Read-only source review completed for lock-coverage rows 9 and 10:
 **Next action:** add only the missing PostgreSQL two-connection schedules for row 10, then reassess row 9 for a concrete shared-row race. Keep existing tests; no duplicate sort-only test. After the coherent lock batch, run the smallest directly affected PostgreSQL tests and one coherent Catalog/Measurement regression at the milestone boundary. Do not run Full Suite.
 
 **Evidence boundary:** static source/test inventory only; no tests, migrations, database operations, or GitHub Actions were run for this review. C8.1 remains OPEN/BLOCKING; actual non-owner Runtime privilege proof and signed verifier integration remain open. Prior source checkpoint: 1a02822245d8d48512a014eeecc783be98339cf3. Documentation commits below are not test evidence.
+
+
+---
+
+## 2026-12-05 — C8.1 rows 9/10: structural closure and row-10 test specification
+
+- **Row 9 CLOSED by structural proof.** OneToOne group membership and unique ReviewRequest-per-revision constraints prevent distinct groups from sharing request/revision lock rows. Group creation and publication lock requests by PK; revisions by model-priority/PK; shared Category identities by PK; Product-family identities by Product → Model → Variant and ascending PK. Retain the existing reversed-member-order test; do not add a duplicate concurrency test. This is a scoped proof, not global FK/trigger closure.
+- **Row 10 OPEN.** The minimum deterministic PostgreSQL test batch is: (1) DECIDE locks/approves first, group creation waits and succeeds; (2) group creation locks IN_REVIEW first, rejects, then DECIDE succeeds; (3) WITHDRAW locks first, group creation waits and rejects WITHDRAWN. Each test must verify a real lock wait via pg_stat_activity, final state, group/member absence or presence, and exact paired Audit/Outbox event IDs and audit_event_id linkage.
+- **Next authorized design target:** implement only these three focused row-10 tests; do not alter production service lock order absent a reproduced defect. Run the smallest relevant PostgreSQL tests after implementation, not Full Suite.
+
+Evidence boundary: static review and test specification only. No source code, migrations, tests, SQL, or GitHub Actions were changed/run in this step. C8.1 remains OPEN/BLOCKING; actual non-owner Runtime grants, signed verifier integration, and global trigger/FK/unique-index wait graph remain gates. C8.2 Category Transfer remains blocked.
