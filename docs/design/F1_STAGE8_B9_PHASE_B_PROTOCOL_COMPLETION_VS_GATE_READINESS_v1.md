@@ -57,7 +57,6 @@ A readiness authorization is created by the external Recovery Gate only after al
 
 - protocol version;
 - immutable readiness_authorization_id and one-time consumption identity;
-- gate_lease_id for the generation-bound execution capability issued only after successful consumption (distinct from readiness_authorization_id);
 - gate_id and current gate_generation;
 - authority_id and authority_generation;
 - journal_generation and Registry generation;
@@ -181,7 +180,7 @@ No transition is inferred from protocol COMPLETE. No operator can set READY, ACT
 
 **Effect:** atomically consume the one-time readiness authorization in the external Gate and issue a generation-bound GateAdmissionLease bound to the exact activation_id, target, release, authority/generation, gate_generation, trust/head state and PRODUCT_CREATE purpose. This external atomicity does not imply atomicity with PostgreSQL.
 
-**Result:** durable external consumption receipt and GateAdmissionLease identity/digest. The lease is not yet sufficient for admission until the DB execution boundary activates it.
+**Result:** durable external consumption receipt and newly assigned immutable gate_lease_id plus GateAdmissionLease digest. The lease is not yet sufficient for admission until the DB execution boundary activates it. The readiness authorization record itself does not pre-claim or imply that a lease has been issued.
 
 ### 5.5 activate_gate_lease
 
