@@ -760,7 +760,7 @@ The read-only audit found that row 4's existing test was already present in the 
 
 **Status: PASS — the existing row-4 method passed in GitHub Actions run #19 on PostgreSQL 18.6 / PostGIS 3.6.4 (1 test, 2.106s).** The earlier workflow at `e006f0aade3b29498dadf449bdedc0cea025471f` ran only the ReviewRequest race class and remains unrelated. Do not add another test.
 
-C8.1 remains OPEN / BLOCKING. Global database-level FK/deferred/trigger/unique-index waits, signed verifier integration and actual non-owner Runtime grants remain open; C8.2 remains blocked. **Next authorized review:** row 5 (ProductRelationship edit vs ProductRelationship ENTITY Scope creation), read-only source/lock-prefix reconciliation only.
+C8.1 remains OPEN / BLOCKING. Global database-level FK/deferred/trigger/unique-index waits, signed verifier integration and actual non-owner Runtime grants remain open; C8.2 remains blocked. **Next authorized review:** the service-level race for row 5 has since passed in Actions run #22. Move to the remaining global database-level FK/deferred/trigger/unique-index wait graph and actual non-owner Runtime privilege boundary; rows 6 and 12 remain blocked by their documented prerequisites.
 
 
 ## C8.1 row-5 reconciliation — 2026-12-05
@@ -774,7 +774,7 @@ Read-only source review at the active branch found:
 
 Both paths acquire the shared ProductRelationship identity before final Assignment authorization. Scope creation does not acquire endpoint rows; relationship editing does not acquire CatalogScope. No reverse shared-row edge was found in this pairwise service schedule.
 
-Adjacent tests exist: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and edit-vs-publication coverage. No exact independent-connection race test for this pair was found. Therefore do not close row 5 or claim runtime validation; do not create duplicate structural tests. A focused PostgreSQL two-connection race test is the only proposed next validation, and requires explicit authorization. No tests or workflows were run.
+Adjacent tests remain useful structural/semantic regressions: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and edit-vs-publication coverage. The exact same-ProductRelationship edit-vs-ENTITY-Scope two-connection race was added and passed in Actions run #22 (1 test, 2.595s); preserve it and do not duplicate it.
 
 C8.1 remains OPEN / BLOCKING because global database-level waits and actual non-owner Runtime grants remain open; C8.2 remains blocked. The row-5 focused race was subsequently added and passed in Actions run #22; row 7 is documented below.
 
@@ -805,7 +805,7 @@ At the time of the row-11 source-only review no test had run; both valid rights-
 - **Row 2 — PASS:** the exact independent-connection PostgreSQL test `test_concurrent_variant_package_creation_and_publication_do_not_invert_identity_assignment` passed in GitHub Actions run #18 on PostgreSQL 18.6 / PostGIS 3.6.4 (1 test, 2.435s). It observes package creation waiting behind publication's Product-family identity lock through `pg_stat_activity`, then asserts both workers complete. Preserve it; no duplicate test is needed.
 - **Row 3 — CLOSED by scoped service-level structural proof:** VariantPackageRevision creation reads an immutable PUBLISHED ProductVariantRevision without locking it, then takes Product-family identity → VariantPackage → final Assignment locks. Publication locks target DRAFT revisions first, then the same Product-family identity/VariantPackage prefix. A newly created package revision cannot already be an approved publication-group member. The existing structural test proves the immutable pin is not row-locked; no valid opposite-order shared-row race was identified.
 
-No code or test changed and no test/workflow ran for this review. The current session has no checked-out PostgreSQL runtime or workflow-dispatch action. Row 3 closure does not close database-level FK/deferred/trigger/unique-index waits or the actual non-owner Runtime privilege gate. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. Next application-level validation target is the exact row-2 method, followed by the already-existing row-4 and row-5 methods and the specifically missing row-7/8/11 race tests when runtime is available. Do not run a Full Suite.
+No code or test changed for this row-3 structural review. Row 3 closure does not close database-level FK/deferred/trigger/unique-index waits or the actual non-owner Runtime privilege gate. The later focused runs #18, #19, #22, #24, #25 and #28 have since passed the row-2/4/5/7/8/11 schedules. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. The next work is the global database-level wait graph and actual non-owner Runtime proof, not repeated service-level races. Do not run a Full Suite.
 
 
 ## 2026-12-05 — continuation checkpoint: test delegation and execution boundary
