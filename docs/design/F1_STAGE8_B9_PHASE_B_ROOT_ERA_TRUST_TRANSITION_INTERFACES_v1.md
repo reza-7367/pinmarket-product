@@ -121,6 +121,26 @@ The ERA authorization record is distinct from the new Root manifest and from the
 
 It authorizes only the exact emergency Root re-anchor transition described. It cannot authorize general trust changes, routine manifests, journal mutation, Registry/Witness changes or Product commands. Reuse for another transition or authority generation is rejected.
 
+### 2.7 Recovery Gate admission-lease signing identity
+
+The GateAdmissionLease introduced by PB-01/PB-07 requires its own explicit trust purpose. It is not an Authority Snapshot-Signing Key, Root key, ERA key or Product command-signing key.
+
+The logical Gate lease trust record must bind:
+
+- immutable gate_signer_key_id and dedicated purpose `GATE_ADMISSION_LEASE`;
+- exact external Gate identity and Gate trust generation;
+- public verification material/fingerprint and canonical key identity;
+- validity, activation, retirement/revocation and predecessor/successor references;
+- two independently controlled confirmation records for initial public-key pinning and any trust-anchor replacement;
+- signer custody identity, independent verifier identity, ceremony/evidence digest and authenticated issuer;
+- exact database target class/identity scope and permitted lease purpose.
+
+The Gate lease-signing private capability must remain under an external Gate trust authority and be separate from the Gate ingress/controller process and from the Product DB execution identity. The controller must not be able to mint arbitrary leases merely because it can connect to PostgreSQL. The database execution boundary receives only authenticated public verification material and must reject caller-supplied mutable trust state.
+
+The Gate lease trust anchor and its monotonic generation cannot be provisioned, replaced or rolled back by a Root-signed Product trust manifest, ERA authorization, Product DB backup, Registry, journal, Witness or Product Runtime. Its bootstrap, independent fingerprint confirmation, rotation/revocation, anti-rollback, restore recovery and failure behavior require a separate authenticated Gate-trust procedure. The Gate trust authority is not authorized to change Root, ERA, snapshot or Product command trust.
+
+**Open dependency:** this logical record family does not yet solve how the DB execution boundary proves the current Gate trust generation and exact live target after Product DB restore/failover. PB-01 AR-01 and AR-03 remain blocking. No cryptographic algorithm, HSM, provider or infrastructure is selected.
+
 ## 3. Bootstrap verification and atomic activation
 
 ### 3.1 Required verification sequence
@@ -316,10 +336,11 @@ PB-03 can be considered design-complete only after independent review confirms:
 - routine and emergency transitions preserve monotonic trust state and atomic old-or-new visibility;
 - ERA loss disables the affected generation and cannot be self-repaired;
 - PB-01/PB-02/PB-04/PB-07 dependencies are explicit and no transition implies ingress readiness;
+- GateAdmissionLease has a distinct purpose and independently bootstrapped trust identity, with restore-safe pinning and current-generation verification resolved;
 - no provider, algorithm, threshold technology, person, infrastructure or runtime implementation has been selected;
 - isolated acceptance tests map to each invariant and an independent reviewer records disposition.
 
-**Current disposition:** this supplement is a proposed design draft. It records the logical decomposition for PB-03 but does not close PB-03, Phase B or B9 until independently reconciled. It does not authorize Phase C/D or any operational action.
+**Current disposition:** this supplement is a proposed design draft. It records the logical decomposition for PB-03 and now identifies the separate Gate lease-signing trust family, but does not close PB-03, Phase B or B9 until the Gate trust bootstrap/anti-rollback dependencies are resolved and independently reconciled. It does not authorize Phase C/D or any operational action.
 
 ## 11. Explicit non-authorization
 
