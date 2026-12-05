@@ -63,6 +63,7 @@ The following is the required order. A later phase cannot waive an earlier secur
 - Specify command_id integration and B5 signer custody interfaces.
 - Use `F1_STAGE8_B9_PHASE_B_IMPLEMENTATION_LEVEL_DESIGN.md` as the consolidated implementation-neutral field/API/state-machine/retry/error/test contract; reconcile it against the approved DM-108…DM-115 contracts before Phase B closure.
 - The 2026-12-05 Phase B design review is recorded in `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md`; PB-01…PB-07 are blocking design-completeness items. Phase B remains OPEN until these are resolved and independently reviewed. This is documentation review only and does not authorize Phase C or D.
+- PB-01 has a proposed logical interface supplement in `F1_STAGE8_B9_PHASE_B_RECOVERY_GATE_AND_FENCING_INTERFACE_v1.md`. It remains a draft pending reconciliation with the actual P3 admission/lock-order boundary and independent review; it does not close PB-01.
 
 **Gate B:** designs preserve every approved DM-108…115 invariant; unresolved ambiguity is documented and blocks implementation of the affected boundary.
 
