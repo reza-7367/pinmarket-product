@@ -146,7 +146,7 @@ jobs:
           if [[ -n "$DISPATCH_MODULES" ]]; then
             read -r -a TEST_LABELS <<< "$DISPATCH_MODULES"
           elif [[ -f ".github/catalog-test-trigger.txt" ]]; then
-            mapfile -t TEST_LABELS < <(sed '/^[[:space:]]*$/d' .github/catalog-test-trigger.txt)
+            mapfile -t TEST_LABELS < <(sed '/^[[:space:]]*#/d; /^[[:space:]]*$/d' .github/catalog-test-trigger.txt)
           else
             TEST_LABELS=()
           fi
