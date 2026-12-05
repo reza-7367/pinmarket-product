@@ -1983,3 +1983,27 @@ The focused Commerce contract test was executed locally by the owner against the
 - No Full Suite or GitHub Actions run was performed.
 
 **Remaining SaleUnit evidence gate:** prove forward migration preservation from a populated pre-transfer database. The existing local test database was freshly created and does not prove preservation of pre-existing Commerce SaleUnit rows. The coherent Catalog/Measurement regression batch remains scheduled after this migration-preservation proof. Do not reset the development database.
+
+
+## Current Catalog next-stage checkpoint — Category Transfer and protected writes (2026-12-05)
+
+**Next acceptance stage identified:** close the current-source lock-order/Runtime protected-write gate, then implement the governed Product Category Transfer workflow. This is the next Catalog capability after the verified DM-118 SaleUnit migration and the focused PostgreSQL 18 regression batch.
+
+### Verified source state
+
+- `Product.category` is the authoritative current Category identity; ordinary ProductRevision creation cannot reclassify it.
+- `ProductCategoryAssignment`, `ProductCategoryTransfer`, and `ProductCategoryTransferDecision` models exist. Model/database constraints and focused tests cover important history, source/target approval, reviewer separation, submitter separation, revoked authority, and target-leaf rules.
+- `catalog/services/category_transfer.py` currently contains only the sorted endpoint-lock helper and published-leaf validator. It does not contain complete SUBMIT, DECIDE, or APPLY service operations.
+- `catalog/services/event_registry.py` already defines the transfer submitted/approved/rejected/committed event families. `catalog/services/audit.py` already checks event claims against persisted transfer, decision, and assignment-history rows. These Django-level components do not prove that PostgreSQL's signed verifier enforces the same rules.
+- The approved transfer contract requires sorted Category endpoint locks → Product → transfer aggregate/decisions → exact authority Assignments; publication and Category hierarchy writers must follow their separately specified compatible sequences.
+- The protected-write audit still leaves actual least-privilege Runtime denial, signed verifier integration, and complete real-schema acceptance open. Scope creation has a Django ORM service, but signed PostgreSQL verifier operations 4/5 remain blocked pending lock-graph closure and real-schema acceptance.
+
+### Evidence and non-claims
+
+- Existing focused Category Transfer tests are in `catalog/test_category_transfer.py`. They validate model/guard/helper behavior; they do not prove complete SUBMIT/DECIDE/APPLY orchestration, signed verifier execution, actual Runtime privilege denial, or the entire lock graph.
+- The historical lock-order record includes later corrections and reclassifications. Do not reopen the old five-inversion list without checking the later correction entries and current source. The current source-level reconciliation is documented in `docs/design/CATALOG_NEXT_ACCEPTANCE_STAGE_LOCK_ORDER_AND_CATEGORY_TRANSFER_v1.md`.
+- No code, SQL, migration, schema, role/grant, key/secret, database, deployment, or Feature Flag change was made in this checkpoint. No tests or GitHub Actions were run for this documentation update.
+
+### Next action
+
+Perform the fresh read-only whole-tree lock-order reconciliation defined in `docs/design/CATALOG_NEXT_ACCEPTANCE_STAGE_LOCK_ORDER_AND_CATEGORY_TRANSFER_v1.md`. Reuse prior successful independent-connection evidence; add only missing PostgreSQL schedules. Do not implement the transfer service or verifier DDL until the lock graph is closed and documented.
