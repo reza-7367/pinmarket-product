@@ -5,7 +5,7 @@ from django.db import DatabaseError, IntegrityError, close_old_connections, conn
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from queue import Queue
-from threading import Event, Thread
+from threading import Event, Thread, current_thread
 import time
 
 from catalog.models import (
@@ -461,7 +461,17 @@ class CatalogReviewPublicationRaceConcurrencyTests(TransactionTestCase):
                 return iter(rows)
 
             def __getattr__(self, name):
-                return getattr(self.queryset, name)
+                value = getattr(self.queryset, name)
+                if callable(value):
+                    def invoke(*args, **kwargs):
+                        result = value(*args, **kwargs)
+                        if hasattr(result, "_fetch_all"):
+                            return ObservedQuerySet(result)
+                        return result
+                    return invoke
+                if hasattr(value, "_fetch_all"):
+                    return ObservedQuerySet(value)
+                return value
 
         def observe_select_for_update(*args, **kwargs):
             queryset = original_select_for_update(*args, **kwargs)
@@ -566,14 +576,15 @@ class CatalogReviewPublicationRaceConcurrencyTests(TransactionTestCase):
         )
 
     def _assert_event_pair(self, *, action, event_type, entity_type, entity_id, expected_count):
-        audits = list(CatalogAuditEvent.objects.filter(
-            action=action, entity_type=entity_type, entity_id=entity_id,
-        ))
-        outbox = list(CatalogOutboxEvent.objects.filter(
-            event_type=event_type,
-            aggregate_type=entity_type,
-            aggregate_id=entity_id,
-        ))
+        audit_query = CatalogAuditEvent.objects.filter(action=action)
+        outbox_query = CatalogOutboxEvent.objects.filter(event_type=event_type)
+        if expected_count:
+            audit_query = audit_query.filter(entity_type=entity_type, entity_id=entity_id)
+            outbox_query = outbox_query.filter(
+                aggregate_type=entity_type, aggregate_id=entity_id,
+            )
+        audits = list(audit_query)
+        outbox = list(outbox_query)
         self.assertEqual(len(audits), expected_count, (action, audits))
         self.assertEqual(len(outbox), expected_count, (event_type, outbox))
         if expected_count:
