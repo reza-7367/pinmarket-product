@@ -100,6 +100,8 @@ The current design places local projection after the complete Registry/Witness p
 
 **Required Phase B closure:** define logical projection and restore-evidence operations, idempotency, authorization and proof requirements. The local Product DB remains a projection, never the independent revocation source of truth.
 
+**Design work started:** `F1_STAGE8_B9_PHASE_B_LOCAL_REVOCATION_AND_RESTORE_EVIDENCE_INTERFACES_v1.md` now decomposes the event-to-local-audit mapping, atomic one-way REVOKED projection, signer-side key disablement evidence, partial-failure handling, exact-target restore evidence bundle and zero-write proof for rejected pre-signed/unconsumed commands. It remains a provider-neutral draft pending independent reconciliation against DM-108/109/110/113 and B5; PB-05 is NOT closed.
+
 ### PB-06 — Product command-path and B5 signer-custody interface is not yet specified
 
 **Source contracts:** DM-116 Phase E and AT-12–AT-14; approved B5 command/signer baseline.
