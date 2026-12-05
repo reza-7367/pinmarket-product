@@ -275,26 +275,75 @@ No Full Suite or GitHub Actions workflow should be started merely to refresh thi
 
 ### C8 — Governance, protected writes, publication and Audit/Outbox
 
-**Status: IMPLEMENTED FOUNDATIONS; critical real-schema signed-write acceptance remains OPEN.**
+**Status: FOUNDATIONS IMPLEMENTED; GLOBAL LOCK GRAPH OPEN / BLOCKING; real-schema signed-write acceptance NOT COMPLETE.**
 
 **Implemented foundations**
-- Scope/role/permission and review workflow foundations.
-- Publication lifecycle and audit/outbox concepts.
-- PostgreSQL trigger, lock-order, authorization and concurrency hardening across multiple implementation stages.
-- Synthetic PostgreSQL proof for selected role grant/revoke operations exists in the historical status record.
+- Scope/role/permission and review workflow models and Django services.
+- Closed Django event registry and semantic Audit/Outbox append helper.
+- Product Category identity authority, immutable assignment history, transfer aggregate and two-sided decision schema/guards.
+- Synthetic PostgreSQL signed-command proof for role grant/revoke and Category Transfer operations 2/3/6/7/8.
+- Service-level lock-order corrections, including deterministic multi-object Assignment locking; the historical PostgreSQL full Catalog/Measurement regression passed at tested commit `e13121e4353d8421f94d1bb30bd0d0e75d4e4773` (run 45010691417).
 
-**Open work**
-- Complete the remaining operation matrix against real Catalog schema: semantic Audit/Outbox append, CATEGORY/ENTITY scope creation, owner-only bootstrap and other listed operation classes.
-- Complete the real Django signer/verifier integration and real-schema atomicity/replay tests.
-- Resolve Actor/request authentication boundaries according to the approved threat model; do not claim the signature independently authenticates the browser session.
-- Do not present synthetic proof tables or a no-op event fixture as production semantic enforcement.
-- Complete the remaining protected-write acceptance and independent review before any production-ready claim.
+**Important boundaries**
+- Category Transfer has **no Django SUBMIT/DECIDE/REJECT/STALE/APPLY service or signed adapter**. The current service module contains only sorted endpoint-lock and published-leaf validation primitives. The model/trigger tests are not end-to-end application acceptance.
+- Synthetic operation 6/7/8 proof is not proof against the real Django Catalog tables or actual Runtime DB identity.
+- The complete global lock graph remains OPEN: trigger-acquired parent locks, FK/deferred checks, unique-index waits, sequence/implicit privileges, and direct-SQL child-first lock paths must be reconciled.
+- The actual non-owner Runtime privilege matrix across the migrated Catalog/Measurement schema is not proven. The disposable harness and synthetic protected-table denial checks are not a substitute.
+- Generic semantic Audit/Outbox verifier operation 1 remains OPEN / CRITICAL. Signed CATEGORY/ENTITY Scope-create operations 4/5 remain unimplemented in the disposable verifier. Owner/migrator bootstrap boundary and Outbox worker/lease protocol also remain open; Outbox dispatch stays disabled.
+- The current trust model relies on Django authentication and `request.user` binding within the application boundary; PostgreSQL rechecks current authorization. The signature does not independently authenticate the browser session. Full Django-process compromise is outside the approved database-only SQL-compromise threat model.
+
+**Required sequence before a Category Transfer adapter or production verifier DDL**
+1. Close the global lock-order and implicit-wait graph using actual-schema inventories and independent-connection PostgreSQL schedules.
+2. Define and review direct-DML dispositions and the effective privilege matrix for Runtime, verifier owner, and migrator identities. Do not grant privileges speculatively.
+3. Freeze the actual-schema verifier/provisioning and signer/Actor-binding contract.
+4. Implement the fixed verifier operations, generic event semantics, Scope-create operations, and owner/migrator bootstrap against real Django tables; prove atomicity, replay, rollback, and Runtime denial.
+5. Only then expose typed Django Category Transfer SUBMIT/DECIDE/APPLY commands. No ORM fallback and no second Audit/Outbox append are permitted.
+6. Complete focused adversarial PostgreSQL tests, then the coherent Catalog/Measurement regression milestone.
 
 **Sources**
+- [Lock-order reconciliation plan](docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md)
 - [Catalog protected-write-path audit v2](docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md)
+- [Governance protected-operation contract](docs/design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md)
+- [Signed Catalog event registry](docs/design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md)
 - [Catalog implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
-- [Catalog identity/category authority decision](docs/decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md)
 - [Catalog/Commerce decision register](docs/decisions/CATALOG_COMMERCE_DECISION_REGISTER.md)
+
+### C8.1 — Global lock graph and effective Runtime privilege boundary
+
+**Status: OPEN / BLOCKING.**
+
+The source inventory covers the Catalog and Measurement migration families, and the service-level Assignment lock batch has a passing PostgreSQL regression. That does not close trigger-acquired locks, FK/deferred waits, unique-index conflicts, sequences, or raw-SQL lock order.
+
+**Exit criteria**
+- Exhaustive current-schema FK, deferrability/action, unique-index, sequence, trigger, owner, role-membership and effective-privilege inventory.
+- Explicit Runtime DML/DDL/EXECUTE disposition for every protected and trigger-sensitive table/function/sequence.
+- Independent-connection schedules for the remaining unique-index, deferred-FK, trigger and cross-service wait edges, including Category Transfer and Scope-create races.
+- Tests under the actual intended non-owner Runtime identity prove denied direct DML and only the exact fixed verifier API is executable.
+- No unresolved deadlock cycle or privilege path that bypasses the intended write boundary.
+
+**Primary source:** [Lock-order reconciliation plan](docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md).
+
+### C8.2 — Category Transfer signed application integration
+
+**Status: MODEL/TRIGGER FOUNDATION AND SYNTHETIC PROOF COMPLETE; DJANGO/REAL-SCHEMA INTEGRATION OPEN.**
+
+- Models/migrations 0038/0039/0041 and PostgreSQL guards preserve exact source/target approval evidence and append-only assignment history.
+- Synthetic PostgreSQL operations 6/7/8 passed in run 44979444345.
+- Current `catalog/services/category_transfer.py` contains only lock and leaf-validation helpers; no application SUBMIT/DECIDE/REJECT/STALE/APPLY service exists.
+- Complete only after C8.1 and the verifier/Actor-binding/provisioning prerequisites above.
+
+**Primary sources:** [Governance protected-operation contract](docs/design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md), [Signed Catalog event registry](docs/design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md), [Protected-write audit](docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md), [Implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md).
+
+### C8.3 — Generic Audit/Outbox, Scope creation and bootstrap
+
+**Status: DJANGO EVENT REGISTRY IMPLEMENTED; DATABASE VERIFIER AND OWNER/MIGRATOR ACCEPTANCE OPEN.**
+
+- Operation 1 must enforce exact event family semantics against persisted Catalog state; the current synthetic no-op fixture is insufficient.
+- Operations 4/5 must implement signed CATEGORY/ENTITY Scope creation with target re-read/locking and exact authority.
+- GLOBAL Scope/first-admin bootstrap must be owner/migrator-only and unavailable to Runtime.
+- Outbox dispatch remains disabled until a separate worker/lease/retry contract and tests exist.
+
+**Primary sources:** [Protected-write audit](docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md), [Governance protected-operation contract](docs/design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md), [Signed event registry](docs/design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md).
 
 ### C9 — Catalog acceptance and coherent regression milestone
 
@@ -558,15 +607,15 @@ Do not implement a generic wholesale model until the authoritative seller/buyer 
 
 ## 7. Immediate next actions and sequencing
 
-The next action is **not** to rerun SaleUnit migration tests or repeat its source audit. That gate is closed by the current populated-data PostgreSQL 18 CI evidence and focused ownership test batch.
+The next action is **not** to rerun SaleUnit migration tests or repeat its source audit. That gate is closed by the populated-data PostgreSQL 18 CI proof and focused 36/36 ownership test batch. The next active blocker is C8.1, not a direct implementation of Category Transfer.
 
-1. **Reconcile the next Catalog Blueprint acceptance stage.** Read the current relational schema blueprint, current Catalog status checkpoint, decision register and any stage-specific audit/test matrix. Identify the next unclosed Catalog capability and its exact acceptance criteria. Record that as the next implementation batch before changing code.
-2. **Close the remaining Catalog protected-write and Category transfer gaps** in dependency order, using real Django Catalog schema integration rather than synthetic proof as the final acceptance boundary.
-3. **Complete the agreed coherent Catalog/Measurement regression milestone** after the related implementation batch is complete. Run targeted tests after each correction; do not run Full Suite prematurely.
-4. **Complete Catalog/Commerce acceptance**, including published-product consumption, offer/package invariants, and the owner-confirmed wholesale model design.
-5. **Continue F1 readiness gates in dependency order.** Do not skip B5/B8/B6/B7/B2/B10/B11 prerequisites or treat Stage 7 as deployment.
-6. **Close B9 Phase B** by resolving PB-01…PB-07 and AR-01…AR-06, reconciling the approved DM-108…DM-116 contracts, and obtaining independent review.
-7. **Only after separate authorization**, proceed to provider qualification, implementation, adversarial acceptance, restore rehearsal and independent release sign-off.
+1. **C8.1 — close the global lock graph and effective Runtime privilege boundary.** Continue from `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md`: reconcile actual-schema FK/deferred/unique-index/sequence/trigger waits, direct-DML dispositions and the complete Runtime/verifier/migrator privilege matrix. Add only the independent-connection PostgreSQL schedules that are still missing. Do not repeat the already-passed service-level Assignment batch.
+2. **Freeze the actual-schema signed verifier and signer/Actor-binding/provisioning contract.** Use the approved database-only SQL-compromise threat model. Do not claim the signature independently authenticates a browser session; full Django-process compromise remains outside the current model.
+3. **Implement and prove operation 1, operations 4/5, and owner/migrator bootstrap** against actual Django Catalog tables, with exact event semantics, atomic Audit/Outbox/replay, and actual Runtime-login denial. Keep Outbox delivery disabled.
+4. **C8.2 — integrate Category Transfer SUBMIT/DECIDE/REJECT/STALE/APPLY** through the fixed verifier only. The synthetic proof is already complete; do not repeat it. No ORM fallback and no second Audit/Outbox append.
+5. **Complete focused adversarial PostgreSQL acceptance**, then run the coherent Catalog/Measurement regression once the related implementation batch is complete. Do not run Full Suite or unrelated workflows.
+6. **Complete C9 Catalog acceptance and Commerce integration** only after C8 critical gates are closed; wholesale party/offer design remains a separate open requirement.
+7. Continue F1 B5/B8/B6/B7/B2/B10/B11 and B9 Phase B in dependency order. Stage 7 is not a deployment.
 8. Keep Inventory and shared-core integration deferred until their separate gates are approved.
 
 ---
@@ -594,8 +643,9 @@ The following are not implied by any stage completion in this roadmap:
 | 2026-12-05 | Focused Catalog/Measurement/Commerce ownership tests | 36/36 passed | `docs/status/CATALOG_IMPLEMENTATION_STATUS.md` |
 | 2026-12-05 | B9 Phase B cross-contract reconciliation | Internal review completed; Phase B not closed; PB-01/PB-03/PB-07 blockers remain | `docs/design/F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md` |
 | 2026-12-05 | Master roadmap baseline | Created as root navigation/sequence document; linked from root README | Commits: `52ac87ac7700fdf693ca2e2d335c9e97f453b70d` (roadmap), `050b97fadea261b163ea9cbaa2c099544b21a825` (README link) |
+| 2026-12-05 | C8 governance / Category Transfer source reconciliation | Confirmed C8.1 global lock graph and actual Runtime privilege boundary are OPEN/BLOCKING; Category Transfer synthetic proof is complete but Django/real-schema integration is not | `docs/status/CATALOG_IMPLEMENTATION_STATUS.md`; `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md`; `docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md`; run 44979444345 (synthetic transfer proof); run 45010691417 (service-level lock batch) |
 
-**Verification performed for this roadmap update:** documentation inspection and documentation authoring only. No application code, SQL, schema, migration, database, role/grant, key/secret, infrastructure, Staging/Production or Feature Flag change was made. No test suite or GitHub Actions workflow was run for this documentation-only change.
+**Verification performed for this roadmap update:** read-only source/document reconciliation and documentation authoring only. No application code, SQL, schema, migration, database, role/grant, key/secret, infrastructure, Staging/Production or Feature Flag change was made. No test suite or GitHub Actions workflow was run for this documentation-only change.
 
 ---
 
