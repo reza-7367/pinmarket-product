@@ -1,0 +1,238 @@
+# F1 Stage 8 — B9 Phase B Recovery Gate, Quiescence and Fencing Interface
+
+**Status:** Phase B design supplement — proposed, provider-neutral, not independently approved.  
+**Parent:** DM-108, DM-110, DM-113, DM-114, DM-115 and DM-116.  
+**Review finding:** PB-01.  
+**Scope:** logical Recovery Gate state, ingress quiescence, in-flight transaction fencing, evidence and readiness authorization interfaces.  
+**Not authorized:** implementation, code, SQL/schema/migrations, roles/grants, cryptographic/provider selection, credentials/keys/secrets, infrastructure, Staging/Production access, restore, D4, deployment or Feature Flag changes.  
+**Feature flag:** `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0` — MUST remain OFF.
+
+## 1. Governing invariants
+
+This supplement decomposes the existing DM-108/DM-110 requirements; it does not weaken or replace them.
+
+1. The external Recovery Gate is the authority for signed-command ingress readiness. A Product DB boolean or restored DB row is never sufficient.
+2. Every path capable of invoking the signed-command database function is within the same logical gate boundary. This includes direct database-function callers, background workers, web/API ingress and any privileged execution path.
+3. Gate closure has a linearization point. After that point, no new signed-command transaction may be admitted under the old open generation.
+4. Every admitted transaction is bound to the exact gate/fencing generation under which it began. A stale worker or transaction cannot become valid merely because the gate later reopens.
+5. The gate may progress from QUIESCING only after every transaction admitted under the previous open generation is proven terminal or conclusively fenced. A timeout or missing worker response alone is not proof.
+6. Journal append, checkpoint verification, Registry/Witness advancement, local REVOKED projection and restore evidence remain separate ordered operations. Gate closure does not itself revoke a key or prove authority completion.
+7. A successful Registry/Witness protocol result is not readiness authorization. Gate readiness is separately evaluated and bound to the exact deployment/restore target.
+8. Any unknown gate state, stale fencing generation, evidence mismatch, loss of independent trust/head freshness or inability to prove quiescence fails closed.
+9. No operator may manually clear a pending operation, decrement a generation, or reopen ingress by changing Product DB state.
+
+## 2. Gate identity and versioned records
+
+Every gate-owned request, receipt and readiness authorization binds at least:
+
+- `protocol_version`;
+- immutable `gate_id`;
+- `authority_id` and `authority_generation`;
+- monotonic `gate_generation` (fencing generation);
+- `operation_id` (stable caller-generated idempotency identity);
+- `operation_kind` (for example REVOCATION, RESTORE_RECONCILIATION, READINESS_INVALIDATION);
+- exact target identity where applicable;
+- exact candidate release identity where applicable;
+- trust epoch and manifest sequence where applicable;
+- latest independently verified journal/checkpoint/Registry head where applicable;
+- canonical request/evidence digest;
+- issuer identity and authenticated authorization context reference.
+
+A generation is never reused, decremented or inferred from a restored Product DB. Timestamps are audit metadata and do not establish ordering or freshness. Unsupported versions, missing fields, duplicate identities, non-canonical content or mismatched authority/generation fail closed.
+
+## 3. State model
+
+The externally authoritative state is one of:
+
+| State | Meaning | Signed-command ingress |
+|---|---|---|
+| `CLOSED` | Default or deliberately closed; no readiness authorization is active | Denied |
+| `QUIESCING` | New admission is denied; transactions from the prior open generation are being drained/fenced | Denied |
+| `RECONCILING` | Quiescence is proven; independent revocation/restore evidence is being reconciled | Denied |
+| `READY` | A fresh, exact-target readiness authorization has been issued and not invalidated | Only the exact authorized target/generation may be enabled |
+| `BLOCKED` | Evidence, trust, freshness, fencing or policy invariant failed or is uncertain | Denied |
+
+The state is maintained outside the Product DB restore domain. A local DB diagnostic projection may mirror the state but cannot change it.
+
+### 3.1 Allowed transitions
+
+- `CLOSED → QUIESCING`: authenticated close request; gate advances the fencing generation and establishes the close linearization point.
+- `QUIESCING → RECONCILING`: only after the gate has independently verified terminal/fenced status for every transaction admitted under the immediately preceding open generation.
+- `RECONCILING → READY`: only after the exact operation's required independent evidence, current trust/head checks and target-bound policy checks pass.
+- `READY → CLOSED`: explicit close, new revocation, restore start, target/release/head/trust change, readiness expiry/invalidation or administrative safety action.
+- Any state `→ BLOCKED`: contradiction, unknown outcome, missing proof, stale generation, trust failure, evidence mismatch or inability to establish current state.
+- `BLOCKED → CLOSED`: only through an authenticated, audited recovery transition that preserves the prior evidence and establishes a new gate generation. It does not itself reopen ingress.
+
+No transition may skip quiescence for a revocation operation. No timeout-driven transition to RECONCILING or READY is permitted. A BLOCKED state cannot be cleared by deleting or overwriting the evidence that caused it.
+
+## 4. Logical interface operations
+
+Transport, authentication technology and endpoint names remain unselected. The following operations define required semantics only.
+
+### 4.1 `close_ingress`
+
+**Caller:** authorized revocation operator or recovery coordinator, according to operation policy.  
+**Input:** stable operation_id, operation kind, authority identity/generation, reason classification, target identity if applicable, request digest.  
+**Effect:** atomically deny new admission, transition to QUIESCING, advance gate_generation and bind the operation to that generation.  
+**Result:** durable gate receipt containing gate_id, operation_id, previous/current generation, close linearization reference, state and authenticated issuer.
+
+Exact retry with the same operation_id and digest returns the original receipt. Same ID with changed semantics is a permanent conflict. A response timeout is an unknown outcome; caller must query by the same ID.
+
+### 4.2 `get_gate_operation`
+
+**Caller:** authorized coordinator/verifier.  
+**Input:** gate_id, authority_id/generation, operation_id.  
+**Result:** authenticated current state, gate_generation, immutable request digest, close receipt, outstanding transaction summary and durable evidence references.
+
+Unauthenticated absence, stale cache, timeout or unavailable gate is not proof that closure did not occur. Conflicting results require quarantine.
+
+### 4.3 `get_quiescence_status`
+
+**Caller:** authorized coordinator/verifier.  
+**Input:** gate_id, operation_id, closed gate_generation and prior open generation.  
+**Result:** independently verifiable set/commitment of all transactions admitted under the prior open generation and terminal/fenced disposition for each, including a completeness proof that no admission was omitted.
+
+A caller-provided count or a list assembled solely from application logs is insufficient. The admission/execution boundary must be the authoritative source for transaction lifecycle evidence.
+
+### 4.4 `complete_quiescence`
+
+**Caller:** gate-controlled coordinator after independent verification.  
+**Preconditions:** gate is QUIESCING; close receipt is valid; the prior generation is fenced against new work; every previously admitted transaction is proven terminal or conclusively fenced; no unresolved transaction outcome remains.  
+**Effect:** durably records the quiescence evidence digest and transitions to RECONCILING.  
+**Result:** immutable quiescence receipt binding operation_id, closed generation, prior generation, transaction-set commitment and evidence digest.
+
+No timeout, worker silence or operator assertion may satisfy the preconditions. If one transaction's outcome is unknown, remain QUIESCING or transition to BLOCKED; do not append the revocation event as an effective completed operation.
+
+### 4.5 `submit_reconciliation_evidence`
+
+**Caller:** authorized reconciliation coordinator.  
+**Input:** exact operation_id, authority/generation, target/restore identity where applicable, journal event receipt, checkpoint, Registry receipt, both Witness PREPARED and COMMITTED receipt sets when DM-113 applies, current trust/head verification, local projection evidence where required, and canonical evidence digest.  
+**Effect:** stores an immutable evidence submission/reference; it does not itself open ingress or mutate independent source evidence.  
+**Result:** accepted/rejected/pending disposition with exact missing or conflicting evidence classes.
+
+Evidence is operation- and target-bound. Re-submission of identical evidence is idempotent. Changed evidence for an immutable completed operation is a conflict; a new reconciliation attempt must use a new operation identity while preserving the prior history.
+
+### 4.6 `authorize_readiness`
+
+**Caller:** separately authorized recovery/deployment coordinator; never Product Runtime or Product signer.  
+**Input:** exact target identity, restore generation and marker (for restore), candidate release, authority identity/generation, gate_generation, trust epoch, manifest sequence, latest verified journal/checkpoint/Registry head, evidence digest and policy version.  
+**Effect:** evaluates every applicable independent gate and, only on success, transitions to READY and issues a one-time authorization bound to the exact input tuple.  
+**Result:** authenticated readiness authorization ID, exact binding tuple, current gate_generation, single-use semantics and verification evidence digest.
+
+The authorization is not a reusable boolean. It cannot be copied to another target, release, restore marker, authority generation, head or gate generation.
+
+### 4.7 `consume_readiness_authorization`
+
+**Caller:** the separately controlled ingress/deployment boundary.  
+**Input:** one-time readiness authorization and exact target/generation binding.  
+**Effect:** atomically consumes the authorization and enables only the bound ingress target under the authorized generation.  
+**Result:** durable consumption receipt. Reuse, replay, stale generation or any changed binding is rejected.
+
+The exact mechanism by which every database-function invocation is bound to the consumed authorization and current fencing generation is an implementation-level design dependency. It must be proven to cover direct DB callers, not merely HTTP routing. Until that proof exists, ingress cannot be considered gated and Phase B remains open.
+
+### 4.8 `invalidate_readiness`
+
+**Caller:** gate itself on observed safety event, or authorized operator/coordinator.  
+**Triggers:** new revocation, new restore, target/release change, authority/head/trust change, gate uncertainty, fencing anomaly, evidence expiry/revocation or policy-defined safety event.  
+**Effect:** atomically invalidates unused authorization, advances gate_generation as required, closes admission and returns to CLOSED or BLOCKED.  
+**Result:** durable invalidation receipt binding old authorization, cause, prior/new generation and affected target.
+
+No old authorization can be reactivated. A fresh complete reconciliation and authorization is required.
+
+## 5. In-flight transaction and fencing contract
+
+Each transaction admitted to the signed-command execution boundary MUST be associated with:
+
+- unique transaction/admission identity;
+- exact authority_id and authority_generation;
+- gate_id and gate_generation;
+- admission receipt/reference;
+- command_id and nonce identity where applicable;
+- lifecycle state: ADMITTED, EXECUTING, COMMITTED, REJECTED, ABORTED or FENCED;
+- terminal commit/abort/fence evidence reference.
+
+The gate close operation has one linearization point. Admission and close must be serialized by a control boundary so a transaction is either:
+
+1. admitted under the prior generation before the close point and therefore included in the quiescence set; or
+2. rejected after the close point.
+
+There must be no ambiguous third state.
+
+Every execution/commit boundary checks that the transaction's fencing generation is still valid for the operation it is attempting. Once a newer closed generation is established, a stale worker cannot begin or commit a signed command using an earlier generation. A transaction that already crossed an irreversible commit boundary before closure is recorded as COMMITTED and included in the complete transaction set; a transaction that did not commit must be proven ABORTED or FENCED before quiescence completes.
+
+The implementation must define how a transaction holding database locks is drained or fenced without allowing a stale worker to resume. A process heartbeat, worker shutdown request, HTTP request count or elapsed timeout is not sufficient proof. The selected mechanism must be tested with two or more real database connections and concurrent close/commit races. No particular lock, lease, token-signature scheme or provider is selected by this design.
+
+## 6. Ordering with revocation and Registry/Witness advancement
+
+The binding sequence is:
+
+1. Authenticate and authorize the revocation request; fix immutable operation_id and target key identity.
+2. Close ingress and advance the gate fencing generation.
+3. Prove every prior-generation transaction terminal or fenced; obtain durable quiescence receipt.
+4. Append the immutable KEY_REVOKED event to the independent journal; obtain durable acknowledgement.
+5. Create and verify the checkpoint for the exact journal head.
+6. Obtain PREPARED from both independent Witnesses.
+7. Commit the exact advancement by Registry linearizable CAS and verify its durable receipt.
+8. Obtain COMMITTED from both Witnesses and verify all five DM-113 evidence facts plus current trust/head freshness.
+9. Apply the one-way local REVOKED projection through the existing key-administration boundary; verify matching local audit evidence and signer denial.
+10. Submit complete evidence to the external gate. Ingress remains closed until separate target-bound readiness policy authorizes reopening.
+
+This ordering honors DM-108's event-first requirement after quiescence and the stronger DM-110/DM-113 requirement that independent Registry/Witness evidence precedes local projection and final completion. A failure at any step after closure leaves ingress closed and the operation pending or blocked. Retry uses the same immutable event/advancement identity for the same logical write.
+
+## 7. Error classes and required behavior
+
+| Error | Meaning | Required behavior |
+|---|---|---|
+| GATE_UNAVAILABLE | Current gate state cannot be independently read | Deny ingress; no inferred open state |
+| CLOSE_OUTCOME_UNKNOWN | Close may have committed but response is missing | Query same operation_id; remain fail-closed |
+| STALE_GATE_GENERATION | Caller/transaction presents old generation | Reject and audit; never auto-upgrade token |
+| QUIESCENCE_INCOMPLETE | At least one prior-generation transaction unresolved | Remain QUIESCING/BLOCKED; do not append revocation as complete |
+| ADMISSION_SET_INCOMPLETE | Cannot prove all prior admissions are represented | BLOCKED; preserve evidence |
+| FENCE_PROOF_INVALID | Fencing evidence missing, stale or contradictory | BLOCKED; preserve evidence |
+| READINESS_BINDING_MISMATCH | Target/release/marker/head/trust/generation differs | Reject authorization/consumption |
+| READINESS_REPLAY | One-time authorization already consumed or invalidated | Reject and audit |
+| EVIDENCE_INCOMPLETE | Required journal/checkpoint/Registry/Witness/projection evidence missing | Remain RECONCILING |
+| EVIDENCE_CONFLICT | Independent evidence disagrees | BLOCKED; quarantine |
+| COMPLETE | All protocol evidence verified | Does not alone authorize ingress |
+
+## 8. Minimum acceptance tests for PB-01
+
+All tests run only in a disposable isolated environment with synthetic identities, throw-away keys and no production data.
+
+1. Gate defaults CLOSED after fresh bootstrap, restart and loss of local Product DB state.
+2. Every known ingress path, including direct database-function execution, is denied while CLOSED/QUIESCING/RECONCILING/BLOCKED.
+3. Concurrent admission and close race: each transaction is either admitted before the close linearization point and appears in the quiescence set, or rejected after it; no omission.
+4. Two real database connections: close races with a transaction holding the relevant execution locks; quiescence does not complete until commit/abort/fence is proven.
+5. A stale worker attempts execution after a newer fencing generation; reject with no Product/history/ledger/nonce/outcome writes.
+6. A worker disappears while transaction outcome is unknown; no timeout-based quiescence completion.
+7. Lost close response followed by same-operation lookup returns the original gate generation/receipt.
+8. Same operation_id with changed request digest is rejected.
+9. Partial quiescence evidence or incomplete admission-set proof keeps gate closed.
+10. Journal append is not attempted before quiescence proof.
+11. Journal append succeeds but checkpoint/Registry/Witness step fails; gate remains closed and exact operation is reconciled idempotently.
+12. Local REVOKED projection is not applied before both Witness COMMITTED receipts and current-head verification.
+13. New revocation, restore marker, target, candidate release, authority head or trust epoch invalidates prior readiness.
+14. One-time readiness authorization cannot be replayed or consumed for a different target/generation.
+15. Protocol COMPLETE without separate readiness authorization never opens ingress.
+16. Gate restart, failover, loss of one control-plane dependency and unavailable independent trust state all fail closed.
+17. Audit proves every state transition, close generation, transaction disposition and readiness consumption without exposing secrets or sensitive payloads.
+
+## 9. Phase B exit evidence for PB-01
+
+PB-01 may be considered design-complete only when:
+
+- the authoritative admission/execution boundary is explicitly identified and shown to cover every direct database-function path;
+- the close linearization point and admission serialization contract are unambiguous;
+- the transaction lifecycle source and complete admission-set proof are defined;
+- stale-worker fencing and commit/abort terminal evidence are specified;
+- the one-time readiness binding and invalidation semantics are reconciled with DM-108 and DM-116;
+- the acceptance tests map to the actual P3 concurrency/lock-order implementation boundary without assuming a particular technology;
+- independent review confirms no contradiction with DM-108, DM-110, DM-113 and DM-115.
+
+This supplement does not close PB-01 until that review is recorded.
+
+## 10. Explicit non-authorization
+
+This is a documentation-only logical interface proposal. It does not authorize implementation, provider/algorithm selection, credentials, keys/secrets, infrastructure, code, schema, SQL, migrations, roles/grants, Staging/Production access, restore, D4, deployment or Feature Flag changes.
+
+B9 remains OPEN. `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0` MUST remain OFF.
