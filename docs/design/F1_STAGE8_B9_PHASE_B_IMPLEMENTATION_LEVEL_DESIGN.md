@@ -34,14 +34,28 @@ The following identities are distinct and MUST NOT be conflated:
 | Identifier | Meaning | Stability / uniqueness |
 |---|---|---|
 | `command_id` | Caller-generated identity of one Product command | Stable across the command's retries; UUIDv4 per DM-116 Phase E |
+| `sign_request_id` | Identity of one exact request to the dedicated Product signer | Stable for retries of the same envelope; never reused with a different digest |
 | `event_id` | Identity of one immutable authority-journal event | Globally unique within the authority history; never reused |
 | `checkpoint_id` | Identity of one checkpoint over an exact journal head | Immutable; never reused for different content |
 | `advancement_id` | Identity of one Registry/Witness advancement attempt | Created before first cross-domain call; stable for every retry |
 | `receipt_id` | Identity of one durable PREPARED, Registry or COMMITTED evidence record | Issuer-scoped and immutable |
+| `operation_id` | Identity of one Recovery Gate operation | Stable for the exact gate request and its retries; distinct from event/advancement IDs |
+| `bootstrap_id` | Identity of one initial trust-bootstrap ceremony | Immutable; exact retry only |
+| `transition_id` | Identity of one Root/manifest trust transition | Immutable; exact retry only |
+| `era_authorization_id` | Identity of one scoped ERA emergency authorization | One transition/authority binding; never reusable |
+| `recovery_id` | Identity of one Registry recovery/quarantine/rebuild operation | Stable for the exact recovery request |
+| `projection_id` | Identity of one local key-revocation projection attempt | Bound to one external event and target |
+| `restore_evidence_id` | Identity of one exact-target restore evidence bundle | Bound to target, marker/generation and candidate release |
+| `readiness_authorization_id` | Identity of one one-time Recovery Gate readiness authorization | Bound to exact target/generation/evidence; never reusable |
+| `consumption_id` | Identity of one attempt to consume a readiness authorization | Stable for the exact consume request; cannot change target binding |
 | `authority_generation` | Monotonic authority lifecycle generation | Cannot be lowered or silently replaced |
 | `journal_generation` | Identity of one journal history lineage | Cannot be inferred from a restored backup alone |
+| `registry_generation` | Identity of the logical monotonic Registry history | Cannot be silently changed by backup restore/rebuild |
+| `witness_history_generation` | Identity of one Witness's exact append-only history | Independent per Witness; exact history must be restored |
+| `gate_generation` | Monotonic Recovery Gate/fencing generation | Never reused or decremented |
+| `restore_generation` | Identity of one isolated restore attempt/target generation | Bound to one restore marker and target |
 
-A `command_id` is not an `advancement_id`. A command may correlate to an authority event, but the event/checkpoint advancement protocol has its own stable operation identity.
+A `command_id` is not a `sign_request_id`, `event_id`, `advancement_id` or `operation_id`. A Product command may correlate to an authority event, but each subsystem retains its own stable operation identity. Generation fields identify different trust/history domains and must never be substituted for one another.
 
 ## 2. Logical data contracts
 
