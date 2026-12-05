@@ -856,6 +856,193 @@ class ProductRelationshipConcurrencyTests(TransactionTestCase):
             ],
         )
 
+    def test_relationship_edit_and_entity_scope_creation_serialize_on_relationship_identity(self):
+        source = self._product("محصول قفل هویت رابطه")
+        target = self._product("محصول دامنه رابطه")
+        initial = create_product_relationship_revision(
+            relationship_type=ProductRelationshipRevision.Type.REPLACEMENT,
+            source_level="PRODUCT",
+            source_identity_id=source[0].pk,
+            source_revision_id=source[1].pk,
+            target_level="PRODUCT",
+            target_identity_id=target[0].pk,
+            target_revision_id=target[1].pk,
+            actor=self.editor,
+        )
+
+        relationship_id = initial.relationship_id
+        editor_id = self.editor.pk
+        scope_admin_id = self.publisher.pk
+        relationship_locked = Event()
+        allow_edit_to_commit = Event()
+        scope_create_started = Event()
+        scope_worker_pid = Queue()
+        outcomes = Queue()
+        original_select_for_update = ProductRelationship.objects.select_for_update
+
+        class PausingQuerySet:
+            def __init__(self, queryset):
+                self.queryset = queryset
+
+            def get(self, **kwargs):
+                relationship = self.queryset.get(**kwargs)
+                if current_thread().name == "relationship-edit-lock-worker":
+                    relationship_locked.set()
+                    if not allow_edit_to_commit.wait(timeout=15):
+                        raise TimeoutError("Timed out releasing the relationship edit lock.")
+                return relationship
+
+        def observe_relationship_lock(*args, **kwargs):
+            return PausingQuerySet(original_select_for_update(*args, **kwargs))
+
+        def relationship_edit_worker():
+            close_old_connections()
+            try:
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '8s'")
+                actor = User.objects.get(pk=editor_id)
+                revision = create_product_relationship_revision(
+                    relationship_id=relationship_id,
+                    relationship_type=ProductRelationshipRevision.Type.REPLACEMENT,
+                    source_level="PRODUCT",
+                    source_identity_id=source[0].pk,
+                    source_revision_id=source[1].pk,
+                    target_level="PRODUCT",
+                    target_identity_id=target[0].pk,
+                    target_revision_id=target[1].pk,
+                    actor=actor,
+                    rationale="ویرایش هم‌زمان برای آزمون ترتیب قفل",
+                )
+                outcomes.put(("relationship_edited", revision.pk))
+            except BaseException as exc:
+                outcomes.put(("edit_error", exc))
+            finally:
+                close_old_connections()
+
+        def entity_scope_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=scope_admin_id)
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '8s'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    scope_worker_pid.put(cursor.fetchone()[0])
+                scope_create_started.set()
+                relationship = ProductRelationship.objects.get(pk=relationship_id)
+                scope, created = get_or_create_catalog_scope(
+                    actor=actor,
+                    scope_type="ENTITY",
+                    target=relationship,
+                )
+                outcomes.put(("scope_created" if created else "scope_existing", scope.pk))
+            except BaseException as exc:
+                outcomes.put(("scope_error", exc))
+            finally:
+                close_old_connections()
+
+        edit_thread = Thread(
+            target=relationship_edit_worker,
+            name="relationship-edit-lock-worker",
+            daemon=True,
+        )
+        scope_thread = Thread(
+            target=entity_scope_worker,
+            name="relationship-entity-scope-worker",
+            daemon=True,
+        )
+        audit_count_before = CatalogAuditEvent.objects.filter(
+            action="CATALOG_SCOPE_CREATED"
+        ).count()
+        outbox_count_before = CatalogOutboxEvent.objects.filter(
+            event_type="catalog.governance.scope_created.v1"
+        ).count()
+
+        with patch.object(
+            ProductRelationship.objects,
+            "select_for_update",
+            side_effect=observe_relationship_lock,
+        ):
+            edit_thread.start()
+            try:
+                self.assertTrue(
+                    relationship_locked.wait(timeout=10),
+                    "Relationship edit did not acquire the relationship identity lock.",
+                )
+                scope_thread.start()
+                self.assertTrue(
+                    scope_create_started.wait(timeout=10),
+                    "ENTITY Scope creation worker did not start.",
+                )
+                scope_pid = scope_worker_pid.get(timeout=5)
+                deadline = time.monotonic() + 8
+                waiting_on_relationship = False
+                while time.monotonic() < deadline:
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            SELECT wait_event_type, query
+                              FROM pg_stat_activity
+                             WHERE pid = %s
+                            """,
+                            [scope_pid],
+                        )
+                        row = cursor.fetchone()
+                    if (
+                        row
+                        and row[0] == "Lock"
+                        and "catalog_productrelationship" in row[1]
+                    ):
+                        waiting_on_relationship = True
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(
+                    waiting_on_relationship,
+                    "ENTITY Scope creation did not wait on the ProductRelationship identity lock.",
+                )
+            finally:
+                allow_edit_to_commit.set()
+
+        edit_thread.join(timeout=20)
+        if scope_thread.ident is not None:
+            scope_thread.join(timeout=20)
+        self.assertFalse(edit_thread.is_alive(), "Relationship edit worker did not finish.")
+        self.assertFalse(scope_thread.is_alive(), "ENTITY Scope worker deadlocked.")
+
+        results = [outcomes.get_nowait(), outcomes.get_nowait()]
+        self.assertTrue(
+            any(kind == "relationship_edited" for kind, _ in results),
+            results,
+        )
+        self.assertTrue(
+            any(kind == "scope_created" for kind, _ in results),
+            results,
+        )
+        scope = CatalogScope.objects.get(
+            scope_type="ENTITY",
+            product_relationship_id=relationship_id,
+        )
+        self.assertEqual(
+            CatalogScope.objects.filter(
+                scope_type="ENTITY",
+                product_relationship_id=relationship_id,
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            CatalogAuditEvent.objects.filter(action="CATALOG_SCOPE_CREATED").count(),
+            audit_count_before + 1,
+        )
+        self.assertEqual(
+            CatalogOutboxEvent.objects.filter(
+                event_type="catalog.governance.scope_created.v1"
+            ).count(),
+            outbox_count_before + 1,
+        )
+        self.assertTrue(
+            any(kind == "scope_created" and value == scope.pk for kind, value in results),
+            results,
+        )
+
     def test_relationship_edit_and_publication_do_not_invert_revision_identity_assignment(self):
         first = self._product("محصول قفل رابطه الف")
         second = self._product("محصول قفل رابطه ب")
