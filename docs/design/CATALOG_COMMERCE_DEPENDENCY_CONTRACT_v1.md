@@ -403,7 +403,7 @@ Where those documents define entity ownership or approved business decisions, th
 
 ## 18. Current gate
 
-**Catalog/Commerce baseline contracts remain valid only within the ownership scope not superseded by DM-117.** Inventory ownership and integration design must follow DM-117.
+**Catalog/Commerce baseline contracts remain valid only within the ownership scope not superseded by DM-117 and DM-118.** Inventory ownership follows DM-117; canonical SaleUnit ownership and dependency direction follow DM-118.
 
 **Next architecture gates:** (1) complete the data-preserving code migration from `commerce.SaleUnit` to `catalog.SaleUnit` and correct the stale ProductVariantRevision reference; (2) approve the detailed Inventory data/API and transaction contracts; and (3) design the authoritative wholesaler identity and B2B offer/party contract. Existing Commerce Inventory models remain transitional.
 
