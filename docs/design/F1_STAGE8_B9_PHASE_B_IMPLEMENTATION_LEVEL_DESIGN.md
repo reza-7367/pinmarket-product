@@ -23,6 +23,7 @@ This design is subordinate to, and must be read with:
 - `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md` (2026-12-05 review; blocking Phase B completeness findings PB-01…PB-07)
 - `F1_STAGE8_B9_PHASE_B_RECOVERY_GATE_AND_FENCING_INTERFACE_v1.md` (proposed PB-01 logical interface supplement; not yet independently approved or closed)
 - `F1_STAGE8_B9_PHASE_B_JOURNAL_AND_CHECKPOINT_INTERFACES_v1.md` (proposed PB-02 logical interface supplement; not yet independently approved or closed)
+- `F1_STAGE8_B9_PHASE_B_ROOT_ERA_TRUST_TRANSITION_INTERFACES_v1.md` (proposed PB-03 bootstrap, manifest, quorum, Root/ERA transition and atomic trust-store supplement; not yet independently approved or closed)
 
 The following identities are distinct and MUST NOT be conflated:
 
@@ -326,7 +327,7 @@ The following remain explicit gates and MUST NOT be silently inferred from this 
 
 Each selection requires a traceable security/operational review and evidence that it preserves DM-108…DM-115. Any proposed weakening requires a new explicit owner decision.
 
-## 13. Phase B exit criteria
+## 12.1 Root/ERA trust-transition interface supplement (PB-03)\n\nThe provider-neutral logical decomposition for bootstrap ceremony evidence, independent Root/ERA fingerprint confirmation, 2-of-3 quorum and observer records, Root-signed manifests, routine Root/key rotation, ERA-authorized emergency re-anchoring, atomic trust-store compare-and-swap, unknown-outcome reconciliation and permanent ERA-loss behavior is specified in `F1_STAGE8_B9_PHASE_B_ROOT_ERA_TRUST_TRANSITION_INTERFACES_v1.md`. This is a proposed supplement only: PB-03 remains open pending independent reconciliation against DM-109/DM-114. It does not select algorithms, threshold technology, providers, people or infrastructure and does not authorize implementation.\n\n## 13. Phase B exit criteria
 
 Phase B may be marked design-complete only when:
 
