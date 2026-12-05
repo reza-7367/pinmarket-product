@@ -288,6 +288,7 @@ class CategoryTransferAssignmentTriggerLockOrderTests(TransactionTestCase):
         release_first = Event()
         second_started = Event()
         t2_pid = Queue()
+        second_startup = Queue()
         t1_command = Queue()
         outcomes = Queue()
 
@@ -312,12 +313,12 @@ class CategoryTransferAssignmentTriggerLockOrderTests(TransactionTestCase):
 
         def assignment_insert_worker():
             close_old_connections()
+            second_started.set()
             try:
-                connection = connections["default"]
-                connection.ensure_connection()
-                t2_pid.put(connection.connection.get_backend_pid())
-                second_started.set()
                 with transaction.atomic():
+                    with connections["default"].cursor() as cursor:
+                        cursor.execute("SELECT pg_backend_pid()")
+                        t2_pid.put(cursor.fetchone()[0])
                     ProductCategoryAssignment.objects.create(
                         assignment_type=ProductCategoryAssignment.Kind.TRANSFER,
                         product=self.product,
@@ -328,6 +329,7 @@ class CategoryTransferAssignmentTriggerLockOrderTests(TransactionTestCase):
                     )
                 outcomes.put(("second", None))
             except BaseException as exc:
+                second_startup.put(exc)
                 outcomes.put(("second", exc))
             finally:
                 close_old_connections()
@@ -340,7 +342,11 @@ class CategoryTransferAssignmentTriggerLockOrderTests(TransactionTestCase):
 
         try:
             self.assertTrue(second_started.wait(timeout=10), "Assignment worker did not start")
-            pid = t2_pid.get(timeout=10)
+            try:
+                pid = t2_pid.get(timeout=10)
+            except Exception:
+                startup_error = second_startup.get_nowait() if not second_startup.empty() else None
+                self.fail(f"Assignment worker could not open its PostgreSQL connection: {startup_error!r}")
             deadline = monotonic() + 10
             waiting = False
             while monotonic() < deadline:
