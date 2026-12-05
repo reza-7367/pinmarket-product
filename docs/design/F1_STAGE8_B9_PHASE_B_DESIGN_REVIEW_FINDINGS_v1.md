@@ -33,6 +33,8 @@ The Phase B design names the Recovery Gate and says revocation starts by quiesci
 
 **Required Phase B closure:** specify gate states, authorized principals, logical operations, fencing-token lifecycle, drain/fence evidence, stale-token rejection, and the exact evidence required for reopen. A Django-only boolean/check is explicitly insufficient.
 
+**Design work started:** `F1_STAGE8_B9_PHASE_B_RECOVERY_GATE_AND_FENCING_INTERFACE_v1.md` now proposes the state model, logical operations, fencing contract, readiness binding/invalidation and minimum tests. It is a provider-neutral draft, not an approved closure: the actual admission/execution boundary for direct database-function callers and the complete transaction-set proof still require reconciliation with the existing P3 implementation contract and independent design review.
+
 ### PB-02 — Journal append and checkpoint lifecycle APIs are incomplete
 
 **Source contracts:** DM-108 §§3–6; DM-110 §§2–5.
