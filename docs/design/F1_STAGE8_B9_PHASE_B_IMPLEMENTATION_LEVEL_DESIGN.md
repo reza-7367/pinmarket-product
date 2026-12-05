@@ -20,6 +20,7 @@ This design is subordinate to, and must be read with:
 - `F1_STAGE8_B9_REGISTRY_WITNESS_COMMIT_RECONCILIATION_PROTOCOL.md` (DM-113)
 - `F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md` (DM-114)
 - `F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md` (DM-115)
+- `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md` (2026-12-05 review; blocking Phase B completeness findings PB-01…PB-07)
 
 The following identities are distinct and MUST NOT be conflated:
 
@@ -337,4 +338,4 @@ Phase B may be marked design-complete only when:
 - all implementation/provider/operational selections remain visibly gated rather than guessed;
 - an independent design review finds no conflict with the approved contracts.
 
-**Current status:** This document supplies the first consolidated implementation-level decomposition. It does not by itself close Phase B, authorize Phase C/D, or change B9 status. B9 remains OPEN and the Feature Flag remains OFF.
+**Current status:** This document supplies the first consolidated implementation-level decomposition. The 2026-12-05 design review recorded blocking completeness findings PB-01…PB-07 in `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md`. Phase B is NOT CLOSED until those interface/state/evidence contracts are completed and independently reconciled against DM-108…DM-115. This does not authorize Phase C/D or change B9 status. B9 remains OPEN and the Feature Flag remains OFF.
