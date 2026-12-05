@@ -56,7 +56,6 @@ Identity rows hold stable internal IDs and lifecycle pointers. User-visible cano
 | AttributeValueChoice | FK typed value + exact AttributeChoiceRevision | Selected choices for SINGLE/MULTIPLE_CHOICE |
 | MeasurementDimension | Stable dimension identity | Length, mass, volume, count, etc. |
 | MeasurementUnit | FK dimension; conversion definition | Canonical structured units |
-| SaleUnit | One-to-one FK MeasurementUnit | Catalog-controlled eligibility identity for a ProductVariant's canonical sale basis |
 
 AttributeDefinition Scope is exactly PRODUCT, MODEL, VARIANT and immutable. Supported data types are exactly TEXT, INTEGER, DECIMAL, BOOLEAN, DATE, SINGLE_CHOICE, MULTIPLE_CHOICE.
 
