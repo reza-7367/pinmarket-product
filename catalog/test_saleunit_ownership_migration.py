@@ -57,6 +57,7 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 (volume, "mig_mL", "Millilitre", "mL", "0.001", False),
             )
             units = {}
+            fixture_rows = []
             for dimension, code, name, symbol, factor, is_base in unit_specs:
                 # At this historical migration state, descriptive unit fields
                 # live on MeasurementUnitRevision, not MeasurementUnit. Units must
@@ -87,10 +88,14 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                     measurement_unit_id=unit.pk,
                     is_active=True,
                 )
-                CommerceSaleUnit.objects.using(database).create(
+                commerce_sale_unit = CommerceSaleUnit.objects.using(database).create(
                     pk=sale_unit.pk,
                     measurement_unit_id=unit.pk,
                     is_active=(code != "mig_mL"),
+                )
+                fixture_rows.append(
+                    (commerce_sale_unit.pk, commerce_sale_unit.measurement_unit_id,
+                     commerce_sale_unit.is_active)
                 )
                 units[code] = unit
 
@@ -99,7 +104,11 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 .order_by("pk")
                 .values_list("pk", "measurement_unit_id", "is_active")
             )
-            self.assertEqual(len(source_rows), 4)
+            # The canonical registry already contains seeded Commerce SaleUnits;
+            # assert our four fixture rows are present without assuming the table
+            # was empty before this test.
+            self.assertGreaterEqual(len(source_rows), len(fixture_rows))
+            self.assertTrue(set(fixture_rows).issubset(set(source_rows)))
 
             unit = MeasurementUnit.objects.using(database).get(pk=units["mig_g"].pk)
             measurement_sale_unit = MeasurementSaleUnit.objects.using(database).get(
