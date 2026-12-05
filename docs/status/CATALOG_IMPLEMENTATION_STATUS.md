@@ -16,12 +16,12 @@
 - Measurement admin no longer references SaleUnit. SaleUnit administration is registered under Catalog. Commerce tests assert Catalog ownership. Catalog measurement-pin tests own SaleUnit invariant coverage. measurement/tests.py no longer imports or tests the removed Measurement SaleUnit model.
 - Implementation commits: 00bea6f (ownership migration), c10fc98 (rollback preservation), d7cdbe7 (Catalog identity guard migration), 55f0ca4 (Catalog SaleUnit invariant tests), and 8434a38 (remove obsolete Measurement SaleUnit tests).
 - User-observed local PostgreSQL evidence: migrations through Catalog 0046, Commerce 0003, and Measurement 0004 are applied; catalog_saleunit exists; old commerce_saleunit and measurement_saleunit tables are absent; both ProductVariant foreign keys target catalog_saleunit and are validated; the revision trigger function references catalog_saleunit and not measurement_saleunit.
-- The local database has not yet been shown to have Catalog 0047 applied. The new identity-guard trigger still needs local migration application and direct PostgreSQL verification.
-- Catalog/Measurement focused tests have not yet been run against the updated branch. The new Catalog identity tests and cleaned Measurement tests remain pending execution.
+- User-observed local PostgreSQL evidence includes Catalog 0047 applied and the `catalog_sale_unit_identity_guard` trigger directly verified on `public.catalog_saleunit`.
+- Focused PostgreSQL-backed tests passed locally on 2026-12-05: `catalog.test_measurement_pins` — 8/8; `measurement.tests` — 27/27. Both runs reused `test_pm_f1_stage7_local` with `--keepdb`. Django reported five pre-existing `models.E034` Commerce index-name checks silenced for these targeted runs only; no source/settings change was made for that suppression.
 - Preservation on a non-empty pre-transfer database has not yet been demonstrated by the fresh local database. Migration code includes row-value assertions and rollback restoration, but a disposable populated migration proof remains a separate evidence gate.
 - No Full Suite or GitHub Actions run was performed. No changes were made to Stores, Cart, or Orders. Commerce Index-name warnings remain out of scope.
 
-**Next local verification:** synchronize this branch, apply only pending Catalog 0047, verify its trigger, then run the smallest PostgreSQL-backed Catalog SaleUnit and Measurement test selections. Do not reset the development database.
+**Remaining SaleUnit evidence gates:** prove forward migration preservation from a populated pre-transfer database (the local development/test databases used so far were fresh/empty); run the focused Commerce ownership-contract tests; and later complete the coherent Catalog/Measurement regression batch under the agreed targeted-first policy. Do not reset the development database.
 
 ## Architecture decision update — DM-117 (2026-12-05)
 
