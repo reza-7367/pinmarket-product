@@ -89,9 +89,9 @@ DM-117 does not change:
 - Catalog ownership of canonical ProductVariant identity;
 - Commerce ownership of StoreProduct, StoreOffer, and CommercialPackage;
 - DM-071 ProductVariant/SaleUnit cardinality;
-- the existing SaleUnit ownership decision recorded in `CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md`.
+- the SaleUnit ownership decision then in force, which was subsequently superseded by DM-118.
 
-However, because Inventory is now independent, the existing Commerce-owned SaleUnit decision creates a dependency question. SaleUnit ownership and the canonical unit contract must be reconciled before Inventory's production schema/API is finalized. No silent transfer of SaleUnit ownership is approved here.
+**At the time DM-117 was approved**, SaleUnit ownership remained an unresolved dependency question for independent Inventory. The later binding resolution is recorded in Section 9 and DM-118.
 
 ## 8. Acceptance criteria for future design
 
