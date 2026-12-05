@@ -75,17 +75,17 @@ BEGIN
     IF TG_TABLE_NAME = 'catalog_productattributevalue' THEN
         owner_status := (SELECT status FROM catalog_productrevision WHERE id = owner_revision_id);
     ELSIF TG_TABLE_NAME = 'catalog_productmodelattributevalue' THEN
-        SELECT status, product_revision_id INTO owner_status, discovered_product_revision_id
-          FROM catalog_productmodelrevision
-         WHERE id = owner_revision_id
+        SELECT mr.status, mr.product_revision_id INTO owner_status, discovered_product_revision_id
+          FROM catalog_productmodelrevision mr
+         WHERE mr.id = owner_revision_id
          FOR UPDATE;
         IF NOT FOUND OR discovered_product_revision_id IS DISTINCT FROM product_revision_id THEN
             RAISE EXCEPTION 'Attribute value ModelRevision parent changed during lock acquisition';
         END IF;
     ELSE
-        SELECT status, product_revision_id INTO owner_status, discovered_product_revision_id
-          FROM catalog_productvariantrevision
-         WHERE id = owner_revision_id
+        SELECT vr.status, vr.product_revision_id INTO owner_status, discovered_product_revision_id
+          FROM catalog_productvariantrevision vr
+         WHERE vr.id = owner_revision_id
          FOR UPDATE;
         IF NOT FOUND OR discovered_product_revision_id IS DISTINCT FROM product_revision_id THEN
             RAISE EXCEPTION 'Attribute value VariantRevision parent changed during lock acquisition';
