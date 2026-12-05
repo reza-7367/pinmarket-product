@@ -2342,3 +2342,17 @@ The reasons are substantive, not a lack of repeated testing:
 - The disposable Runtime/verifier harness is synthetic. Actual-schema signed verifier operations 1 and 4/5, owner/migrator bootstrap acceptance, and actual non-owner Runtime denial/positive-operation tests remain open. Consequently rows 6 and 12 remain blocked.
 
 Preserve all cited PASS evidence; do not rerun it merely to refresh status. The only authorized next work is the bounded C8.1 closure sequence in the final disposition report: refresh the final schema inventory, resolve concrete remaining wait edges, complete verifier/Actor-binding and per-object privilege design, then prove the effective boundary under the intended Runtime login. No C8.2 Category Transfer implementation or production verifier/grant/key/deployment action is authorized until formal C8.1 acceptance.
+
+
+## 2026-12-05 — C8.1 schema inventory execution checkpoint
+
+**Repository migration-derived schema inventory: PASS (disposable PostgreSQL only). C8.1: OPEN / BLOCKING. C8.2: BLOCKED.**
+
+- The dedicated workflow `.github/workflows/catalog-schema-inventory.yml` was added and executed successfully in Actions run [47565654137](https://github.com/reza-7367/pinmarket-product/actions/runs/47565654137), tested commit `3771cbedfc34bd687a41a3d0b48ccfbe3939498c`.
+- PostgreSQL 18.6 / PostGIS 3.6.4; all Catalog migrations 0001–0049 and Measurement migrations 0001–0004 applied successfully from an empty disposable database through `pinmarket_migrator → pinmarket_owner`.
+- Read-only schema inventory was captured under Runtime, Migrator, Owner and Verifier identities and uploaded as artifact `15952370356`.
+- Catalog + Measurement inventory: 49 tables; 171 validated DEFERRABLE INITIALLY DEFERRED FKs; 134 unique/primary indexes, 45 partial unique; 49 sequences; 648 constraints; 123 enabled non-internal triggers; 88 attached trigger functions; 93 functions with PUBLIC EXECUTE, all SECURITY INVOKER.
+- The earlier 74-sequence figure remains unreconciled against the new counts (49 Catalog/Measurement; 79 across all public schemas). See `docs/reports/CATALOG_C8_1_SCHEMA_INVENTORY_2026-12-05.md`.
+- **Boundary:** this proves the exact repository migration set and inventory SQL in a disposable database. It does not prove the actual target Runtime login, existing database ACLs, final grant matrix, positive Django workflows under least privilege, or the global wait graph. No production database/role/grant/key was accessed or changed.
+- The first inventory attempt exposed a workflow-only newline quoting defect at the Owner-role capture; it was fixed before the successful retry. The successful run completed all steps and uploaded the artifact.
+- **Next action:** complete the concrete FK/key-share, deferred-commit, unique/partial-index, trigger and sequence wait-for reconciliation using this frozen inventory. Add only missing independent-connection schedules for specific unresolved edges; preserve all existing PASS evidence and do not run Full Suite.
