@@ -8,8 +8,9 @@ from unittest.mock import patch
 import time
 
 from catalog.models import (
-    CatalogPermission, CatalogRole, CatalogRoleAssignment, CatalogRolePermission,
-    CatalogScope, Category, Product,
+    AttributeDefinition, AttributeDefinitionRevision, CategoryAttribute,
+    CategoryRevision, CatalogPermission, CatalogRole, CatalogRoleAssignment,
+    CatalogRolePermission, CatalogScope, Category, Product,
 )
 from catalog.models.governance import catalog_assignment_write, catalog_scope_write
 from catalog.services.authorization import (
@@ -20,7 +21,12 @@ from catalog.services.authorization import (
     require_catalog_permissions,
     revoke_catalog_role,
 )
-from catalog.test_helpers import ensure_test_catalog_permissions
+from catalog.test_helpers import ensure_test_catalog_permissions, publish_revision_for_test
+from catalog.services.revisions import (
+    create_attribute_definition,
+    create_attribute_definition_revision,
+    create_category_attribute,
+)
 
 
 User = get_user_model()
@@ -1028,6 +1034,184 @@ class CatalogScopeAssignmentLockOrderTests(TransactionTestCase):
             ).count(),
         )
 
+
+
+class CatalogAttributeScopeLockOrderTests(TransactionTestCase):
+    reset_sequences = True
+
+    def setUp(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("This lock-order regression requires PostgreSQL.")
+        ensure_test_catalog_permissions()
+        self.admin = User.objects.create_user("09120000941", password="test-only")
+        self.category = Category.objects.create()
+        self.category_revision = CategoryRevision.objects.create(
+            category=self.category, revision_number=1, name="ویژگی‌های دسته"
+        )
+        with catalog_scope_write():
+            self.global_scope = CatalogScope.objects.create(scope_type="GLOBAL")
+        with transaction.atomic(), catalog_assignment_write():
+            CatalogRoleAssignment.objects.create(
+                user=self.admin, role=CatalogRole.ADMIN, scope=self.global_scope
+            )
+
+        self.definition = create_attribute_definition(
+            code="lock-order-shared-definition",
+            scope="PRODUCT",
+            data_type="TEXT",
+            actor=self.admin,
+        )
+        self.definition_revision = create_attribute_definition_revision(
+            attribute_definition_id=self.definition.pk,
+            label="ویژگی آزمون قفل",
+            actor=self.admin,
+        )
+        publish_revision_for_test(self.definition_revision)
+        self.definition.refresh_from_db()
+
+    def test_category_attribute_and_entity_scope_creation_serialize_on_definition_identity(self):
+        definition_locked = Event()
+        release_definition = Event()
+        scope_create_started = Event()
+        worker_pid = Queue()
+        outcomes = Queue()
+
+        admin_id = self.admin.pk
+        category_revision_id = self.category_revision.pk
+        definition_id = self.definition.pk
+
+        from catalog.services import revisions as revision_service
+        original_permission_check = revision_service.require_catalog_permission
+
+        def pause_after_definition_lock(actor, permission_code, **kwargs):
+            obj = kwargs.get("obj")
+            if (
+                getattr(actor, "pk", None) == admin_id
+                and getattr(obj, "pk", None) == category_revision_id
+                and not definition_locked.is_set()
+            ):
+                # create_category_attribute() has already locked CategoryRevision
+                # and AttributeDefinition before it reaches this final permission
+                # check. Hold both locks so the competing Scope path must wait
+                # on the shared AttributeDefinition identity.
+                definition_locked.set()
+                if not release_definition.wait(timeout=15):
+                    raise TimeoutError("Timed out releasing CategoryAttribute identity locks.")
+            return original_permission_check(actor, permission_code, **kwargs)
+
+        def category_attribute_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=admin_id)
+                create_category_attribute(
+                    category_revision_id=category_revision_id,
+                    attribute_definition_id=definition_id,
+                    actor=actor,
+                )
+                outcomes.put(("category_attribute", None))
+            except BaseException as exc:
+                outcomes.put(("category_attribute_error", exc))
+            finally:
+                close_old_connections()
+
+        def entity_scope_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=admin_id)
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '10s'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    worker_pid.put(cursor.fetchone()[0])
+                target = AttributeDefinition.objects.get(pk=definition_id)
+                scope_create_started.set()
+                get_or_create_catalog_scope(
+                    actor=actor,
+                    scope_type="ENTITY",
+                    target=target,
+                )
+                outcomes.put(("entity_scope", None))
+            except BaseException as exc:
+                outcomes.put(("entity_scope_error", exc))
+                scope_create_started.set()
+            finally:
+                close_old_connections()
+
+        first = Thread(target=category_attribute_worker, daemon=True)
+        second = Thread(target=entity_scope_worker, daemon=True)
+
+        with patch(
+            "catalog.services.revisions.require_catalog_permission",
+            side_effect=pause_after_definition_lock,
+        ):
+            first.start()
+            try:
+                self.assertTrue(
+                    definition_locked.wait(timeout=10),
+                    "CategoryAttribute worker did not reach the post-identity-lock permission check.",
+                )
+                second.start()
+                self.assertTrue(
+                    scope_create_started.wait(timeout=10),
+                    "ENTITY Scope worker did not start.",
+                )
+                pid = worker_pid.get(timeout=5)
+                deadline = time.monotonic() + 8
+                waiting_on_definition = False
+                while time.monotonic() < deadline:
+                    with connection.cursor() as cursor:
+                        cursor.execute(
+                            """
+                            SELECT wait_event_type, query
+                              FROM pg_stat_activity
+                             WHERE pid = %s
+                            """,
+                            [pid],
+                        )
+                        row = cursor.fetchone()
+                    if (
+                        row
+                        and row[0] == "Lock"
+                        and "catalog_attributedefinition" in row[1].lower()
+                    ):
+                        waiting_on_definition = True
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(
+                    waiting_on_definition,
+                    "ENTITY Scope creation did not wait on the AttributeDefinition identity lock.",
+                )
+            finally:
+                release_definition.set()
+
+        first.join(timeout=20)
+        if second.ident is not None:
+            second.join(timeout=20)
+        self.assertFalse(first.is_alive(), "CategoryAttribute worker did not finish.")
+        self.assertFalse(second.is_alive(), "ENTITY Scope worker did not finish.")
+
+        results = [outcomes.get_nowait(), outcomes.get_nowait()]
+        self.assertTrue(
+            any(kind == "category_attribute" and error is None for kind, error in results),
+            results,
+        )
+        self.assertTrue(
+            any(kind == "entity_scope" and error is None for kind, error in results),
+            results,
+        )
+        self.assertEqual(
+            CategoryAttribute.objects.filter(
+                category_revision_id=category_revision_id,
+                attribute_definition_id=definition_id,
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            CatalogScope.objects.filter(
+                scope_type="ENTITY",
+                attribute_definition_id=definition_id,
+            ).count(),
+            1,
+        )
 
 
 class CatalogAdminBootstrapCommandTests(TestCase):
