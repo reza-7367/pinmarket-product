@@ -175,6 +175,41 @@ class CatalogMeasurementRevisionPinTests(TestCase):
                 sale_increment=Decimal("1"),
             )
 
+    def test_database_rejects_new_variant_revision_for_inactive_sale_unit(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL trigger behavior is required.")
+        self.sale_unit.is_active = False
+        self.sale_unit.save(update_fields=("is_active",))
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            ProductVariantRevision.objects.create(
+                product_variant=self.variant,
+                product_revision=self.product_revision,
+                sale_unit=self.sale_unit,
+                sale_unit_revision=self.gram_unit.current_published_revision,
+                sale_unit_revision_source="EXPLICIT",
+                revision_number=1,
+                minimum_quantity=Decimal("1"),
+                sale_increment=Decimal("1"),
+            )
+
+    def test_database_rejects_new_variant_revision_for_inactive_measurement_unit(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL trigger behavior is required.")
+        from measurement.services import deactivate_measurement_unit
+
+        deactivate_measurement_unit(measurement_unit_id=self.gram_unit.pk)
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            ProductVariantRevision.objects.create(
+                product_variant=self.variant,
+                product_revision=self.product_revision,
+                sale_unit=self.sale_unit,
+                sale_unit_revision=self.gram_unit.current_published_revision,
+                sale_unit_revision_source="EXPLICIT",
+                revision_number=1,
+                minimum_quantity=Decimal("1"),
+                sale_increment=Decimal("1"),
+            )
+
     def test_non_decimal_attribute_cannot_pin_a_measurement_unit(self):
         definition = AttributeDefinition.objects.create(
             code="manufacturer-name",
