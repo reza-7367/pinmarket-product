@@ -2050,3 +2050,14 @@ The focused Commerce contract test was executed locally by the owner against the
 ### Next action
 
 Perform the fresh read-only whole-tree lock-order reconciliation defined in `docs/design/CATALOG_NEXT_ACCEPTANCE_STAGE_LOCK_ORDER_AND_CATEGORY_TRANSFER_v1.md`. Reuse prior successful independent-connection evidence; add only missing PostgreSQL schedules. Do not implement the transfer service or verifier DDL until the lock graph is closed and documented.
+
+
+## C8.1 focused lock-order review — publication groups and ReviewRequest races (2026-12-05)
+
+Read-only review of rows 9 and 10 in docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md:
+
+- **Row 9 — PARTIAL.** Publication group code acquires group → members by PK → ReviewRequests by PK → revisions by model-rank/PK → dependent identities → permission Assignments. Member position is used only to reconstruct presentation order after locks. Existing test ProductRevisionPublicationLockOrderTests.test_publication_revision_row_locks_ignore_member_position_order verifies revision lock order under reversed member order. It is not an independent-connection race proof. Preserve it; add no duplicate test unless a concrete shared mutable row schedule is identified.
+- **Row 10 — OPEN.** Decision and withdrawal lock the ReviewRequest before status checks and permission Assignment locks. Group creation locks requests by PK and only accepts APPROVED PUBLISH requests. Same-request commands therefore serialize on the ReviewRequest row, and the locked status determines the valid outcome. Existing review tests do not prove DECIDE-vs-group-create or WITHDRAW-vs-group-create with independent PostgreSQL connections and Audit/Outbox assertions. These are the next focused tests.
+- Current source review found no reason to reopen closed decisions or repeat prior lock-order audits. These conclusions are static only; no tests or workflows were run.
+
+**C8.1 remains OPEN / BLOCKING.** Actual non-owner Runtime grants, real-schema signed verifier integration, database-trigger/FK/unique-index wait graph and other uncovered schedules remain gates. C8.2 Category Transfer remains dependent on C8.1 closure.
