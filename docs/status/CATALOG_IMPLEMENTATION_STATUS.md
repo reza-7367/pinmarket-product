@@ -2184,3 +2184,27 @@ The existing Category identity lock means the service-level loser waits on the t
 **Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action. No application code or test was changed.
 
 C8.1 remains OPEN / BLOCKING. This row does not close database-level FK/deferred/trigger waits, other unique-index conflicts, direct SQL, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
+
+
+## C8.1 row-11 source reconciliation — media attach/remove vs rights review (2026-12-05)
+
+**Disposition: PARTIAL / OPEN — the existing remove/publication schedule is covered; the valid same-Asset attach/rights-review race is not.**
+
+Read-only source/test review on the active branch:
+
+- `add_catalog_media_usage()`: locks owner revision → the actor's `catalog.media_manage` Assignment candidates → MediaAsset → MediaDerivative → inserts CatalogMediaUsage. It accepts only a READY asset with APPROVED rights and a CATALOG/BOTH usage scope; the derivative must belong to that Asset.
+- `review_catalog_media_asset_rights()`: locks/rechecks `catalog.review` permission and then `catalog.media_manage` permission, then delegates to `_review_media_asset_rights()`, which locks the MediaAsset and transitions only QUARANTINED/PENDING assets to READY/APPROVED or REJECTED/REJECTED. It verifies the original and every derivative before recording the review event.
+- Both attach and rights review acquire the shared `catalog.media_manage` authority before the shared MediaAsset row. Attach then locks the immutable derivative. No reverse shared Asset/Derivative lock prefix was found in these service paths.
+- `remove_catalog_media_usage()`: locks owner revision → `catalog.media_manage` Assignment → CatalogMediaUsage row, then deletes the Usage. It does not explicitly lock the Asset or Derivative. The existing `CatalogMediaUsageLockOrderConcurrencyTests.test_media_removal_and_publication_do_not_invert_owner_assignment_locks` covers the distinct removal-vs-publication owner/Assignment schedule and asserts the removal is rejected after review freezes the owner while publication succeeds.
+- A same-Asset rights-review-vs-removal schedule is not a valid pair of successful service operations: a removable Usage can only have been attached to a READY/APPROVED Asset, while rights review accepts only QUARANTINED/PENDING Assets. Do not add an artificial successful-operation race for those mutually exclusive states.
+
+**Exact remaining test:** add two deterministic independent-connection PostgreSQL interleavings for rights review vs attach of the same quarantined Asset and its derivative:
+
+1. **Rights review wins:** hold the Asset lock in the review worker after it is acquired; start attach and confirm it waits on the Asset row. Release review; it commits READY/APPROVED, after which attach must succeed and create exactly one Usage referencing that Asset and its Derivative.
+2. **Attach reaches Asset first:** hold the Asset lock in the attach worker; start rights review and confirm it waits. Release attach; because the Asset is still QUARANTINED/PENDING, attach must reject without creating Usage; review then succeeds and transitions the Asset to READY/APPROVED.
+
+Assert final Asset status/rights status, Usage presence or absence, exact Asset/Derivative references, expected rights-review and Usage Audit/Outbox effects where applicable, real PostgreSQL lock waiting, worker termination, and no deadlock. Do not add another remove/publication test or an invalid review-vs-removal success schedule.
+
+**Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action. No application code or test was changed.
+
+C8.1 remains OPEN / BLOCKING. This row does not close database-trigger/FK/unique-index waits, direct SQL, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
