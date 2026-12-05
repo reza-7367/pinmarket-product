@@ -129,7 +129,7 @@ jobs:
           PGPASSWORD: ci-only-password
         run: |
           {
-            printf 'SET ROLE pinmarket_owner;\\n'
+            printf 'SET ROLE pinmarket_owner;\n'
             cat devtools/postgres_privilege_proof/inspect_actual_schema.sql
           } | psql -X -h "$DB_HOST" -U postgres -d pinmarket_proof -v ON_ERROR_STOP=1 \
             > schema-inventory-owner.txt
@@ -139,7 +139,7 @@ jobs:
           PGPASSWORD: ci-only-password
         run: |
           {
-            printf 'SET ROLE pinmarket_verifier;\\n'
+            printf 'SET ROLE pinmarket_verifier;\n'
             cat devtools/postgres_privilege_proof/inspect_actual_schema.sql
           } | psql -X -h "$DB_HOST" -U postgres -d pinmarket_proof -v ON_ERROR_STOP=1 \
             > schema-inventory-verifier.txt
