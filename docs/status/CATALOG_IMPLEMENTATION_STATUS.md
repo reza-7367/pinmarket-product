@@ -47,6 +47,47 @@
 
 No model, migration, runtime code, tests, database, or GitHub Actions were changed or executed in this documentation batch. No changes were made to Stores, Cart, or Orders. See DM-118, the SaleUnit reconciliation, the dependency contract, and the relational schema blueprint.
 
+## Current Catalog security and acceptance checkpoint — 2026-12-05
+
+**Disposition: Catalog governance foundations exist, but the global PostgreSQL lock/privilege boundary is OPEN and BLOCKING. Do not begin verifier DDL or a Django signed-command adapter until this gate is reconciled.**
+
+### Category Transfer — implementation boundary
+
+- The data model and history foundations exist: `ProductCategoryTransfer`, `ProductCategoryTransferDecision`, and append-only `ProductCategoryAssignment`; the relevant migrations are Catalog 0038, 0039, and 0041.
+- Database guards enforce owner-only transfer/decision writes, exact SOURCE/TARGET CATEGORY-scoped active `CATALOG_ADMIN` authority with `catalog.permission_manage`, submitter/reviewer separation, distinct reviewers, and target hierarchy/leaf constraints. Two valid approvals advance the transfer aggregate to APPROVED; they do **not** themselves change `Product.category`.
+- `catalog/services/category_transfer.py` currently exposes only `lock_category_transfer_endpoints()` and `validate_published_leaf_category()`. No application SUBMIT, DECIDE/REJECT, STALE, or APPLY service is exported. `catalog/test_category_transfer.py` primarily exercises model/trigger guards and those primitives, not a Django signed-command service or an actual least-privilege Runtime login.
+- The independent disposable PostgreSQL Ed25519 proof exercised Category Transfer operations 6 (APPLY), 7 (SUBMIT), and 8 (SOURCE/TARGET DECIDE/REJECT), run 44979444345. This is **synthetic proof evidence only**; it is not integration against the actual Django Catalog schema and does not close the Runtime-login gate.
+- The signed event registry and Django semantic Audit/Outbox helper are implemented in source, including Category Transfer event shapes and persisted-row semantic checks. This does not implement the real-schema signed verifier or prove verifier-side parity for all production event families.
+
+### Global lock graph and Runtime privilege boundary
+
+- Service-level lock-order corrections, including deterministic multi-object Assignment locking, have PostgreSQL regression evidence. Run 45010691417 passed the full Catalog/Measurement regression on tested source commit `e13121e4353d8421f94d1bb30bd0d0e75d4e4773`; this is evidence for that tested code baseline, not proof that the complete database lock graph is closed.
+- The static migration/trigger inventory covers the Catalog and Measurement migration families. The lock-order plan still identifies trigger-acquired owner locks, FK/deferred constraints, unique-index conflicts, sequence privileges, and direct-SQL child-first lock paths that require actual-schema/effective-privilege and adversarial concurrency proof.
+- The disposable PostgreSQL inventory harness was validated against a migrated schema, and synthetic protected-table DML-denial proofs passed. Neither proves effective privileges of an actual non-owner Runtime login against the full Django schema.
+- **Global lock graph remains OPEN / BLOCKING.** Do not write production verifier DDL, add grants, or weaken owner-only triggers to make ORM writes pass before the final lock/privilege model and independent-connection tests are reviewed.
+
+### Remaining signed-operation gates
+
+- Operation 1: generic semantic Audit + Outbox append remains OPEN / CRITICAL; the synthetic proof is only a fixed/no-op fixture, not the full event registry.
+- Operations 4/5: signed CATEGORY/ENTITY Scope creation are not implemented in the disposable verifier and remain blocked; the Django Scope service alone is not a database authorization boundary.
+- Operations 6/7/8: Category Transfer synthetic proof passes, but actual-schema verifier, typed Django adapter, Runtime-login tests, retry/rollback and concurrency integration remain open.
+- GLOBAL Scope / first-admin bootstrap still lacks a proven owner/migrator-only database execution boundary and Runtime denial.
+- Outbox delivery/claim/retry worker is not implemented; dispatch remains disabled.
+
+### Required next sequence
+
+1. Close the global lock-order/implicit-wait graph and define the direct-DML disposition for every trigger-sensitive Catalog/Measurement table.
+2. Reconcile the effective privilege matrix for the intended non-owner Runtime, verifier owner, and migrator identities. Do not infer real grants from the synthetic harness.
+3. Freeze the signer/Actor binding and actual-schema verifier provisioning contract under the already approved database-only SQL-compromise threat model. Full Django-process compromise is outside that model; the signature does not independently authenticate the browser session.
+4. Implement and prove the fixed verifier operations and owner/migrator bootstrap against the actual Django schema, then add typed Django adapters. Category Transfer must use the verifier only; no ORM fallback and no second Audit/Outbox append.
+5. Run the focused adversarial PostgreSQL schedules and then the coherent Catalog/Measurement regression milestone. No Full Suite is required for each isolated correction.
+
+**Source documents:** `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md`, `docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md`, `docs/design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md`, `docs/design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md`, and `docs/status/CATALOG_IMPLEMENTATION_STATUS.md`.
+
+**Verification for this checkpoint:** read-only source/document reconciliation. No code, SQL, migration, role/grant, key/secret, database, signer, Runtime configuration, merge, deployment, test, or GitHub Actions workflow was changed or run.
+
+---
+
 ## Working rules
 
 - Implement only catalog/product-related scope in this phase.
