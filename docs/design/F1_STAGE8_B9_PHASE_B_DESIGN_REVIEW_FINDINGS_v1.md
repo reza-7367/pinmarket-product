@@ -117,6 +117,8 @@ The design distinguishes `command_id` from `event_id` and `advancement_id`, but 
 
 **Required Phase B closure:** specify the command-path and signer-custody interfaces and their acceptance mapping. This is design only; it does not authorize key generation, custody setup or runtime integration.
 
+**Design work started:** `F1_STAGE8_B9_PHASE_B_PRODUCT_COMMAND_AND_SIGNER_INTERFACES_v1.md` now decomposes caller-owned command_id, actor/operation scope, semantic digest, replay and authorization re-check, concurrent single-effect behavior, signer request/response, dedicated identity/private-key boundary, purpose separation and revocation-time signer disablement. It remains a provider-neutral draft pending independent reconciliation against B5/B8 and DM-108/109/116; PB-06 is NOT closed.
+
 ### PB-07 — Gate readiness must remain distinct from protocol COMPLETE
 
 **Source contracts:** DM-108 §§7–9; DM-109 §6; DM-114 §5; DM-116 Gate I/J.
