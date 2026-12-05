@@ -109,7 +109,7 @@ No timeout, worker silence or operator assertion may satisfy the preconditions. 
 ### 4.5 `submit_reconciliation_evidence`
 
 **Caller:** authorized reconciliation coordinator.  
-**Input:** exact operation_id, authority/generation, target/restore identity where applicable, journal event receipt, checkpoint, Registry receipt, both Witness PREPARED and COMMITTED receipt sets when DM-113 applies, current trust/head verification, local projection evidence where required, and canonical evidence digest.  
+**Input:** exact operation_id, authority/generation, target/restore identity where applicable, journal event receipt, checkpoint, Registry receipt, both Witness PREPARED and COMMITTED receipt sets when DM-113 applies, current trust/head verification, local projection evidence and signer key-disablement evidence where required, and canonical evidence digest.  
 **Effect:** stores an immutable evidence submission/reference; it does not itself open ingress or mutate independent source evidence.  
 **Result:** accepted/rejected/pending disposition with exact missing or conflicting evidence classes.
 
@@ -177,7 +177,7 @@ The binding sequence is:
 6. Obtain PREPARED from both independent Witnesses.
 7. Commit the exact advancement by Registry linearizable CAS and verify its durable receipt.
 8. Obtain COMMITTED from both Witnesses and verify all five DM-113 evidence facts plus current trust/head freshness.
-9. Apply the one-way local REVOKED projection through the existing key-administration boundary; verify matching local audit evidence and signer denial.
+9. Apply the one-way local REVOKED projection through the existing key-administration boundary; verify matching local audit evidence and independently verify signer denial for the revoked key.
 10. Submit complete evidence to the external gate. Ingress remains closed until separate target-bound readiness policy authorizes reopening.
 
 This ordering honors DM-108's event-first requirement after quiescence and the stronger DM-110/DM-113 requirement that independent Registry/Witness evidence precedes local projection and final completion. A failure at any step after closure leaves ingress closed and the operation pending or blocked. Retry uses the same immutable event/advancement identity for the same logical write.
