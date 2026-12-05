@@ -26,14 +26,6 @@ It is intentionally narrower than the broader migration plan and schema blueprin
 - GTIN assignments
 - canonical media usage and Catalog media governance
 
-### Commerce owns
-
-- StoreProduct
-- StoreOffer
-- CommercialPackage
-- store-specific commercial title/description/SKU/media
-- price and commercial availability
-
 ### Catalog owns SaleUnit (DM-118)
 
 - The controlled canonical SaleUnit identity used by ProductVariant.
@@ -41,6 +33,14 @@ It is intentionally narrower than the broader migration plan and schema blueprin
 - The SaleUnit-to-MeasurementUnit association. Generic units and conversions remain Measurement-owned.
 
 SaleUnit is a canonical sellable-Variant characteristic, not an offer, price, package, or stock record. Commerce and Inventory consume the Catalog-owned contract; neither creates a duplicate SaleUnit registry.
+
+### Commerce owns
+
+- StoreProduct
+- StoreOffer
+- CommercialPackage
+- store-specific commercial title/description/SKU/media
+- price and commercial availability
 
 ### Inventory owns (DM-117)
 
@@ -225,7 +225,7 @@ Multiple offers may share one StoreProduct; they may consume the same underlying
 
 Catalog revisions must not silently overwrite Store-specific commercial fields.
 
-## 9. Shared retail and wholesale Commerce requirement
+## 9A. Shared retail and wholesale Commerce requirement
 
 **Owner-confirmed product requirement (2026-12-05):** Retail stores selling to end customers and wholesalers selling to stores must use the same Catalog, Commerce, and Inventory domains. They are two commercial markets within one Commerce bounded context, not separate copies of the three apps and not separate microservices.
 
@@ -350,7 +350,7 @@ Use explicit dependencies on existing Catalog and Measurement infrastructure.
 
 ### Step 3 — Independent Inventory foundation (separate bounded context)
 
-After the Inventory data model, SaleUnit dependency, and integration contracts are approved, introduce the dedicated `inventory/` app and its stock identity, locations, balance, and movement ledger. Do not move or delete the existing Commerce models until a data-preserving migration plan is approved.
+After the data-preserving SaleUnit ownership migration, Inventory data model, and integration contracts are approved, introduce the dedicated `inventory/` app and its stock identity, locations, balance, and movement ledger. Do not move or delete the existing Commerce models until a data-preserving migration plan is approved.
 
 ### Step 4 — Contract verification
 
@@ -405,6 +405,6 @@ Where those documents define entity ownership or approved business decisions, th
 
 **Catalog/Commerce baseline contracts remain valid only within the ownership scope not superseded by DM-117.** Inventory ownership and integration design must follow DM-117.
 
-**Next architecture gate:** reconcile SaleUnit ownership/dependency direction and approve the Inventory data/API and transaction contracts before further stock implementation. Existing Commerce Inventory models are transitional.
+**Next architecture gates:** (1) complete the data-preserving code migration from `commerce.SaleUnit` to `catalog.SaleUnit` and correct the stale ProductVariantRevision reference; (2) approve the detailed Inventory data/API and transaction contracts; and (3) design the authoritative wholesaler identity and B2B offer/party contract. Existing Commerce Inventory models remain transitional.
 
 No database cutover, model move, or legacy deletion is implied.
