@@ -77,13 +77,12 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                     name=name,
                     symbol=symbol,
                     to_base_factor=Decimal(factor),
-                    status="PUBLISHED",
-                    published_at=timezone.now(),
+                    status="DRAFT",
+                    published_at=None,
                 )
-                MeasurementUnit.objects.using(database).filter(pk=unit.pk).update(
-                    current_published_revision_id=revision.pk,
-                    last_revision_number=1,
-                )
+                MeasurementUnitRevision.objects.using(database).filter(
+                    pk=revision.pk
+                ).update(status="PUBLISHED", published_at=timezone.now())
                 sale_unit = MeasurementSaleUnit.objects.using(database).create(
                     measurement_unit_id=unit.pk,
                     is_active=True,
@@ -111,10 +110,6 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
             )
             self.assertEqual(measurement_sale_unit.pk, commerce_sale_unit.pk)
             self.assertIsNotNone(unit.current_published_revision_id)
-            inactive_unit = MeasurementUnit.objects.using(database).get(
-                pk=units["mL"].pk
-            )
-
             category = Category.objects.using(database).create()
             category_revision = CategoryRevision.objects.using(database).create(
                 category_id=category.pk,
