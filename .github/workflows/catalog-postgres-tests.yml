@@ -28,7 +28,7 @@ on:
         description: "Space-separated Django test labels"
         required: false
         type: string
-        default: "catalog.test_category_inventory"
+        default: "catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests"
 
 permissions:
   contents: read
