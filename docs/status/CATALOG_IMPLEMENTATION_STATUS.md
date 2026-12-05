@@ -2327,3 +2327,18 @@ C8.1 remains **OPEN / BLOCKING**. The 12-row service-level schedule matrix is un
 **Evidence boundary:** only MODEL-scope direct INSERT was executed. PRODUCT, VARIANT and DELETE branches were source-reviewed but not separately scheduled. This does not establish the global actual-schema lock/wait graph, implicit FK/key-share/deferred/unique-index/sequence behavior, signed verifier integration, or effective non-owner Runtime grants.
 
 C8.1 remains **OPEN / BLOCKING**; the AttributeValueChoice trigger finding is closed at the focused tested scope, but other database and Runtime gates remain. C8.2 remains blocked.
+
+
+## 2026-12-05 — C8.1 final gate disposition (authoritative)
+
+**Decision: NO-GO. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked.** The investigation checkpoint is concluded, but the acceptance gate is not met. See `docs/reports/CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md` for the exit-criteria matrix and bounded remaining work.
+
+The reasons are substantive, not a lack of repeated testing:
+
+- The PostgreSQL 18 catalog inventory (171 deferred Catalog/Measurement FKs, 134 unique/primary indexes, 45 partial unique indexes, 123 non-internal triggers and 74 sequences) was run against a disposable migrated schema at an earlier checkpoint. It is not a refreshed inventory after migrations 0048/0049 and does not reveal grants on an actual target Runtime database.
+- The global FK/key-share/deferred/unique-index/trigger/sequence wait graph and all commit-time interleavings remain unproven. Existing service-level PASS results and MODEL-only direct-DML trigger schedules are scoped evidence, not global proof.
+- PRODUCT/VARIANT/DELETE branches of the AttributeValueChoice correction are source-reviewed, not independently scheduled.
+- The final per-object Runtime DML/DDL/EXECUTE disposition and compatibility with ordinary application workflows under the final least-privilege grant model are not proven.
+- The disposable Runtime/verifier harness is synthetic. Actual-schema signed verifier operations 1 and 4/5, owner/migrator bootstrap acceptance, and actual non-owner Runtime denial/positive-operation tests remain open. Consequently rows 6 and 12 remain blocked.
+
+Preserve all cited PASS evidence; do not rerun it merely to refresh status. The only authorized next work is the bounded C8.1 closure sequence in the final disposition report: refresh the final schema inventory, resolve concrete remaining wait edges, complete verifier/Actor-binding and per-object privilege design, then prove the effective boundary under the intended Runtime login. No C8.2 Category Transfer implementation or production verifier/grant/key/deployment action is authorized until formal C8.1 acceptance.
