@@ -140,7 +140,7 @@ jobs:
           set -euo pipefail
           MODULES="$DISPATCH_MODULES"
           if [[ -z "$MODULES" ]]; then
-            echo "Targeted test marker was present but no modules were supplied." >&2
+            echo "No targeted test labels were supplied in the manual workflow inputs." >&2
             exit 2
           fi
           read -r -a TEST_LABELS <<< "$MODULES"
