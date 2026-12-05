@@ -882,3 +882,12 @@ The source-proven inversion in the two AttributeValueChoice BEFORE triggers was 
 The exact tested migration and test blobs (`256809c6c775c0377ac81cae87f8a7100ee38cdd`, `def96b12ca7d9c02c643c0ee3b9d608e30383c79`) are integrated into active branch `feature/f1-provisioning-installer`. This proves the MODEL-scope direct INSERT schedule only; PRODUCT, VARIANT, and DELETE branches were source-reviewed, not separately scheduled. It does not close other trigger/FK/key-share/deferred/unique-index/sequence waits, signed verifier integration, or the actual non-owner Runtime privilege gate.
 
 C8.1 remains **OPEN / BLOCKING**. Continue with the remaining actual-schema implicit-wait and trigger inventory, then the verifier/Runtime gates. Preserve all existing PASS evidence; do not rerun this test or any previously passing schedule absent a relevant change. C8.2 remains blocked.
+
+
+## 2026-12-05 — C8.1 final gate decision
+
+**The C8.1 investigation checkpoint is concluded; the gate decision is NO-GO. C8.1 remains OPEN / BLOCKING and C8.2 remains blocked.** The final evidence assessment is recorded in `docs/reports/CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md`.
+
+The focused service-level schedules and the MODEL direct-DML proofs from migrations 0048/0049 remain valid and must not be repeated without a relevant change. They do not establish the exhaustive final-schema implicit-wait graph or the actual intended non-owner Runtime privilege boundary. The historical PostgreSQL inventory was run against a disposable migrated schema and predates the final 0048/0049 state; it is not proof of target Runtime grants or successful ordinary workflows under the final grant model. Generic verifier operation 1, signed CATEGORY/ENTITY Scope-create operations 4/5, owner/migrator bootstrap acceptance, Category Transfer row 6 and actual Runtime row 12 remain blocked.
+
+**Next authorized work is limited to C8.1 closure:** refresh the final-schema inventory; finish the concrete FK/key-share/deferred/unique-index/trigger/sequence wait reconciliation; freeze per-object direct-DML dispositions; complete actual-schema verifier operations and signer/Actor binding; then prove effective privileges and ordinary workflows under the intended non-owner Runtime login. Only after these results are recorded and reviewed may C8.1 be accepted and C8.2 begin. No C8.2 adapter, production verifier DDL, production grant/key/deployment or merge is authorized by this checkpoint.
