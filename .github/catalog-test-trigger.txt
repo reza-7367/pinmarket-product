@@ -1,0 +1,1 @@
+catalog.test_governance.CatalogScopeAssignmentLockOrderTests.test_scope_creation_loser_is_denied_after_authority_revocation
