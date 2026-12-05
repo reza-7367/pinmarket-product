@@ -777,3 +777,10 @@ Both paths acquire the shared ProductRelationship identity before final Assignme
 Adjacent tests exist: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and edit-vs-publication coverage. No exact independent-connection race test for this pair was found. Therefore do not close row 5 or claim runtime validation; do not create duplicate structural tests. A focused PostgreSQL two-connection race test is the only proposed next validation, and requires explicit authorization. No tests or workflows were run.
 
 C8.1 remains OPEN / BLOCKING; global database-level waits and actual non-owner Runtime grants remain open; C8.2 remains blocked. **Next read-only target: row 7**, unless an earlier row in the current coverage matrix remains unreviewed or newly blocking.
+
+
+### 2026-12-05 — C8.1 row-7 Scope grant/revoke reconciliation
+
+Row 7 remains **PARTIAL / OPEN**. The current services share a Scope-before-Assignment lock prefix for existing-Scope lookup, grant and revoke. Existing PostgreSQL coverage proves lookup waits behind a grant-held Scope; separate revoke tests cover Assignment ordering. The exact revoke-wins race—revoking the lookup actor's `catalog.permission_manage` Assignment while an existing-Scope lookup waits—has not been tested. The focused test specification and source analysis are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md` and `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md`.
+
+No application or test code changed and no test/workflow was run for this read-only review. The current session has no checked-out PostgreSQL runtime or workflow-dispatch action. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. Next source-review target: row 8 (concurrent same-target Scope creation with authority revocation racing the unique-target loser), without duplicating row-7 coverage.
