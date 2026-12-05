@@ -42,7 +42,7 @@ Inventory is a separate bounded context and dedicated Django app (`inventory/`) 
 
 Inventory can operate for a ProductVariant that has no active StoreOffer. Commerce owns commercial offers and consumes Inventory capabilities; it does not own stock state. The current Inventory models under `commerce/` are transitional implementation state pending a separately designed, data-preserving migration.
 
-The binding owner-approved decision is [DM-117](../decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md). It supersedes earlier Inventory ownership statements only; it does not authorize code moves or migration execution.
+The binding owner-approved decisions are [DM-117](../decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) for independent Inventory ownership and [DM-118](../decisions/DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md) for Catalog-owned SaleUnit. They establish target ownership; neither claims that the data-preserving model migrations have been implemented.
 
 
 The same canonical ProductVariant may be offered by multiple stores. StoreProduct uniqueness is (Store, ProductVariant). Catalog identity must not be duplicated to represent store-specific price, stock, or merchandising.
