@@ -939,6 +939,183 @@ class CatalogScopeAssignmentLockOrderTests(TransactionTestCase):
         )
 
 
+    def test_scope_creation_loser_is_denied_after_authority_revocation(self):
+        from catalog.models import CatalogAuditEvent, CatalogOutboxEvent
+
+        winner = User.objects.create_user("09120000915", password="test-only")
+        loser = User.objects.create_user("09120000916", password="test-only")
+        with transaction.atomic(), catalog_assignment_write():
+            CatalogRoleAssignment.objects.create(
+                user=winner, role=CatalogRole.ADMIN, scope=self.global_scope
+            )
+            loser_assignment = CatalogRoleAssignment.objects.create(
+                user=loser, role=CatalogRole.ADMIN, scope=self.global_scope
+            )
+
+        target_category = Category.objects.create()
+        category_id = target_category.pk
+        winner_id = winner.pk
+        loser_id = loser.pk
+        loser_assignment_id = loser_assignment.pk
+        revoker_id = self.admin.pk
+        winner_category_locked = Event()
+        allow_winner_commit = Event()
+        loser_lookup_started = Event()
+        loser_pid = Queue()
+        revocation_finished = Event()
+        outcomes = Queue()
+
+        def winner_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=winner_id)
+                target = Category.objects.get(pk=category_id)
+                with transaction.atomic():
+                    Category.objects.select_for_update().get(pk=category_id)
+                    winner_category_locked.set()
+                    scope, created = get_or_create_catalog_scope(
+                        actor=actor,
+                        scope_type="CATEGORY",
+                        target=target,
+                    )
+                    outcomes.put(("winner_created", (scope.pk, created)))
+                    if not allow_winner_commit.wait(timeout=20):
+                        raise TimeoutError("Timed out releasing the winning Scope transaction.")
+                outcomes.put(("winner_committed", scope.pk))
+            except BaseException as exc:
+                outcomes.put(("winner_error", exc))
+            finally:
+                close_old_connections()
+
+        def loser_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=loser_id)
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '12s'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    loser_pid.put(cursor.fetchone()[0])
+                loser_lookup_started.set()
+                scope, created = get_or_create_catalog_scope(
+                    actor=actor,
+                    scope_type="CATEGORY",
+                    target=Category.objects.get(pk=category_id),
+                )
+                outcomes.put(("loser_returned", (scope.pk, created)))
+            except PermissionDenied:
+                outcomes.put(("loser_denied", None))
+            except BaseException as exc:
+                outcomes.put(("loser_error", exc))
+            finally:
+                close_old_connections()
+
+        def revoke_loser_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=revoker_id)
+                assignment = CatalogRoleAssignment.objects.get(pk=loser_assignment_id)
+                revoked = revoke_catalog_role(actor=actor, assignment=assignment)
+                outcomes.put(("loser_authority_revoked", revoked))
+            except BaseException as exc:
+                outcomes.put(("revocation_error", exc))
+            finally:
+                revocation_finished.set()
+                close_old_connections()
+
+        audit_scope_events_before = CatalogAuditEvent.objects.filter(
+            action="CATALOG_SCOPE_CREATED"
+        ).count()
+        outbox_scope_events_before = CatalogOutboxEvent.objects.filter(
+            event_type="catalog.governance.scope_created.v1"
+        ).count()
+        winner_thread = Thread(target=winner_worker, daemon=True)
+        loser_thread = Thread(target=loser_worker, daemon=True)
+        revoke_thread = Thread(target=revoke_loser_worker, daemon=True)
+
+        winner_thread.start()
+        try:
+            self.assertTrue(
+                winner_category_locked.wait(timeout=10),
+                "Winning Scope creator did not lock the target Category.",
+            )
+            loser_thread.start()
+            self.assertTrue(loser_lookup_started.wait(timeout=10), "Losing Scope lookup did not start.")
+            pid = loser_pid.get(timeout=5)
+            deadline = time.monotonic() + 10
+            waiting_on_category = False
+            while time.monotonic() < deadline:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT wait_event_type, query
+                          FROM pg_stat_activity
+                         WHERE pid = %s
+                        """,
+                        [pid],
+                    )
+                    row = cursor.fetchone()
+                if (
+                    row
+                    and row[0] == "Lock"
+                    and "catalog_category" in row[1]
+                ):
+                    waiting_on_category = True
+                    break
+                time.sleep(0.05)
+            self.assertTrue(
+                waiting_on_category,
+                "Losing Scope creator did not wait on the target Category identity.",
+            )
+
+            revoke_thread.start()
+            self.assertTrue(
+                revocation_finished.wait(timeout=10),
+                "Revocation of the losing actor's management Assignment did not finish.",
+            )
+        finally:
+            allow_winner_commit.set()
+
+        winner_thread.join(timeout=25)
+        if loser_thread.ident is not None:
+            loser_thread.join(timeout=25)
+        if revoke_thread.ident is not None:
+            revoke_thread.join(timeout=25)
+        self.assertFalse(winner_thread.is_alive(), "Winning Scope creator did not finish.")
+        self.assertFalse(loser_thread.is_alive(), "Losing Scope creator deadlocked.")
+        self.assertFalse(revoke_thread.is_alive(), "Loser authority revocation did not finish.")
+
+        results = []
+        while not outcomes.empty():
+            results.append(outcomes.get_nowait())
+        self.assertIn(("winner_created", (CatalogScope.objects.get(
+            scope_type="CATEGORY", category_id=category_id
+        ).pk, True)), results)
+        self.assertIn(("winner_committed", CatalogScope.objects.get(
+            scope_type="CATEGORY", category_id=category_id
+        ).pk), results)
+        self.assertIn(("loser_authority_revoked", True), results)
+        self.assertIn(("loser_denied", None), results)
+        self.assertFalse(
+            CatalogRoleAssignment.objects.get(pk=loser_assignment_id).is_active,
+            "The losing actor's GLOBAL catalog.permission_manage Assignment remained active.",
+        )
+        self.assertEqual(
+            CatalogScope.objects.filter(
+                scope_type="CATEGORY", category_id=category_id
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            CatalogAuditEvent.objects.filter(action="CATALOG_SCOPE_CREATED").count(),
+            audit_scope_events_before + 1,
+        )
+        self.assertEqual(
+            CatalogOutboxEvent.objects.filter(
+                event_type="catalog.governance.scope_created.v1"
+            ).count(),
+            outbox_scope_events_before + 1,
+        )
+
     def test_concurrent_same_category_scope_creation_is_idempotent(self):
         second_admin = User.objects.create_user("09120000913", password="test-only")
         with transaction.atomic(), catalog_assignment_write():
