@@ -593,7 +593,7 @@ The following are not implied by any stage completion in this roadmap:
 | 2026-12-05 | SaleUnit ownership migration | Implemented; populated-data forward/rollback proof passed | CI run [47520868595](https://github.com/reza-7367/pinmarket-product/actions/runs/47520868595), commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a` |
 | 2026-12-05 | Focused Catalog/Measurement/Commerce ownership tests | 36/36 passed | `docs/status/CATALOG_IMPLEMENTATION_STATUS.md` |
 | 2026-12-05 | B9 Phase B cross-contract reconciliation | Internal review completed; Phase B not closed; PB-01/PB-03/PB-07 blockers remain | `docs/design/F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md` |
-| 2026-12-05 | Master roadmap baseline | Created as root navigation/sequence document | This file |
+| 2026-12-05 | Master roadmap baseline | Created as root navigation/sequence document; linked from root README | Commits: `52ac87ac7700fdf693ca2e2d335c9e97f453b70d` (roadmap), `050b97fadea261b163ea9cbaa2c099544b21a825` (README link) |
 
 **Verification performed for this roadmap update:** documentation inspection and documentation authoring only. No application code, SQL, schema, migration, database, role/grant, key/secret, infrastructure, Staging/Production or Feature Flag change was made. No test suite or GitHub Actions workflow was run for this documentation-only change.
 
