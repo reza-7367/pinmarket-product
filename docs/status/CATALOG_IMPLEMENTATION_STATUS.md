@@ -18,7 +18,7 @@ C8.1 remains **OPEN / BLOCKING**. Focused PostgreSQL 18.6 / PostGIS 3.6.4 eviden
 
 Django checks and makemigrations --check --dry-run passed in the focused runs. The non-fatal gis.W001 warning from runner GDAL 3.8.4 remains. Full Catalog/Measurement regression and Full Suite were intentionally not run for these focused schedules.
 
-**Next work:** continue read-only actual-schema database lock-graph reconciliation, then the Runtime effective-privilege proof. Reuse existing passing tests; do not repeat them. Do not start C8.2 Category Transfer implementation until C8.1 and verifier/Scope/bootstrap prerequisites are closed. This checkpoint supersedes older interim notes in this document that describe these focused schedules as pending or unexecuted.
+**Next work:** continue actual-schema database lock-graph reconciliation. A new read-only source audit has identified an additional AttributeValueChoice direct-DML trigger inversion in migrations 0009/0032; correct both trigger functions in a forward-only migration and add one focused PostgreSQL schedule before proceeding to the remaining FK/key-share/deferred/unique-index/sequence inventory and Runtime effective-privilege proof. Reuse existing passing tests; do not repeat them. Do not start C8.2 Category Transfer implementation until C8.1 and verifier/Scope/bootstrap prerequisites are closed. This checkpoint supersedes older interim notes in this document that describe these focused schedules as pending or unexecuted.
 
 ## 2026-12-05 — C8.1 direct-DML attribute-value trigger lock-order proof
 
@@ -2301,3 +2301,16 @@ The existing GitHub Actions workflow was corrected to read one test label per li
 - **Row 11 — PASS:** 2 tests, 7.370s, Actions run #28: https://github.com/reza-7367/pinmarket-product/actions/runs/47553411070.
 
 The exact test methods for these schedules are integrated into the active branch. These are scoped application-service concurrency proofs, not closure of the global C8.1 gate. Rows 6 and 12 remain blocked; global database wait edges, direct-DML dispositions, signed verifier integration and actual non-owner Runtime effective grants remain unresolved. C8.1 remains **OPEN / BLOCKING**; C8.2 remains blocked.
+
+
+## 2026-12-05 — AttributeValueChoice trigger lock-order audit
+
+**Finding:** the database-level AttributeValueChoice path is not aligned with the parent-first revision protocol. Migration 0032 installs a BEFORE INSERT cardinality trigger that locks the referenced Product/Model/Variant AttributeValue row before counting selections. Migration 0009 installs a subsequent BEFORE INSERT/UPDATE/DELETE integrity trigger that locks the value row with its owner revision(s) in a joined `FOR UPDATE OF` query and then locks CategoryRevision `FOR SHARE`. The trigger names sort in the order cardinality then integrity, so INSERT takes the value-row lock before the owner chain.
+
+The supported service path in `catalog/services/attribute_values.py::set_attribute_value_choices()` acquires CategoryRevision → ProductRevision → dependent Model/Variant revision, performs its final permission check, and only then locks the AttributeValue row. A direct INSERT can therefore hold the value row while waiting for a parent revision that a service transaction holds while waiting for that same value row. The DELETE branch of the integrity trigger has the same joined value/owner lock pattern and must be corrected too.
+
+**Scope/evidence:** source-reviewed migrations 0009 and 0032, `catalog/services/attribute_values.py`, and the existing direct-DML test `catalog/test_attribute_trigger_lock_order.py`. The prior Actions run #32 covers direct MODEL-scope INSERT into `ProductModelAttributeValue`, not `AttributeValueChoice`. This is a source-proven candidate lock cycle, not a reproduced PostgreSQL deadlock. No code, migration, test, database, or Runtime grant was changed in this audit batch; no test/workflow was run.
+
+**Required next batch:** add a forward-only migration after 0048 redefining both `catalog_attribute_value_choice_cardinality_guard_fn()` and `catalog_attribute_value_choice_integrity_guard_fn()`. Both must acquire/revalidate CategoryRevision → ProductRevision → dependent owner revision → AttributeValue before cardinality counting or choice-integrity checks. Add one independent-connection PostgreSQL 18 schedule for MODEL-scope direct INSERT into AttributeValueChoice and source-review PRODUCT, VARIANT, and DELETE branches. Do not repeat prior passing schedules.
+
+C8.1 remains **OPEN / BLOCKING**. The 12-row service-level schedule matrix is unchanged; this finding adds an outstanding direct-DML trigger blocker. Actual-schema FK/key-share/deferred/unique-index/sequence waits, signed verifier integration, and effective non-owner Runtime privileges remain open. C8.2 remains blocked.
