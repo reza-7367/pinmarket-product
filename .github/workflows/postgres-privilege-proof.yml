@@ -1,18 +1,6 @@
 name: Disposable PostgreSQL Privilege Proof
 
 on:
-  push:
-    branches:
-      - architecture/reconciliation-v3.2
-      - integration/geo-postgis
-    paths:
-      - "devtools/postgres_privilege_proof/**"
-      - "catalog/migrations/**"
-      - "accounts/migrations/**"
-      - "stores/migrations/**"
-      - "FreshMarket/settings.py"
-      - "requirements.txt"
-      - ".github/workflows/postgres-privilege-proof.yml"
   workflow_dispatch:
 
 permissions:
