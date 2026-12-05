@@ -3,7 +3,7 @@ from decimal import Decimal
 from catalog.test_helpers import _fixture_governance_actors, publish_revision_for_test
 
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.test import TestCase
 
 from catalog.models import (
@@ -43,6 +43,34 @@ class CatalogMeasurementRevisionPinTests(TestCase):
         self.kilogram_unit = MeasurementUnit.objects.get(code="kg")
         self.sale_unit = SaleUnit.objects.get(measurement_unit=self.gram_unit)
         self.variant = ProductVariant.objects.create(product=product, sale_unit=self.sale_unit)
+
+
+    def test_sale_unit_is_unique_per_measurement_unit(self):
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            SaleUnit.objects.create(measurement_unit=self.gram_unit)
+
+    def test_sale_unit_measurement_identity_is_immutable_at_model_layer(self):
+        unused_unit = MeasurementUnit.objects.create(
+            dimension=self.gram_unit.dimension,
+            code="mg-model-guard",
+            is_active=False,
+        )
+        self.sale_unit.measurement_unit = unused_unit
+        with self.assertRaises(ValidationError):
+            self.sale_unit.save()
+
+    def test_database_rejects_sale_unit_measurement_identity_update(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL trigger behavior is required.")
+        unused_unit = MeasurementUnit.objects.create(
+            dimension=self.gram_unit.dimension,
+            code="mg-db-guard",
+            is_active=False,
+        )
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            SaleUnit.objects.filter(pk=self.sale_unit.pk).update(
+                measurement_unit=unused_unit
+            )
 
     def test_variant_and_attribute_revisions_pin_exact_measurement_revision(self):
         first_measurement_revision = self.gram_unit.current_published_revision
