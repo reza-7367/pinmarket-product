@@ -86,7 +86,18 @@ The draft set distinguishes:
 
 PB-01 was refined so READY does not itself admit traffic; admission follows one-time consumption. The Feature Flag remains an independent control and is not changed by any protocol or readiness result.
 
-## 4. Static source-level review of the current execution and P3 lock boundaries\n\nRead-only inspection of the current branch establishes the following facts:\n\n- The Stage 5 contract identifies `catalog_security.consume_signed_command(bytea,bytea)` as the single Runtime entry point. It is `SECURITY DEFINER`, owned by `pinmarket_verifier`, and the Installer manifest grants `EXECUTE` to `pinmarket_runtime` on that function. The Runtime does not receive direct ledger-table or ledger-API access.\n- The current function performs lock-free signature/key verification, then L1 command+nonce advisory locks, L2 key-row `FOR SHARE` and re-verification, L3 Category `FOR UPDATE`, L4 User `FOR SHARE`, L5 candidate Assignment `FOR UPDATE` in ascending primary-key order, and L6 ledger/Product/history/outcome writes in one caller transaction.\n- The P3 `revoke_catalog_role` path locks the target Scope first, then authority candidates plus target Assignment in one ascending-primary-key statement, re-selects authority from the locked rows and performs the one-way revoke. The existing `RevokeCatalogRoleLockOrderTests` uses two Django transaction threads to prove the old assignment-order deadlock is avoided.\n- That P3 test does not invoke `consume_signed_command`, does not race with an external Gate close, and does not prove direct database-function admission is fenced. The current `consume_signed_command` SQL body and manifest contain no B9 Gate/readiness/fencing check.\n\n**Architecture consequence:** the direct Runtime call path is now identified precisely, but Gate enforcement is not implemented or specified at that SQL execution boundary. Any later gate design must define how a current external gate generation is checked/consumed for every invocation, how all in-flight invocations are enumerated/fenced, and where the admission resource sits relative to L1–L6 and P3's Scope/Assignment locks. A stale Product-DB projection or application-only boolean cannot satisfy this. No mechanism/provider is selected here.\n\n## 5. Remaining blocking design dependencies
+## 4. Static source-level review of the current execution and P3 lock boundaries
+
+Read-only inspection of the current branch establishes the following facts:
+
+- The Stage 5 contract identifies `catalog_security.consume_signed_command(bytea,bytea)` as the single Runtime entry point. It is `SECURITY DEFINER`, owned by `pinmarket_verifier`, and the Installer manifest grants `EXECUTE` to `pinmarket_runtime` on that function. The Runtime does not receive direct ledger-table or ledger-API access.
+- The current function performs lock-free signature/key verification, then L1 command+nonce advisory locks, L2 key-row `FOR SHARE` and re-verification, L3 Category `FOR UPDATE`, L4 User `FOR SHARE`, L5 candidate Assignment `FOR UPDATE` in ascending primary-key order, and L6 ledger/Product/history/outcome writes in one caller transaction.
+- The P3 `revoke_catalog_role` path locks the target Scope first, then authority candidates plus target Assignment in one ascending-primary-key statement, re-selects authority from the locked rows and performs the one-way revoke. The existing `RevokeCatalogRoleLockOrderTests` uses two Django transaction threads to prove the old assignment-order deadlock is avoided.
+- That P3 test does not invoke `consume_signed_command`, does not race with an external Gate close, and does not prove direct database-function admission is fenced. The current `consume_signed_command` SQL body and manifest contain no B9 Gate/readiness/fencing check.
+
+**Architecture consequence:** the direct Runtime call path is now identified precisely, but Gate enforcement is not implemented or specified at that SQL execution boundary. Any later gate design must define how a current external gate generation is checked/consumed for every invocation, how all in-flight invocations are enumerated/fenced, and where the admission resource sits relative to L1–L6 and P3's Scope/Assignment locks. A stale Product-DB projection or application-only boolean cannot satisfy this. No mechanism/provider is selected here.
+
+## 5. Remaining blocking design dependencies
 
 The following items remain unresolved and must not be hidden by the completed draft documents:
 
@@ -97,14 +108,14 @@ The following items remain unresolved and must not be hidden by the completed dr
 
 The earlier Installer workflow's Django test job stopped at the existing five Commerce models.E034 system-check errors before the P3 `RevokeCatalogRoleLockOrderTests` were reached. This is not evidence that P3 failed. The direct execution-boundary design dependency therefore remains unresolved and untested; do not claim otherwise.
 
-## 5. Test and change scope for this review
+## 6. Test and change scope for this review
 
 - This review and PB-03…PB-07 additions are documentation-only.
 - No code, SQL, schema, migration, role/grant, key/secret, provider, infrastructure, restore, D4, deployment or Feature Flag change was made.
 - No GitHub Actions workflow was dispatched for these documentation changes.
 - The previous workflow run 47522263635 was inspected separately; its three Job outcomes are recorded in the conversation, not represented as new test evidence for this document batch.
 
-## 6. Closure decision
+## 7. Closure decision
 
 **Phase B remains NOT CLOSED. B9 remains OPEN.**
 
