@@ -107,3 +107,8 @@ The detailed Inventory design is not implementation-ready until it demonstrates:
 - no unauthorized changes to Stores, Cart, or Orders.
 
 **Binding outcome:** Inventory is an independent modular domain and dedicated Django app, separate from Commerce, within the PinMarket modular monolith unless a later owner-approved deployment decision changes that topology.
+
+
+## 9. Later SaleUnit dependency resolution — DM-118 (2026-12-05)
+
+DM-117 identified SaleUnit ownership and dependency direction as a prerequisite to independent Inventory design. That prerequisite is now resolved by [DM-118 — Catalog Ownership of the Canonical Variant SaleUnit](DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md). Catalog owns the canonical SaleUnit identity; Measurement owns generic unit definitions/conversion; Commerce and Inventory consume the Catalog-owned Variant unit contract. DM-118 supersedes the earlier Commerce-owned SaleUnit assignment only. No SaleUnit code migration is claimed by this amendment.
