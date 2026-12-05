@@ -761,3 +761,19 @@ The read-only audit found that row 4's existing test was already present in the 
 **Status: PARTIAL — source sequence and test presence confirmed; no row-4 test pass is claimed.** The focused workflow at `e006f0aade3b29498dadf449bdedc0cea025471f` ran only the ReviewRequest race class, not this test. Include the existing row-4 method in the next explicitly authorized focused PostgreSQL validation; do not add another test. No test, workflow, SQL, migration, or application code was run/changed during this reconciliation.
 
 C8.1 remains OPEN / BLOCKING. Global database-level FK/deferred/trigger/unique-index waits, signed verifier integration and actual non-owner Runtime grants remain open; C8.2 remains blocked. **Next authorized review:** row 5 (ProductRelationship edit vs ProductRelationship ENTITY Scope creation), read-only source/lock-prefix reconciliation only.
+
+
+## C8.1 row-5 reconciliation — 2026-12-05
+
+**ProductRelationship edit vs ProductRelationship ENTITY Scope creation: PARTIAL / OPEN.**
+
+Read-only source review at the active branch found:
+
+- Edit path: endpoint revisions → endpoint identity set → ProductRelationship identity → batched final `catalog.edit_draft` Assignment locks.
+- ENTITY Scope path: ProductRelationship identity → existing CatalogScope (if any) → scope-management Assignment; when no Scope exists, authority is checked before Scope insertion.
+
+Both paths acquire the shared ProductRelationship identity before final Assignment authorization. Scope creation does not acquire endpoint rows; relationship editing does not acquire CatalogScope. No reverse shared-row edge was found in this pairwise service schedule.
+
+Adjacent tests exist: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and edit-vs-publication coverage. No exact independent-connection race test for this pair was found. Therefore do not close row 5 or claim runtime validation; do not create duplicate structural tests. A focused PostgreSQL two-connection race test is the only proposed next validation, and requires explicit authorization. No tests or workflows were run.
+
+C8.1 remains OPEN / BLOCKING; global database-level waits and actual non-owner Runtime grants remain open; C8.2 remains blocked. **Next read-only target: row 7**, unless an earlier row in the current coverage matrix remains unreviewed or newly blocking.

@@ -659,3 +659,14 @@ Source lock-prefix comparison:
 The existing test deliberately holds the CategoryAttribute transaction after the CategoryRevision and AttributeDefinition locks, confirms the independent ENTITY Scope worker is actually waiting on the AttributeDefinition row via `pg_stat_activity`, then checks both operations complete and exactly one row of each type exists.
 
 **Disposition: PARTIAL — source review and test presence confirmed; test execution evidence is not established for the current branch by this review.** The row-10 focused workflow at `e006f0aade3b29498dadf449bdedc0cea025471f` ran only its named ReviewRequest race class and is not row-4 evidence. Preserve the existing test; do not add or run tests in this documentation/source-review step. Next validation, when authorized, is the existing row-4 method only. C8.1 remains OPEN / BLOCKING; global database-level wait edges and actual Runtime privileges remain unresolved; C8.2 remains blocked.
+
+
+## C8.1 row-5 source reconciliation — 2026-12-05
+
+ProductRelationship edit and ProductRelationship ENTITY Scope creation were compared read-only. `create_product_relationship_revision(relationship_id=...)` locks endpoint revisions → endpoint identity set → ProductRelationship identity → batched final edit-draft Assignments. `get_or_create_catalog_scope(scope_type="ENTITY", target=ProductRelationship)` locks/re-reads the same ProductRelationship identity → existing Scope (if present) → scope-management Assignment; for a missing Scope it authorizes before the Scope insert.
+
+Both paths acquire the shared ProductRelationship identity before final Assignment authorization. Scope creation does not acquire endpoint rows, and relationship editing does not acquire CatalogScope, so no reverse shared-row edge was found in this pairwise service schedule.
+
+Adjacent existing tests cover structural ordering (`test_existing_relationship_edit_locks_identities_before_assignments`), entity-scope permission semantics (`test_relationship_entity_scope_grants_only_that_relationship`), generic Scope-before-Assignment ordering (`test_existing_scope_lookup_locks_scope_before_actor_assignment`), and edit/publication (a distinct schedule). **No exact independent-connection race test for edit vs ENTITY Scope creation of the same relationship was found.** Therefore row 5 remains PARTIAL/OPEN, not closed. Do not duplicate adjacent tests; any exact two-connection runtime test must be separately authorized. No tests/workflows were run.
+
+Global database-level FK/deferred/trigger/unique-index waits and actual non-owner Runtime grants remain unresolved. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked.

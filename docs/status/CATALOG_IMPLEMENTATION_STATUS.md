@@ -2132,3 +2132,12 @@ Read-only source review:
 The test was present in the source snapshot `e006f0aade3b29498dadf449bdedc0cea025471f`, but the workflow associated with that SHA executed only `CatalogReviewPublicationRaceConcurrencyTests`; it did not execute the row-4 test. Therefore no passing row-4 runtime result is claimed. Preserve the existing test and include it in the next explicitly authorized focused PostgreSQL batch. No tests or workflows were run for this review.
 
 This is limited to the Django service-level schedule. FK/deferred checks, trigger-acquired locks, unique-index waits, direct SQL, signed verifier integration, and actual non-owner Runtime effective grants remain unresolved. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. No code, migration, SQL, database, grant, or Feature Flag change was made.
+
+
+## C8.1 row-5 — ProductRelationship edit / ENTITY Scope creation (2026-12-05)
+
+**Disposition: PARTIAL / OPEN.** The read-only source comparison found aligned service-level ordering: relationship edit locks endpoint revisions → endpoint identity set → ProductRelationship identity → final edit-draft Assignment candidates; ENTITY Scope creation locks/re-reads ProductRelationship identity → existing Scope (if any) → scope-management Assignment, or checks authority before inserting a new Scope. Both paths take the shared ProductRelationship identity before final Assignment authorization. Scope creation does not lock endpoint rows and relationship editing does not lock CatalogScope; no reverse shared-row edge was found for this pairwise service schedule.
+
+Adjacent tests already exist: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and `test_relationship_edit_and_publication_do_not_invert_revision_identity_assignment` (the last is a different competing operation). No exact two-connection race test for editing a relationship while creating ENTITY Scope for that same relationship was found. Do not add a duplicate structural test. If exact runtime evidence is required, authorize one focused PostgreSQL race test observing the Scope worker wait on the ProductRelationship row via `pg_stat_activity`; no test was run during this review.
+
+C8.1 remains OPEN / BLOCKING. Database-level implicit waits and actual non-owner Runtime effective-grant proof remain open; C8.2 remains blocked.
