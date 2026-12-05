@@ -163,7 +163,7 @@ There must be no ambiguous third state.
 
 Every execution/commit boundary checks that the transaction's fencing generation is still valid for the operation it is attempting. Once a newer closed generation is established, a stale worker cannot begin or commit a signed command using an earlier generation. A transaction that already crossed an irreversible commit boundary before closure is recorded as COMMITTED and included in the complete transaction set; a transaction that did not commit must be proven ABORTED or FENCED before quiescence completes.
 
-The implementation must define how a transaction holding database locks is drained or fenced without allowing a stale worker to resume. A process heartbeat, worker shutdown request, HTTP request count or elapsed timeout is not sufficient proof. The selected mechanism must be tested with two or more real database connections and concurrent close/commit races. No particular lock, lease, token-signature scheme or provider is selected by this design.
+The implementation must define how a transaction holding database locks is drained or fenced without allowing a stale worker to resume. A process heartbeat, worker shutdown request, HTTP request count or elapsed timeout is not sufficient proof. The admission/fencing resource must have an explicit global lock-order position relative to the existing signed-command L1–L6 order and the P3 Scope/Assignment order; it must not introduce a cycle or permit any caller to bypass the gate. The selected mechanism must be tested with two or more real database connections and concurrent close/commit races, including a direct call to the sole Runtime-executable function `catalog_security.consume_signed_command(bytea,bytea)` and a concurrent `revoke_catalog_role` operation. No particular lock, lease, token-signature scheme or provider is selected by this design.
 
 ## 6. Ordering with revocation and Registry/Witness advancement
 
@@ -219,6 +219,7 @@ All tests run only in a disposable isolated environment with synthetic identitie
 15. Protocol COMPLETE without separate readiness authorization never opens ingress.
 16. Gate restart, failover, loss of one control-plane dependency and unavailable independent trust state all fail closed.
 17. Audit proves every state transition, close generation, transaction disposition and readiness consumption without exposing secrets or sensitive payloads.
+18. Direct SQL invocation of `catalog_security.consume_signed_command(bytea,bytea)` as `pinmarket_runtime` races with Gate closure and a concurrent P3 `revoke_catalog_role`; every command is either admitted before the close linearization point and included in the quiescence proof, or rejected after it, with no deadlock, stale admission or partial writes.
 
 ## 9. Phase B exit evidence for PB-01
 
@@ -229,7 +230,7 @@ PB-01 may be considered design-complete only when:
 - the transaction lifecycle source and complete admission-set proof are defined;
 - stale-worker fencing and commit/abort terminal evidence are specified;
 - the one-time readiness binding and invalidation semantics are reconciled with DM-108 and DM-116;
-- the acceptance tests map to the actual P3 concurrency/lock-order implementation boundary without assuming a particular technology;
+- the acceptance tests map to the actual P3 concurrency/lock-order implementation boundary, including the direct Runtime function and concurrent role revocation, without assuming a particular technology;
 - independent review confirms no contradiction with DM-108, DM-110, DM-113 and DM-115.
 
 This supplement does not close PB-01 until that review is recorded.
