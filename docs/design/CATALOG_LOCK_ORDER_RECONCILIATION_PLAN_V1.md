@@ -843,3 +843,12 @@ Migration 0049 implements the parent-first correction for both AttributeValueCho
 The focused MODEL direct-INSERT schedule passed in Actions run [#33](https://github.com/reza-7367/pinmarket-product/actions/runs/47562430745), tested commit `b8612055aaec9b1ddf7fed9a42b408d5801f6904`, PostgreSQL 18.6 / PostGIS 3.6.4: **1 test, 4.256s, OK**. The exact tested migration and test blobs are integrated unchanged into the active branch. PRODUCT, VARIANT, and DELETE branches were source-reviewed only; do not overstate the result as a global trigger proof.
 
 This closes the AttributeValueChoice finding at the tested schedule scope only. Continue the actual-schema implicit-wait inventory and then the signed verifier / non-owner Runtime gate. C8.1 remains **OPEN / BLOCKING**; C8.2 remains blocked.
+
+
+## 2026-12-05 — Final C8.1 gate disposition
+
+The C8.1 investigation checkpoint is complete, but the gate is **NO-GO: OPEN / BLOCKING**. This is not an acceptance of residual risk. The final exit-criteria assessment is in `docs/reports/CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md`.
+
+The older PostgreSQL catalog inventory is useful evidence of the disposable migrated schema at that checkpoint, including the 171 deferred Catalog/Measurement FKs and 45 partial unique indexes. It must not be treated as a refreshed inventory of the final schema after migrations 0048/0049, nor as evidence of the target Runtime grants. The current service-level PASS matrix and MODEL-only direct-DML proofs remain valid within their scopes. The global FK/key-share/deferred/unique-index/trigger/sequence wait graph, complete per-object direct-DML dispositions, actual-schema signed verifier operations, and effective non-owner Runtime privilege proof remain open.
+
+Do not add more tests just to increase the count. The next test batch must be derived from the refreshed final-schema inventory and a specific unresolved wait edge. Row 6 and row 12 cannot be accepted until the verifier and actual Runtime prerequisites exist. C8.2 remains blocked.
