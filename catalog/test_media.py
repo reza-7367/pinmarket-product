@@ -255,6 +255,16 @@ class CatalogMediaUsageLockOrderConcurrencyTests(TransactionTestCase):
         from catalog.models import CatalogOutboxEvent
         from media_assets.models import MediaAssetAuditEvent
 
+        owner_product = Product.objects.create(
+            category_id=self.product_revision.product.category_id,
+            created_by=self.editor,
+        )
+        owner_revision = create_product_revision(
+            actor=self.editor,
+            product_id=owner_product.pk,
+            category_revision_id=self.product_revision.category_revision_id,
+            name="Row 11 media race owner",
+        )
         asset = ingest_catalog_image_asset(
             uploaded_file=image_upload(),
             actor=self.editor,
@@ -274,7 +284,7 @@ class CatalogMediaUsageLockOrderConcurrencyTests(TransactionTestCase):
         )
         reviewer_id = self.reviewer.pk
         editor_id = self.editor.pk
-        owner_revision_id = self.product_revision.pk
+        owner_revision_id = owner_revision.pk
         asset_id = asset.pk
         derivative_id = derivative.pk
 
@@ -335,6 +345,7 @@ class CatalogMediaUsageLockOrderConcurrencyTests(TransactionTestCase):
                     media_asset_id=asset_id,
                     media_derivative_id=derivative_id,
                     usage_role=CatalogMediaUsage.Role.GALLERY_IMAGE,
+                    position=1,
                     actor=actor,
                 )
                 outcomes.put(("attached", usage.pk))
