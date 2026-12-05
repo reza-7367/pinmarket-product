@@ -52,7 +52,7 @@ class CatalogMeasurementRevisionPinTests(TestCase):
     def test_sale_unit_measurement_identity_is_immutable_at_model_layer(self):
         unused_unit = MeasurementUnit.objects.create(
             dimension=self.gram_unit.dimension,
-            code="mg-model-guard",
+            code="mg-model",
             is_active=False,
         )
         self.sale_unit.measurement_unit = unused_unit
