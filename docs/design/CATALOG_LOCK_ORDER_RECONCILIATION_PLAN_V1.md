@@ -667,7 +667,7 @@ ProductRelationship edit and ProductRelationship ENTITY Scope creation were comp
 
 Both paths acquire the shared ProductRelationship identity before final Assignment authorization. Scope creation does not acquire endpoint rows, and relationship editing does not acquire CatalogScope, so no reverse shared-row edge was found in this pairwise service schedule.
 
-Adjacent existing tests cover structural ordering (`test_existing_relationship_edit_locks_identities_before_assignments`), entity-scope permission semantics (`test_relationship_entity_scope_grants_only_that_relationship`), generic Scope-before-Assignment ordering (`test_existing_scope_lookup_locks_scope_before_actor_assignment`), and edit/publication (a distinct schedule). **No exact independent-connection race test for edit vs ENTITY Scope creation of the same relationship was found.** Therefore row 5 remains PARTIAL/OPEN, not closed. Do not duplicate adjacent tests; any exact two-connection runtime test must be separately authorized. No tests/workflows were run.
+Adjacent existing tests cover structural ordering (`test_existing_relationship_edit_locks_identities_before_assignments`), entity-scope permission semantics (`test_relationship_entity_scope_grants_only_that_relationship`), generic Scope-before-Assignment ordering (`test_existing_scope_lookup_locks_scope_before_actor_assignment`), and edit/publication (a distinct schedule). **No exact independent-connection race test for edit vs ENTITY Scope creation of the same relationship was found.** Therefore row 5 remains PARTIAL/OPEN, not closed. Do not duplicate adjacent tests; the owner's standing delegation authorizes ChatGPT to run the narrowest relevant two-connection PostgreSQL test without a new per-test prompt; execution still requires an available PostgreSQL runtime. No tests/workflows were run.
 
 Global database-level FK/deferred/trigger/unique-index waits and actual non-owner Runtime grants remain unresolved. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked.
 
@@ -763,3 +763,14 @@ Source comparison:
 The existing `catalog/test_variant_packages.py::VariantPackageTests.test_package_revision_locks_identity_and_package_before_permission` verifies that the pinned immutable ProductVariantRevision is not row-locked and that identity/package locks precede final permission. It is a structural ordering test, not a concurrency test; a new race test is not justified because the proposed opposite-order shared revision lock does not exist under the service preconditions above.
 
 **Boundary:** row 3 is closed only for this application-service schedule. This does not prove implicit FK key-share/deferred waits, trigger-acquired locks, unique-index waits, direct SQL, or the actual non-owner Runtime privilege matrix. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. No application code or test was changed, and no test/workflow was run for this source review.
+
+
+## 2026-12-05 — continuation checkpoint: test delegation and execution boundary
+
+The active branch was rechecked at `d0fc2aec5c809a83a9dc2cb4736a2540029d1a44`. The exact row-2 test remains present as `catalog.test_publication.ProductRevisionPublicationLockOrderTests.test_concurrent_variant_package_creation_and_publication_do_not_invert_identity_assignment`; the exact row-4 test remains present as `catalog.test_governance.CatalogAttributeScopeLockOrderTests.test_category_attribute_and_entity_scope_creation_serialize_on_definition_identity`. Preserve both; do not add duplicates.
+
+The owner has already delegated risk-based test selection and execution to ChatGPT: run the narrowest relevant test first, expand only when technically justified, and reserve Full Suite for a genuine last resort. Do not ask for separate authorization for each focused test. This standing delegation does not override environment limitations or authorize migrations, DDL, role/grant changes, deployment, or production operations.
+
+No PostgreSQL test runtime or GitHub Actions workflow-dispatch action is available in this session. Therefore no test or workflow was run, and no execution result is claimed. The next executable batch, when a PostgreSQL runtime is available, is the exact row-2 method, followed by the existing row-4 method and then the specifically missing row-5/7/8/11 races according to the coverage matrix. Do not run a Full Suite merely to refresh documentation.
+
+C8.1 remains OPEN / BLOCKING; row 2 and row 4 execution evidence is still pending, row 5/7/8/11 remain partial/open, row 6 and row 12 remain blocked by their documented prerequisites, and the global database-level lock graph plus actual non-owner Runtime privilege proof remain unresolved. C8.2 remains blocked.
