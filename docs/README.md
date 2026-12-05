@@ -45,6 +45,12 @@ A later file date alone does not supersede an earlier decision. Supersession mus
 - [Catalog identity and category authority](decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md)
 - [SaleUnit ownership reconciliation](decisions/CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md)
 
+### Governance, security, and transaction boundaries
+- [Catalog lock-order reconciliation plan](design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md)
+- [Governance protected-operation contract](design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md)
+- [Signed Catalog event registry](design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md)
+- [Catalog protected write-path audit v2](reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md)
+
 ### Implementation and evidence
 - [Catalog implementation status](status/CATALOG_IMPLEMENTATION_STATUS.md)
 - [SaleUnit reference audit and migration design gate](reports/CATALOG_SALEUNIT_REFERENCE_AUDIT_2026-12-05.md)
