@@ -5,6 +5,7 @@ from django.db import DatabaseError, IntegrityError, close_old_connections, conn
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from queue import Queue
+from unittest.mock import patch
 from threading import Event, Thread, current_thread
 import time
 
