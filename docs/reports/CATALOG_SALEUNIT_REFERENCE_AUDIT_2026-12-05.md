@@ -135,3 +135,15 @@ The user verified locally that migrations through Catalog 0046, Commerce 0003, a
 This does not yet establish full acceptance: Catalog 0047 still needs local application and trigger verification; focused PostgreSQL tests remain pending; and preservation of rows from a populated pre-transfer database has not been demonstrated. The local database was fresh/empty. No Full Suite or GitHub Actions run is claimed.
 
 The current status ledger is ../status/CATALOG_IMPLEMENTATION_STATUS.md. This addendum supersedes the audit's earlier required/pending implementation statements without rewriting the historical findings.
+
+
+## 10. Focused local PostgreSQL verification — 2026-12-05
+
+Actual local test executions supplied by the owner on the updated branch:
+
+- `catalog.test_measurement_pins`: **8/8 passed** (42.797 s), including SaleUnit uniqueness, model-layer MeasurementUnit identity immutability, and direct database rejection of identity mutation.
+- `measurement.tests`: **27/27 passed** (1.124 s), covering Measurement registry, revision lifecycle, conversion, immutability, PostgreSQL guards, and base-unit concurrency.
+- Both runs reused `test_pm_f1_stage7_local` with `--keepdb` and a process-local `SILENCED_SYSTEM_CHECKS=['models.E034']` override. Django reported five silenced `models.E034` checks caused by pre-existing Commerce index names exceeding the backend's 30-character limit. This suppression was limited to these invocations; no permanent settings or Commerce model changes were made.
+- Combined focused result: **35/35 passed**. These are focused module results, not full-project or full-Catalog regression results. No Full Suite or GitHub Actions run was performed.
+- The local test database was newly created for this verification and is not evidence of migrating populated legacy SaleUnit rows. A populated pre-transfer forward-migration preservation proof remains open.
+- The test fixture correction (`mg-model-guard` to `mg-model`, respecting the 12-character MeasurementUnit code limit) is on this branch in commit `811b2749649769da4e92f6ca99f759075fd17263`.
