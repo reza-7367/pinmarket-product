@@ -28,6 +28,7 @@ This design is subordinate to, and must be read with:
 - `F1_STAGE8_B9_PHASE_B_LOCAL_REVOCATION_AND_RESTORE_EVIDENCE_INTERFACES_v1.md` (proposed PB-05 local projection, signer-disablement and target-bound restore-evidence supplement; not yet independently approved or closed)
 - `F1_STAGE8_B9_PHASE_B_PRODUCT_COMMAND_AND_SIGNER_INTERFACES_v1.md` (proposed PB-06 command identity/replay, authorization, signer request/response and custody supplement; not yet independently approved or closed)
 - `F1_STAGE8_B9_PHASE_B_PROTOCOL_COMPLETION_VS_GATE_READINESS_v1.md` (proposed PB-07 separation of protocol completion, restore evidence, one-time readiness, ingress authorization and rollout approval; not yet independently approved or closed)
+- `F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md` (internal consistency review of PB-01…PB-07 drafts; not an independent approval or Phase B closure)
 
 The following identities are distinct and MUST NOT be conflated:
 
@@ -359,4 +360,4 @@ Phase B may be marked design-complete only when:
 - all implementation/provider/operational selections remain visibly gated rather than guessed;
 - an independent design review finds no conflict with the approved contracts.
 
-**Current status:** This document supplies the first consolidated implementation-level decomposition. The 2026-12-05 design review recorded blocking completeness findings PB-01…PB-07 in `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md`. Phase B is NOT CLOSED until those interface/state/evidence contracts are completed and independently reconciled against DM-108…DM-115. This does not authorize Phase C/D or change B9 status. B9 remains OPEN and the Feature Flag remains OFF.
+**Cross-contract review:** `F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md` records one internal consistency pass across PB-01…PB-07 and identifies the remaining direct database admission/P3 lock-order and independent-review blockers. It is not an independent sign-off.\n\n**Current status:** This document supplies the first consolidated implementation-level decomposition. The 2026-12-05 design review recorded blocking completeness findings PB-01…PB-07 in `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md`. Phase B is NOT CLOSED until those interface/state/evidence contracts are completed and independently reconciled against DM-108…DM-115. This does not authorize Phase C/D or change B9 status. B9 remains OPEN and the Feature Flag remains OFF.
