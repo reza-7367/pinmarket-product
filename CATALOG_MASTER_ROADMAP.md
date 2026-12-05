@@ -323,7 +323,7 @@ The source inventory covers the Catalog and Measurement migration families, and 
 
 **Primary sources:** [Lock-order reconciliation plan](docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md), [lock-order schedule coverage matrix](docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md).
 
-The schedule-coverage reconciliation maps the 12 required interleavings to current tests. Existing tests for reversed Assignment order, VariantPackage creation/publication, relationship edit/publication, GTIN request/approval, media removal/publication, Category target locking and same-target Scope creation must be preserved. The next focused batch is limited to uncovered/partial schedules: endpoint revision publication, CategoryAttribute vs ENTITY Scope creation, ProductRelationship edit vs ENTITY Scope creation, Scope creation vs revoke, revocation racing a duplicate Scope creator, opposite-order multi-member publication, and review/withdrawal/publication interactions. Media-rights review overlap is also open. Reassess the VariantPackageRevision schedule before adding a test; Category Transfer vs Scope and actual Runtime-login schedules remain blocked by the verifier/Runtime prerequisites.
+The schedule-coverage reconciliation maps the 12 required interleavings to current tests. Rows 9 and 10 are now closed at their scoped boundaries: row 9 by structural proof (no valid opposite-member-order shared-row schedule), and row 10 by three passing independent-connection PostgreSQL 18 schedules with Audit/Outbox assertions. Preserve those proofs/tests; do not duplicate them. Remaining partial/open application schedules are rows 1, 4, 5, 7, 8 and 11: endpoint revision publication, CategoryAttribute vs ENTITY Scope creation, ProductRelationship edit vs ENTITY Scope creation, Scope creation vs revoke, revocation racing a duplicate Scope creator, and media-rights review overlap. Reassess row 3 before adding a test. Category Transfer vs Scope (row 6) and actual Runtime-identity schedules (row 12) remain blocked by verifier/Runtime prerequisites.
 
 ### C8.2 — Category Transfer signed application integration
 
@@ -726,3 +726,16 @@ No full suite, unrelated tests, migrations, SQL, or GitHub Actions workflow was 
 **Deletion decision:** no remaining workflow was deleted. The three security/installer workflows have distinct, extant proof assets and deleting them would remove validation coverage rather than remove confirmed dead automation. The two test workflows are also distinct (Catalog/Measurement PostgreSQL vs Geo/PostGIS).
 
 **Execution policy:** no workflow or test was run during this cleanup. Future execution requires an explicit manual dispatch and an agreed test scope. Full-suite execution is not part of routine validation.
+
+
+## 2026-12-05 — C8.1 row-10 PostgreSQL verification update
+
+**Active stage remains C8.1 — OPEN / BLOCKING. C8.2 Category Transfer remains blocked.**
+
+The three independent-connection review/publication race tests have now passed on PostgreSQL 18.6. GitHub Actions run [47545642030](https://github.com/reza-7367/pinmarket-product/actions/runs/47545642030), tested commit `e006f0aade3b29498dadf449bdedc0cea025471f`, ran `catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests`: **3/3 passed in 3.608 seconds**. The scenarios cover decision-first/group-create-second, group-create-first/decision-second, and withdrawal-first/group-create-second. They confirm actual ReviewRequest lock waiting, final request/decision/group/member state, worker termination, and paired Audit/Outbox event identity and linkage. Django checks and `makemigrations --check --dry-run` completed; a non-fatal `gis.W001` warning noted runner GDAL 3.8.4. The Full Catalog/Measurement regression was skipped; no Full Suite was run.
+
+**Disposition:** lock-order schedule row 10 is CLOSED for the three tested same-ReviewRequest schedules. Row 9 remains CLOSED by its scoped structural proof. This does not close C8.1: rows 1, 4, 5, 7, 8 and 11 remain partial/open; rows 6 and 12 remain blocked by Category Transfer/verifier/Runtime prerequisites; global FK/deferred/trigger/unique-index wait graph and actual non-owner Runtime effective grants remain open. No production code, SQL, migration, role/grant, key/secret, database, deployment, or Feature Flag change was made.
+
+**Next authorized action:** continue read-only reconciliation of the remaining partial/open schedules, beginning with row 1 (endpoint-revision publication vs relationship-revision creation). Identify the exact shared rows and lock prefixes before authorizing any additional test or source change. Do not repeat rows 9/10. Do not run tests until the exact next focused scope is agreed.
+
+**Documentation verification:** this update records existing evidence only; no test, workflow, migration, database operation, or application change was executed for this documentation batch.
