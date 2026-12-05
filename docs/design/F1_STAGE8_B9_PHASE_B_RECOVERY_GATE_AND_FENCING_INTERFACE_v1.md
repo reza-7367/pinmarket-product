@@ -224,12 +224,12 @@ An old lease fails because its gate_generation no longer matches. A restored Pro
 The existing Stage 5 L1–L6 order is preserved after L0. The P3 `revoke_catalog_role` path continues to lock Scope first and then all authority/target Assignment rows in ascending primary-key order; it must never acquire L0 after those locks. The Gate close path takes L0 and updates only Gate-owned projection state; it does not lock Category, User, Scope, Assignment, key or ledger rows.
 
 Before implementation acceptance, a real PostgreSQL concurrency test must race:
-- direct `pinmarket_runtime` invocation of `consume_signed_command`;
+- direct invocation of the versioned signed-command function using the proposed Gate-only DB identity (or the exclusively Gate-mediated identity if option (a) is later approved);
 - Gate close/exclusive L0 acquisition;
 - concurrent `revoke_catalog_role` under the P3 Scope/Assignment order;
 - a stale-generation lease after the Gate has reopened under a newer generation.
 
-The test must prove no deadlock, no stale-generation admission, no command omitted from quiescence, and no partial Product/history/ledger/nonce/outcome writes.
+The test must also prove the application `pinmarket_runtime` identity cannot bypass the Gate-only function boundary if option (b) is approved. It must prove no deadlock, no stale-generation admission, no command omitted from quiescence, and no partial Product/history/ledger/nonce/outcome writes.
 
 ### G. Open trust and qualification items
 
