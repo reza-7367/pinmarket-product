@@ -1,21 +1,6 @@
 name: Catalog and Measurement PostgreSQL Tests
 
 on:
-  push:
-    branches:
-      - architecture/reconciliation-v3.2
-      - integration/geo-postgis
-      - feature/f1-provisioning-installer
-    paths:
-      - ".github/workflows/catalog-postgres-tests.yml"
-      - "catalog/**"
-      - "measurement/**"
-      - "accounts/**"
-      - "stores/**"
-      - "common/**"
-      - "FreshMarket/**"
-      - "requirements.txt"
-      - "manage.py"
   workflow_dispatch:
     inputs:
       test_scope:
