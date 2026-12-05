@@ -132,6 +132,8 @@ The current design correctly states that protocol `COMPLETE` is derived evidence
 
 **Required Phase B closure:** add explicit readiness authorization fields, transitions, replay protection and invalidation rules. No API or test may treat protocol completion as permission to open traffic.
 
+**Design work started:** `F1_STAGE8_B9_PHASE_B_PROTOCOL_COMPLETION_VS_GATE_READINESS_v1.md` now separates ADVANCEMENT_COMPLETE, local projection completion, restore-evidence verification, one-time readiness issuance, consumed ingress authorization and Phase J rollout approval. PB-01's state model has been clarified so READY is not ingress-open; ADMISSION_AUTHORIZED follows one-time consumption at the authoritative boundary. This remains a provider-neutral draft pending independent reconciliation, and the direct database-function enforcement dependency remains open; PB-07 is NOT closed.
+
 ## 3. Cross-contract ordering rule to preserve
 
 For implementation-level clarity, the following precedence must be stated once and used consistently:
