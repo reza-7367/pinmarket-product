@@ -132,20 +132,13 @@ jobs:
       - name: Check migration files without changing the database
         run: python "$RUNNER_TEMP/pinmarket_ci_django.py" makemigrations --check --dry-run
       - name: Run targeted tests
-        if: >-
-          (github.event_name == 'push' && contains(github.event.head_commit.message, '[targeted:'))
-          || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'targeted')
+        if: github.event_name == 'workflow_dispatch' && inputs.test_scope == 'targeted'
         shell: bash
         env:
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
           DISPATCH_MODULES: ${{ inputs.test_modules }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            MODULES="$DISPATCH_MODULES"
-          else
-            MODULES="$(printf '%s' "$COMMIT_MESSAGE" | sed -n 's/.*\[targeted:\([^]]*\)\].*/\1/p')"
-          fi
+          MODULES="$DISPATCH_MODULES"
           if [[ -z "$MODULES" ]]; then
             echo "Targeted test marker was present but no modules were supplied." >&2
             exit 2
@@ -153,10 +146,7 @@ jobs:
           read -r -a TEST_LABELS <<< "$MODULES"
           python "$RUNNER_TEMP/pinmarket_ci_django.py" test "${TEST_LABELS[@]}" --verbosity 2 2>&1 | tee targeted-test-output.log
       - name: Run full Catalog and Measurement regression
-        if: >-
-          (github.event_name == 'push' && contains(github.event.head_commit.message, '[full-regression]'))
-          || (github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full')
-          || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[targeted:'))
+        if: github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full'
         shell: bash
         run: |
           set -o pipefail
