@@ -206,7 +206,7 @@ Authenticated lookup by readiness_authorization_id or activation_id returns the 
 
 ## 6. Invalidation and freshness rules
 
-The Gate invalidates unused authorization and closes admission when any of the following occurs:
+The Gate invalidates unused or reserved authorization, any unactivated lease, and active admission when any of the following occurs. If local DB projection preparation or lease activation has already occurred, Gate-control must close/fence that projection under exclusive L0 and obtain a durable closure receipt before any later readiness cycle; if this cannot be proven, the Gate remains BLOCKED and ingress denied:
 
 - a new revocation event or unresolved revocation operation;
 - new journal head, checkpoint, Registry advancement or changed Witness continuity state;
@@ -220,14 +220,18 @@ The Gate invalidates unused authorization and closes admission when any of the f
 - policy version changes or a required acceptance condition ceases to hold;
 - authorization is consumed, invalidated or superseded.
 
-Invalidation is monotonic and durable. It records the old authorization ID, cause, prior/new gate generation, affected target and evidence digest. The old authorization cannot be reactivated. A new evaluation must create a new authorization ID under a fresh generation after complete reconciliation.
+Invalidation is monotonic and durable. It records the old authorization ID, activation_id, any lease_id, cause, prior/new gate generation, affected target and evidence digest. The old authorization cannot be reactivated; any issued lease is stale under the new generation. A new evaluation must create a new authorization ID and activation_id under a fresh generation after complete reconciliation.
 
 ## 7. Unknown outcomes, restart and recovery
 
-- If issuance response is lost, query the same readiness_authorization_id. Do not issue a second authorization until the original state is known.
-- If consumption response is lost, query the same authorization/consumption identity. Do not retry with a new identity or assume the gate remains closed.
+- If readiness evaluation response is lost, query the same readiness_authorization_id. Do not issue a second authorization until the original state is known.
+- If reservation response is lost, query the same activation_id and readiness_authorization_id. Do not reserve under a new identity.
+- If DB projection preparation response is lost, query the same activation_id at the DB Gate-control boundary; do not assume the projection stayed closed or open.
+- If external consumption/lease issuance response is lost, query the same activation_id and authorization identity. Do not issue a replacement lease under a new identity.
+- If DB lease activation response is lost, query the same lease_id/activation_id and verify the exact projection digest before any ingress enablement.
+- If ingress-enable response is lost, query the same activation_id and exact target. Do not assume ingress is open or closed from a stale cache.
 - If the Gate or authoritative execution boundary cannot prove whether authorization was consumed, admission fails closed and the state becomes BLOCKED until independently reconciled.
-- Restart/failover must preserve authorization, consumption and invalidation history outside the Product DB restore domain.
+- Restart/failover must preserve authorization, reservation, external consumption, lease issuance, DB activation and invalidation history outside the Product DB restore domain; local DB projection restoration never restores Gate authority.
 - A restored Product DB, cached READY state, prior authorization or old release manifest cannot recreate readiness.
 - New revocation/head/trust/restore events invalidate old authorization even if the old authorization signature remains cryptographically valid.
 
