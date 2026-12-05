@@ -129,7 +129,7 @@ The authorization is not a reusable boolean. It cannot be copied to another targ
 **Caller:** the separately controlled ingress/deployment boundary.  
 **Input:** one-time readiness authorization and exact target/generation binding.  
 **Effect:** atomically consumes the authorization and enables only the bound ingress target under the authorized generation.  
-**Result:** durable consumption receipt. Reuse, replay, stale generation or any changed binding is rejected.
+**Result:** durable consumption receipt and a fresh generation-bound GateAdmissionLease (or equivalent authenticated capability) for the exact target/release/gate_generation. The lease is not the readiness authorization; it is an execution-boundary capability whose older generation becomes invalid after close. Reuse across target/generation, replay of a consumed readiness authorization, stale generation or any changed binding is rejected.
 
 The exact mechanism by which every database-function invocation is bound to the consumed authorization and current fencing generation is an implementation-level design dependency. It must be proven to cover direct DB callers, not merely HTTP routing. Until that proof exists, ingress cannot be considered gated and Phase B remains open.
 
@@ -178,7 +178,7 @@ The implementation must define how a transaction holding database locks is drain
 
 ### B. Database execution-boundary check
 
-The signed-command function must itself validate a generation-bound GateAdmissionLease (or equivalent authenticated capability) against a Gate-owned local projection before it performs any command/nonce or domain-row locking. The capability binds gate_id, gate_generation, authority_id/generation, exact target identity, candidate release, trust/head state, readiness authorization identity and the PRODUCT_CREATE admission purpose.
+The signed-command function retains the existing lock-free phase-1 envelope/signature verification. After that phase and before any command/nonce or domain-row locking, it must acquire the L0 admission barrier and validate a generation-bound GateAdmissionLease (or equivalent authenticated capability) against a Gate-owned local projection. The capability binds gate_id, gate_generation, authority_id/generation, exact target identity, candidate release, trust/head state, readiness authorization identity and the PRODUCT_CREATE admission purpose.
 
 The local projection contains the current Gate state/generation and the minimum trust/binding data required for the function to reject stale or wrong-target capabilities. It is a projection only: the external Gate remains authoritative. Runtime cannot write this projection or administer its trust material. The function rejects absent, malformed, wrong-purpose, wrong-target, stale-generation, invalidated or unauthenticated capabilities before any business/ledger write.
 
@@ -186,7 +186,7 @@ The local projection contains the current Gate state/generation and the minimum 
 
 The proposed logical order is:
 
-- **L0 — Gate admission barrier:** acquire a transaction-scoped shared admission barrier and validate the current Gate projection/lease;
+- **Phase 1 prelude — existing lock-free envelope/signature/key verification** remains unchanged and occurs before lock acquisition.\n- **L0 — Gate admission barrier:** acquire a transaction-scoped shared admission barrier and validate the current Gate projection/lease;
 - **L1 — existing command + nonce advisory locks** in the already approved numeric order;
 - **L2 — existing key row FOR SHARE and signature/key re-verification;
 - **L3 — Category FOR UPDATE;
@@ -194,7 +194,7 @@ The proposed logical order is:
 - **L5 — candidate Assignment rows FOR UPDATE in ascending primary-key order;
 - **L6 — existing ledger, Product, history and outcome writes.
 
-L0 must be acquired before L1 and held until the signed-command transaction reaches COMMIT/ROLLBACK. It must not be acquired after any L1–L6 lock. The existing L1-before-row-lock rule remains intact because L0 is an admission barrier, not a domain-row lock. The precise primitive is not selected here.
+L0 must be acquired before L1 and held until the signed-command transaction reaches COMMIT/ROLLBACK. It must not be acquired after any L1–L6 lock. If implemented as an advisory barrier, it requires a reserved lock namespace that cannot collide with the existing command/nonce advisory-lock keys. The existing L1-before-row-lock rule remains intact because L0 is an admission barrier, not a domain-row lock. The precise primitive is not selected here.
 
 ### D. Close and quiescence sequence
 
