@@ -7,7 +7,7 @@
 
 > The initial matrix was created from a source/test-inventory review; test-method presence alone was not treated as a pass. The execution evidence was appended later and is consolidated in the current checkpoint below. Historical CI evidence is named with its tested scope. No new test or workflow was run during this documentation reconciliation.
 
-**Current C8.1 execution checkpoint — 2026-12-05 (active branch HEAD before this documentation reconciliation: 855fc6430ddbc2a78a3ec4b3e04e2834d64a7a80)**
+**Current C8.1 execution checkpoint — 2026-12-05 (baseline before direct-DML trigger reconciliation: 6829ad73bfc3c9400e5f3c23b5ac348b09d7fc96)**
 
 C8.1 remains **OPEN / BLOCKING**. Focused PostgreSQL 18.6 / PostGIS 3.6.4 evidence:
 
@@ -81,19 +81,21 @@ The disposable PostgreSQL schema-inventory harness and synthetic grant proof are
 
 ## 5. Recommended next focused batch
 
-1. Preserve and do not rewrite the existing passing service-order tests.
-2. Implement or justify the remaining partial/open application schedules in rows 1, 4, 5, 7, 8, and 11 only after source-level confirmation of exact shared rows and lock prefixes. Rows 9 and 10 are closed at their explicitly scoped boundaries; preserve their existing structural proof and passing tests. Reassess row 3 before deciding whether it needs a test.
+1. Preserve the existing PASS evidence for rows 2, 4, 5, 7, 8, 10, and 11, plus the scoped structural closures for rows 1, 3, and 9. Do not repeat those tests or reviews without a relevant code/contract change.
+2. Continue the global actual-schema reconciliation: FK/key-share and deferred checks, remaining trigger-acquired locks, unique-index waits, sequence behavior, and direct-DML dispositions. The new migration 0048 proof is supplemental evidence for the typed attribute-value trigger only; it does not close the remaining database graph.
 3. Keep row 6 blocked until the typed Category Transfer verifier adapter exists.
 4. Keep row 12 blocked until the actual Runtime identity and verifier integration exist.
-5. After this coherent batch, run the smallest affected PostgreSQL test modules; run the full Catalog/Measurement regression once at the end of the coherent lock-order batch. Do not run Full Suite.
-6. Update this matrix, `CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md`, `CATALOG_IMPLEMENTATION_STATUS.md`, and the root `CATALOG_MASTER_ROADMAP.md` after the batch, recording exact tested commit and results.
+5. Add only targeted independent-connection PostgreSQL schedules for concrete uncovered wait edges. Do not run the Full Suite; run the coherent Catalog/Measurement regression only at the appropriate milestone boundary.
+6. Update this matrix, `CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md`, `CATALOG_IMPLEMENTATION_STATUS.md`, and the root `CATALOG_MASTER_ROADMAP.md` after each coherent batch, recording exact tested commit and results.
 
 ## 6. Safety boundary
 
 This report does not authorize verifier DDL, migration, role/grant changes, key/credential provisioning, Runtime configuration changes, production data operations, deployment, merge, or Feature Flag changes. Do not weaken owner-only guards or add ORM fallback writes to make tests pass.
 
 
-## 7. Focused static reconciliation — rows 9 and 10 (2026-12-05)
+## 7. Historical static reconciliation — rows 9 and 10 (2026-12-05)
+
+**Historical snapshot only:** the interim PARTIAL/OPEN dispositions below were superseded by the completed row-10 implementation and the scoped row-9 closure recorded in §8 and the current matrix above. Do not use this section as the current execution status.
 
 This addendum records a read-only source review of the current branch. No test, migration, SQL, or workflow was run for this review.
 
