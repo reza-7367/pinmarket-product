@@ -837,6 +837,145 @@ class CatalogScopeAssignmentLockOrderTests(TransactionTestCase):
         )
 
 
+    def test_revoking_scope_management_authority_blocks_waiting_existing_scope_lookup(self):
+        lookup_actor = User.objects.create_user("09120000914", password="test-only")
+        with transaction.atomic(), catalog_assignment_write():
+            authority_assignment = CatalogRoleAssignment.objects.create(
+                user=lookup_actor,
+                role=CatalogRole.ADMIN,
+                scope=self.category_scope,
+            )
+
+        category_id = self.category.pk
+        scope_id = self.category_scope.pk
+        assignment_id = authority_assignment.pk
+        revoker_id = self.admin.pk
+        lookup_actor_id = lookup_actor.pk
+        scope_lock_acquired = Event()
+        allow_revocation_to_commit = Event()
+        lookup_started = Event()
+        lookup_pid = Queue()
+        outcomes = Queue()
+        from catalog.services import authorization as authorization_service
+        original_lock_authority = authorization_service._lock_authority_and_target_assignments
+
+        def pause_after_scope_lock(actor, scope, target_assignment_id):
+            scope_lock_acquired.set()
+            if not allow_revocation_to_commit.wait(timeout=15):
+                raise TimeoutError("Timed out releasing the Scope lock held by revocation.")
+            return original_lock_authority(actor, scope, target_assignment_id)
+
+        def revocation_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=revoker_id)
+                assignment = CatalogRoleAssignment.objects.get(pk=assignment_id)
+                with patch(
+                    "catalog.services.authorization._lock_authority_and_target_assignments",
+                    side_effect=pause_after_scope_lock,
+                ):
+                    revoked = revoke_catalog_role(actor=actor, assignment=assignment)
+                outcomes.put(("revoked", revoked))
+            except BaseException as exc:
+                outcomes.put(("revoke_error", exc))
+            finally:
+                close_old_connections()
+
+        def existing_scope_lookup_worker():
+            close_old_connections()
+            try:
+                actor = User.objects.get(pk=lookup_actor_id)
+                with connections["default"].cursor() as cursor:
+                    cursor.execute("SET lock_timeout = '8s'")
+                    cursor.execute("SELECT pg_backend_pid()")
+                    lookup_pid.put(cursor.fetchone()[0])
+                lookup_started.set()
+                scope, created = get_or_create_catalog_scope(
+                    actor=actor,
+                    scope_type="CATEGORY",
+                    target=Category.objects.get(pk=category_id),
+                )
+                outcomes.put(("lookup_returned", (scope.pk, created)))
+            except PermissionDenied:
+                outcomes.put(("lookup_denied", None))
+            except BaseException as exc:
+                outcomes.put(("lookup_error", exc))
+            finally:
+                close_old_connections()
+
+        audit_scope_events_before = CatalogAuditEvent.objects.filter(
+            action="CATALOG_SCOPE_CREATED"
+        ).count()
+        outbox_scope_events_before = CatalogOutboxEvent.objects.filter(
+            event_type="catalog.governance.scope_created.v1"
+        ).count()
+        revoke_thread = Thread(target=revocation_worker, daemon=True)
+        lookup_thread = Thread(target=existing_scope_lookup_worker, daemon=True)
+        revoke_thread.start()
+        try:
+            self.assertTrue(
+                scope_lock_acquired.wait(timeout=10),
+                "Revocation did not acquire the existing Scope lock.",
+            )
+            lookup_thread.start()
+            self.assertTrue(lookup_started.wait(timeout=10), "Existing Scope lookup did not start.")
+            pid = lookup_pid.get(timeout=5)
+            deadline = time.monotonic() + 8
+            waiting_on_scope = False
+            while time.monotonic() < deadline:
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        """
+                        SELECT wait_event_type, query
+                          FROM pg_stat_activity
+                         WHERE pid = %s
+                        """,
+                        [pid],
+                    )
+                    row = cursor.fetchone()
+                if (
+                    row
+                    and row[0] == "Lock"
+                    and "catalog_catalogscope" in row[1]
+                ):
+                    waiting_on_scope = True
+                    break
+                time.sleep(0.05)
+            self.assertTrue(
+                waiting_on_scope,
+                "Existing Scope lookup did not wait on the Scope row held by revocation.",
+            )
+        finally:
+            allow_revocation_to_commit.set()
+
+        revoke_thread.join(timeout=20)
+        if lookup_thread.ident is not None:
+            lookup_thread.join(timeout=20)
+        self.assertFalse(revoke_thread.is_alive(), "Scope authority revocation did not finish.")
+        self.assertFalse(lookup_thread.is_alive(), "Existing Scope lookup deadlocked.")
+
+        results = [outcomes.get_nowait(), outcomes.get_nowait()]
+        self.assertIn(("revoked", True), results)
+        self.assertIn(("lookup_denied", None), results)
+        self.assertFalse(
+            CatalogRoleAssignment.objects.get(pk=assignment_id).is_active,
+            "The lookup actor's catalog.permission_manage Assignment remained active.",
+        )
+        self.assertEqual(
+            CatalogScope.objects.filter(pk=scope_id, scope_type="CATEGORY").count(),
+            1,
+        )
+        self.assertEqual(
+            CatalogAuditEvent.objects.filter(action="CATALOG_SCOPE_CREATED").count(),
+            audit_scope_events_before,
+        )
+        self.assertEqual(
+            CatalogOutboxEvent.objects.filter(
+                event_type="catalog.governance.scope_created.v1"
+            ).count(),
+            outbox_scope_events_before,
+        )
+
     def test_scope_creation_waits_for_category_identity_before_authority(self):
         target_category = Category.objects.create()
         target_product = Product.objects.create(
