@@ -556,3 +556,26 @@ When both paths use the same global Editor Assignment, the wait graph can be Ass
 **Regression test:** commit `5bcbe46d47285da44b5b0d8ece8ffef501b08a9a` adds `test_choice_update_does_not_lock_joined_definition_rows_after_permission`. It holds the shared Assignment in the choice writer, starts a competing definition-revision writer, verifies that the latter waits on the Assignment, then requires both operations to complete without a deadlock. The test itself **PASSED** in PostgreSQL CI run **45022836068** (354 tests executed; 353 passed). The run's sole error was an unrelated missing fixture import in the review-request test, fixed in commit `b7622cc7f4e38a1a4b9a5c79203dfc56961fe715`. The final combined regression **45023215102** is in progress. The lock correction is test-verified; the overall regression is not yet green.
 
 This finding also updates the Runtime lock privilege matrix: the joined rows must not be treated as lock targets once `of=("self",)` is in place. Any future `select_related()` added to a `select_for_update()` query must explicitly review `of` and the resulting lock set.
+
+
+## 19. Publication-group and ReviewRequest concurrency reconciliation (2026-12-05)
+
+This section is a source-level refinement of schedule-coverage rows 9 and 10. It is not implementation authorization and does not claim a new test pass.
+
+### 19.1 Multi-member publication groups
+
+The current group publication path locks the group, member rows by PK, request rows by PK, revision rows by model-priority/PK, dependent identities in stable order, and only then permission Assignments. Member position is presentation metadata and is applied after lock acquisition. Group creation locks its request set by PK before creating group/member rows. The existing reversed-member-order test verifies the revision ordering contract.
+
+Preserve that test. A new two-connection schedule is justified only if two valid transactions can actually contend on the same mutable rows in a way not already excluded by request/member uniqueness and revision immutability. Until that concrete schedule is identified or waived with a proof, classify row 9 as PARTIAL, not closed.
+
+### 19.2 Review decision / withdrawal / group creation
+
+For revision ReviewRequests, decision and withdrawal both lock the request before status checks and permission Assignment locks. Group creation locks the selected requests in ascending PK order, accepts only APPROVED PUBLISH requests, then locks dependent identities and publisher permissions. Therefore, operations on the same request serialize at the ReviewRequest row; the post-lock status determines which command may proceed. Withdrawal is limited to SUBMITTED/IN_REVIEW, whereas group creation requires APPROVED.
+
+Existing tests do not provide a combined independent-connection proof for DECIDE-vs-group-create or WITHDRAW-vs-group-create, including Audit/Outbox atomicity. Add only these pairwise schedules against the same valid PUBLISH request, and assert one legal terminal outcome, no duplicate group/member, and matching persisted events. Do not manufacture a lifecycle-request race: its target shape differs and it is not a member of a publication group.
+
+### 19.3 Current disposition
+
+- Row 9: PARTIAL — source ordering and an existing reversed-order regression are present; no duplicate sort-only test. Determine whether a concrete shared-row two-connection schedule exists.
+- Row 10: OPEN — add the minimum pairwise ReviewRequest interleavings and atomic event assertions.
+- These findings do not close the global lock graph, the actual Runtime privilege boundary, or C8.1. No verifier DDL, migration, role/grant, key/secret, database, or deployment action is authorized by this reconciliation.
