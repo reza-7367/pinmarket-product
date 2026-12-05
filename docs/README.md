@@ -47,6 +47,7 @@ A later file date alone does not supersede an earlier decision. Supersession mus
 
 ### Governance, security, and transaction boundaries
 - [Catalog lock-order reconciliation plan](design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md)
+- [Catalog lock-order schedule coverage matrix](reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md)
 - [Governance protected-operation contract](design/CATALOG_GOVERNANCE_PROTECTED_OPERATION_CONTRACT_v1.md)
 - [Signed Catalog event registry](design/CATALOG_SIGNED_EVENT_REGISTRY_v1.md)
 - [Catalog protected write-path audit v2](reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md)
