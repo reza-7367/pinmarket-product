@@ -2,7 +2,7 @@
 
 **Status:** Approved logical schema baseline; implementation details in Django/PostgreSQL architecture  
 **Authority:** Confirmed Catalog decisions DM-065–DM-076, amended for Inventory ownership by owner-approved DM-117, plus prior approved product, package, attribute, governance, and commerce decisions  
-**Branch:** `architecture/reconciliation-v3.2`  
+**Active branch:** `feature/f1-provisioning-installer`  
 **Safety:** Documentation only. No Django models, migrations, SQL DDL, or database changes were created.
 
 ## 1. Design principles
@@ -12,7 +12,7 @@
 3. Published data is immutable. Edits create new revisions.
 4. Every child revision pins exact parent revision IDs.
 5. Catalog is centrally governed. Commerce data belongs to a Store.
-6. ProductVariant is the sellable Catalog identity and has exactly one SaleUnit.
+6. ProductVariant is the sellable Catalog identity and has exactly one Catalog-owned SaleUnit (DM-118).
 7. StoreProduct is the unique presence of a Variant in a Store.
 8. StoreOffer carries price and commercial selling configuration. Inventory is an independent domain and is not owned by StoreProduct, StoreOffer, or CommercialPackage.
 9. Orders use immutable snapshots and never rely on current mutable Catalog/Store fields for historical display or totals.
@@ -33,6 +33,7 @@
 | ProductModel | FK Product | Optional model identity |
 | ProductModelRevision | FK ProductModel + exact ProductRevision | Immutable model data |
 | ProductVariant | FK Product; optional ProductModel; exactly one Catalog SaleUnit | Sellable variant identity |
+| SaleUnit | One-to-one FK MeasurementUnit | Catalog-controlled eligibility identity for a ProductVariant's canonical sale basis |
 | ProductVariantRevision | FK ProductVariant + exact ProductModelRevision when applicable | Immutable variant data and exactly one SaleUnit |
 | ProductRelationship | Typed source/target identity relations | Related, substitute, accessory, compatible, etc. |
 
@@ -132,7 +133,7 @@ Commerce is one bounded context serving both retail (B2C) and wholesale (B2B) tr
 | InventoryMovement | InventoryItem + source event | Immutable stock ledger and audit trail |
 | Reservation | Inventory item + consuming reference/contract | Held quantity for a bounded business operation |
 
-This is a logical domain outline, not an approved final table schema. Exact entities, keys, tenancy/location cardinality, SaleUnit ownership, and transaction contracts require a dedicated Inventory design. Inventory must not depend on StoreOffer or StoreProduct for stock identity. Existing `commerce.Inventory` models are transitional and require a separately approved data-preserving migration.
+This is a logical domain outline, not an approved final table schema. Exact entities, keys, tenancy/location cardinality, and transaction contracts require a dedicated Inventory design. SaleUnit ownership is resolved by DM-118. Inventory must not depend on StoreOffer or StoreProduct for stock identity. Existing `commerce.Inventory` models are transitional and require a separately approved data-preserving migration.
 
 Constraints:
 - Unique(Store, ProductVariant) on StoreProduct.
