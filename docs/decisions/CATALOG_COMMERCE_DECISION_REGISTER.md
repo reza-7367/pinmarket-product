@@ -113,3 +113,15 @@ This register consolidates the Catalog/Commerce-relevant decisions from:
 - Technical-Baseline-English.md (Catalog/Commerce target architecture and engineering boundaries).
 
 The former root copies are removed from the working tree after this consolidation. Their prior versions remain recoverable from Git history.
+
+
+## DM-118 implementation-status reconciliation — 2026-12-05
+
+The earlier DM-118 summary above records the decision-time state and its then-pending verification gates. That pending wording is now superseded by the verified implementation evidence:
+
+- Catalog 0046/0047 own the canonical SaleUnit and its database identity guard.
+- Commerce 0003 and Measurement 0004 remove their former SaleUnit models with reverse restoration paths.
+- The focused populated-data PostgreSQL 18 migration test passed 1/1 in GitHub Actions run [47520868595](https://github.com/reza-7367/pinmarket-product/actions/runs/47520868595), tested commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a`.
+- The subsequent focused Catalog/Measurement/Commerce test batch passed 36/36, with Django system checks and migration dry-run successful, in run [47522263636](https://github.com/reza-7367/pinmarket-product/actions/runs/47522263636), tested commit `c91c92375db7d1fa320e9245cbe462b05b93f1d5`. The Full Catalog/Measurement regression step was intentionally skipped; this is not a Full Suite result.
+
+Therefore the SaleUnit populated-data migration proof and the focused ownership regression gate are CLOSED. Do not repeat them absent a relevant code/migration change or a concrete defect. See the current live checkpoint in `docs/status/CATALOG_IMPLEMENTATION_STATUS.md` and [SaleUnit ownership reconciliation](CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md).
