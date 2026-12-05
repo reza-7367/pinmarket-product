@@ -118,3 +118,18 @@ No change to `stores/`, `cart/`, or `orders/` is authorized.
 - DM-118 supersedes only the prior Commerce-owned SaleUnit assignment; it does not move CommercialPackage or other Commerce-owned commercial state into Catalog.
 
 **Binding outcome:** Catalog owns the canonical SaleUnit identity used by ProductVariant; Measurement owns generic units and conversions; Commerce and Inventory consume the same Catalog-owned unit contract without depending on each other.
+
+## 9. Implementation addendum — 2026-12-05
+
+The approved ownership decision has now been implemented in the active branch through Catalog migration 0047:
+
+- Catalog 0046 creates catalog.SaleUnit, copies the former Commerce SaleUnit rows with primary-key and MeasurementUnit-link verification, moves both ProductVariant foreign keys, and replaces the revision guard so it reads catalog_saleunit.
+- Commerce 0003 and Measurement 0004 remove their former SaleUnit models. Their reverse operations restore their respective rows from Catalog while preserving primary keys and MeasurementUnit associations.
+- Catalog 0047 restores the PostgreSQL trigger that prevents changing a SaleUnit's MeasurementUnit identity through direct SQL, complementing model-level validation.
+- Admin and test ownership references have been moved to Catalog. measurement/tests.py no longer imports or tests the removed Measurement SaleUnit model.
+
+**Observed local PostgreSQL evidence:** migrations through Catalog 0046, Commerce 0003, and Measurement 0004 are applied; the new table exists, old tables are absent, both Variant foreign keys target Catalog and are validated, and the revision trigger references catalog_saleunit rather than measurement_saleunit.
+
+**Still pending:** apply Catalog 0047 locally and verify its trigger; run focused PostgreSQL-backed Catalog and Measurement tests; demonstrate forward migration/data preservation from a populated pre-transfer database. The local database was fresh/empty, so it does not prove preservation of pre-existing production-like rows. No Full Suite or GitHub Actions run is claimed.
+
+See docs/status/CATALOG_IMPLEMENTATION_STATUS.md for the live verification ledger. This addendum does not change the binding ownership decision or authorize changes to Stores, Cart, Orders, or Inventory.
