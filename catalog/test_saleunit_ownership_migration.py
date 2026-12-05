@@ -1,0 +1,160 @@
+from decimal import Decimal
+
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase
+
+
+PRE_SALE_UNIT_OWNERSHIP = [
+    ("catalog", "0045_productvariant_commerce_saleunit"),
+    ("commerce", "0002_saleunit"),
+    ("measurement", "0003_base_unit_transition_guard"),
+]
+
+
+class SaleUnitOwnershipMigrationTests(TestCase):
+    """Prove that populated Commerce SaleUnit references survive ownership transfer."""
+
+    def test_forward_transfer_preserves_rows_and_variant_pins(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("The ownership migration's integrity guards require PostgreSQL.")
+
+        latest_targets = MigrationExecutor(connection).loader.graph.leaf_nodes()
+        database = connection.alias
+
+        try:
+            MigrationExecutor(connection).migrate(PRE_SALE_UNIT_OWNERSHIP)
+            old_apps = MigrationExecutor(connection).loader.project_state(
+                PRE_SALE_UNIT_OWNERSHIP
+            ).apps
+
+            MeasurementUnit = old_apps.get_model("measurement", "MeasurementUnit")
+            MeasurementSaleUnit = old_apps.get_model("measurement", "SaleUnit")
+            CommerceSaleUnit = old_apps.get_model("commerce", "SaleUnit")
+            Category = old_apps.get_model("catalog", "Category")
+            CategoryRevision = old_apps.get_model("catalog", "CategoryRevision")
+            Product = old_apps.get_model("catalog", "Product")
+            ProductRevision = old_apps.get_model("catalog", "ProductRevision")
+            ProductVariant = old_apps.get_model("catalog", "ProductVariant")
+            ProductVariantRevision = old_apps.get_model(
+                "catalog", "ProductVariantRevision"
+            )
+
+            # Include both active and inactive source rows in the copy assertion.
+            inactive_unit = MeasurementUnit.objects.using(database).get(code="mL")
+            inactive_sale_unit = CommerceSaleUnit.objects.using(database).get(
+                measurement_unit_id=inactive_unit.pk
+            )
+            CommerceSaleUnit.objects.using(database).filter(
+                pk=inactive_sale_unit.pk
+            ).update(is_active=False)
+
+            source_rows = list(
+                CommerceSaleUnit.objects.using(database)
+                .order_by("pk")
+                .values_list("pk", "measurement_unit_id", "is_active")
+            )
+            self.assertTrue(source_rows, "The historical Commerce SaleUnit source must be populated.")
+
+            unit = MeasurementUnit.objects.using(database).get(code="g")
+            measurement_sale_unit = MeasurementSaleUnit.objects.using(database).get(
+                measurement_unit_id=unit.pk
+            )
+            commerce_sale_unit = CommerceSaleUnit.objects.using(database).get(
+                measurement_unit_id=unit.pk
+            )
+            self.assertEqual(measurement_sale_unit.pk, commerce_sale_unit.pk)
+            self.assertIsNotNone(unit.current_published_revision_id)
+
+            category = Category.objects.using(database).create()
+            category_revision = CategoryRevision.objects.using(database).create(
+                category_id=category.pk,
+                revision_number=1,
+                name="SaleUnit migration test category",
+            )
+            product = Product.objects.using(database).create(category_id=category.pk)
+            product_revision = ProductRevision.objects.using(database).create(
+                product_id=product.pk,
+                category_revision_id=category_revision.pk,
+                revision_number=1,
+                name="SaleUnit migration test product",
+            )
+            variant = ProductVariant.objects.using(database).create(
+                product_id=product.pk,
+                sale_unit_id=commerce_sale_unit.pk,
+            )
+            variant_revision = ProductVariantRevision.objects.using(database).create(
+                product_variant_id=variant.pk,
+                product_revision_id=product_revision.pk,
+                sale_unit_id=measurement_sale_unit.pk,
+                sale_unit_revision_id=unit.current_published_revision_id,
+                sale_unit_revision_source="BACKFILLED_CURRENT_STATE",
+                revision_number=1,
+                minimum_quantity=Decimal("1"),
+                sale_increment=Decimal("1"),
+            )
+
+            variant_snapshot = (variant.pk, variant.sale_unit_id)
+            revision_snapshot = (
+                variant_revision.pk,
+                variant_revision.sale_unit_id,
+                variant_revision.sale_unit_revision_id,
+                variant_revision.sale_unit_revision_source,
+            )
+
+            MigrationExecutor(connection).migrate(latest_targets)
+            current_apps = MigrationExecutor(connection).loader.project_state(
+                latest_targets
+            ).apps
+            CatalogSaleUnit = current_apps.get_model("catalog", "SaleUnit")
+            CurrentProductVariant = current_apps.get_model("catalog", "ProductVariant")
+            CurrentVariantRevision = current_apps.get_model(
+                "catalog", "ProductVariantRevision"
+            )
+            MeasurementUnitRevision = current_apps.get_model(
+                "measurement", "MeasurementUnitRevision"
+            )
+
+            target_rows = list(
+                CatalogSaleUnit.objects.using(database)
+                .order_by("pk")
+                .values_list("pk", "measurement_unit_id", "is_active")
+            )
+            self.assertEqual(target_rows, source_rows)
+
+            migrated_variant = CurrentProductVariant.objects.using(database).get(
+                pk=variant_snapshot[0]
+            )
+            self.assertEqual(migrated_variant.sale_unit_id, variant_snapshot[1])
+            self.assertTrue(
+                CatalogSaleUnit.objects.using(database).filter(
+                    pk=migrated_variant.sale_unit_id
+                ).exists()
+            )
+
+            migrated_revision = CurrentVariantRevision.objects.using(database).get(
+                pk=revision_snapshot[0]
+            )
+            self.assertEqual(
+                (
+                    migrated_revision.pk,
+                    migrated_revision.sale_unit_id,
+                    migrated_revision.sale_unit_revision_id,
+                    migrated_revision.sale_unit_revision_source,
+                ),
+                revision_snapshot,
+            )
+            migrated_sale_unit = CatalogSaleUnit.objects.using(database).get(
+                pk=migrated_revision.sale_unit_id
+            )
+            pinned_revision = MeasurementUnitRevision.objects.using(database).get(
+                pk=migrated_revision.sale_unit_revision_id
+            )
+            self.assertEqual(
+                pinned_revision.measurement_unit_id,
+                migrated_sale_unit.measurement_unit_id,
+            )
+            self.assertEqual(pinned_revision.status, "PUBLISHED")
+        finally:
+            # Keep the test database at its original migration leaf even on assertion failure.
+            MigrationExecutor(connection).migrate(latest_targets)
