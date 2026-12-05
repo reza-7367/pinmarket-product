@@ -2068,3 +2068,18 @@ Read-only review of rows 9 and 10 in docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_CO
 - **Row 9 — CLOSED by structural proof.** `CatalogPublicationGroupMember.review_request` is OneToOne and each revision-target FK on ReviewRequest is conditionally unique; valid groups therefore cannot share request/revision lock rows. Group creation locks requests by PK. Publication locks members by PK, requests by PK, and revisions by model-priority/PK. Shared Category identities are locked by PK; Product-family identity chains use Product → Model → Variant and ascending PK. The existing reversed-member-order regression remains. No duplicate concurrency test is justified. This closure is specific to the opposite member-order inversion schedule, not the global FK/trigger wait graph.
 - **Row 10 — OPEN; test specification finalized.** Add three PostgreSQL independent-connection schedules against one PUBLISH request initially IN_REVIEW: (1) DECIDE wins then group creation waits and succeeds; (2) group creation wins, rejects IN_REVIEW, then DECIDE succeeds; (3) WITHDRAW wins then group creation waits and rejects WITHDRAWN. Assert exact request/decision/group/member state and paired Audit/Outbox events, matching event UUID and audit_event_id, no orphan/duplicate events, confirmed lock wait, and clean worker termination.
 - No service/model changes or tests were run in this documentation-only step. C8.1 remains OPEN/BLOCKING; C8.2 remains blocked. The next implementation scope is only the three missing row-10 PostgreSQL tests unless fresh evidence reveals a code defect.
+
+
+## C8.1 row-10 implementation checkpoint — 2026-12-05
+
+**Status: TESTS IMPLEMENTED; POSTGRESQL EXECUTION PENDING.**
+
+Added CatalogReviewPublicationRaceConcurrencyTests to catalog/test_review_workflow.py. The class contains the three specified independent-connection schedules: decision-first then group-create success; group-create-first rejection followed by decision success; and withdrawal-first followed by group-create rejection. It verifies actual PostgreSQL lock waiting through pg_stat_activity, final ReviewRequest/decision/group/member state, and exact paired Audit/Outbox event identity and linkage.
+
+No production code, service lock order, model, migration, SQL, event contract, role/grant, or workflow was changed. The source commit is 4695155f3e6341297f9fb00c4194acd488de6e79.
+
+**Tests have NOT been run.** The current session has no repository checkout with a PostgreSQL test runtime, and the connected GitHub tools do not provide workflow dispatch. The required next validation is the focused PostgreSQL test class only:
+
+python manage.py test catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests
+
+Do not claim row 10 closed until that command passes. Row 9 remains CLOSED by structural proof, limited to publication member-order inversion. C8.1 remains OPEN/BLOCKING because actual non-owner Runtime grants, signed verifier integration, global trigger/FK/unique-index wait graph, and remaining uncovered schedules are still open. C8.2 Category Transfer remains blocked.
