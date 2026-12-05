@@ -695,3 +695,20 @@ Read-only source review completed for lock-coverage rows 9 and 10:
 - **Next authorized design target:** implement only these three focused row-10 tests; do not alter production service lock order absent a reproduced defect. Run the smallest relevant PostgreSQL tests after implementation, not Full Suite.
 
 Evidence boundary: static review and test specification only. No source code, migrations, tests, SQL, or GitHub Actions were changed/run in this step. C8.1 remains OPEN/BLOCKING; actual non-owner Runtime grants, signed verifier integration, and global trigger/FK/unique-index wait graph remain gates. C8.2 Category Transfer remains blocked.
+
+
+---
+
+## 2026-12-05 — C8.1 row-10 PostgreSQL test implementation
+
+**Active stage: C8.1 — OPEN / BLOCKING. C8.2 Category Transfer remains blocked.**
+
+- **Implemented:** three PostgreSQL-only independent-connection tests in catalog/test_review_workflow.py (CatalogReviewPublicationRaceConcurrencyTests) for DECIDE-first/group-create-second, group-create-first/DECIDE-second, and WITHDRAW-first/group-create-second.
+- **Assertions:** actual lock wait observed through pg_stat_activity; exact final ReviewRequest/decision/group/member state; clean worker termination; one-to-one Audit/Outbox event identity and payload.audit_event_id linkage; no group-created event when group creation rejects.
+- **Files changed:** catalog/test_review_workflow.py only. No production service/model/migration/SQL/grant/event contract/workflow change.
+- **Source commit:** 4695155f3e6341297f9fb00c4194acd488de6e79.
+- **Tests:** NOT RUN. This session has no checked-out repository/PostgreSQL test runtime, and the available GitHub connection has no workflow-dispatch action. No test pass is claimed.
+- **Next action:** execute only python manage.py test catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests against PostgreSQL; inspect and fix only failures demonstrated by this focused run. Mark row 10 closed only after all three schedules pass.
+- **Current gates:** row 9 CLOSED by scoped structural proof; row 10 IMPLEMENTED / AWAITING POSTGRESQL EXECUTION. C8.1 remains OPEN/BLOCKING pending test evidence plus actual non-owner Runtime privilege proof, signed verifier integration, complete trigger/FK/unique-index wait graph, and remaining uncovered schedules. C8.2 remains blocked.
+
+No full suite, unrelated tests, migrations, SQL, or GitHub Actions workflow was run.
