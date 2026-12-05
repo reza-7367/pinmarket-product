@@ -709,7 +709,7 @@ Evidence boundary: static review and test specification only. No source code, mi
 - **Source commit:** 3bc0627820bf2815616d2fe8af434d7c4b63855f.
 - **Tests:** NOT RUN. This session has no checked-out repository/PostgreSQL test runtime, and the available GitHub connection has no workflow-dispatch action. No test pass is claimed.
 - **Next action:** execute only python manage.py test catalog.test_review_workflow.CatalogReviewPublicationRaceConcurrencyTests against PostgreSQL; inspect and fix only failures demonstrated by this focused run. Mark row 10 closed only after all three schedules pass.
-- **Current gates:** row 9 CLOSED by scoped structural proof; row 10 IMPLEMENTED / AWAITING POSTGRESQL EXECUTION. C8.1 remains OPEN/BLOCKING pending test evidence plus actual non-owner Runtime privilege proof, signed verifier integration, complete trigger/FK/unique-index wait graph, and remaining uncovered schedules. C8.2 remains blocked.
+- **Current gates:** rows 1, 3 and 9 CLOSED by scoped structural proofs; rows 2, 4, 5, 7, 8, 10 and 11 PASS for their specified service-level PostgreSQL schedules. C8.1 remains OPEN/BLOCKING pending rows 6 and 12 prerequisites, the global database-level FK/deferred/trigger/unique-index wait graph, direct-DML dispositions, signed verifier integration, and actual non-owner Runtime privilege proof. C8.2 remains blocked.
 
 No full suite, unrelated tests, migrations, SQL, or GitHub Actions workflow was run.
 
@@ -744,7 +744,7 @@ The three independent-connection review/publication race tests have now passed o
 
 Read-only source comparison closed lock-order schedule row 1 at the application-service level. Relationship revision creation and publication acquire endpoint revisions using the same `(typed level, identity PK, revision PK)` sort, then use the same Product → ProductModel → ProductVariant identity-chain helper and ascending PK order. Existing-relationship edits acquire the relationship identity after that shared prefix; new-relationship creation inserts a new identity only after the prefix and therefore adds no pre-existing aggregate lock. Preserve the existing endpoint-sort and relationship-edit/publication regressions; no duplicate test was added or run.
 
-**Scope limit:** this structural proof does not close FK key-share/deferred waits, trigger-acquired locks, unique-index conflicts, direct SQL, or the actual Runtime privilege boundary. C8.1 remains OPEN/BLOCKING; C8.2 remains blocked. Remaining partial/open schedules are rows 4, 5, 7, 8 and 11; rows 6 and 12 remain blocked by verifier/Runtime prerequisites.
+**Scope limit:** this structural proof does not close FK key-share/deferred waits, trigger-acquired locks, unique-index conflicts, direct SQL, or the actual Runtime privilege boundary. C8.1 remains OPEN/BLOCKING; C8.2 remains blocked. At the time of this row-1 review, rows 4, 5, 7, 8 and 11 were still awaiting their later focused PostgreSQL runs; those rows are now updated in the execution checkpoint below. Rows 6 and 12 remain blocked.
 
 **Next authorized action:** continue read-only reconciliation of row 4 (CategoryAttribute creation vs AttributeDefinition ENTITY Scope creation). Identify the exact shared rows and lock prefixes before authorizing a test or source change. No tests, workflows, SQL, migrations, or database operations were run for this review.
 
@@ -765,7 +765,7 @@ C8.1 remains OPEN / BLOCKING. Global database-level FK/deferred/trigger/unique-i
 
 ## C8.1 row-5 reconciliation — 2026-12-05
 
-**ProductRelationship edit vs ProductRelationship ENTITY Scope creation: PARTIAL / OPEN.**
+**ProductRelationship edit vs ProductRelationship ENTITY Scope creation: PASS —** the exact two-connection PostgreSQL race passed in Actions run #22 (1 test, 2.595s). See the current execution checkpoint below.
 
 Read-only source review at the active branch found:
 
@@ -776,28 +776,28 @@ Both paths acquire the shared ProductRelationship identity before final Assignme
 
 Adjacent tests exist: `test_existing_relationship_edit_locks_identities_before_assignments`, `test_relationship_entity_scope_grants_only_that_relationship`, `test_existing_scope_lookup_locks_scope_before_actor_assignment`, and edit-vs-publication coverage. No exact independent-connection race test for this pair was found. Therefore do not close row 5 or claim runtime validation; do not create duplicate structural tests. A focused PostgreSQL two-connection race test is the only proposed next validation, and requires explicit authorization. No tests or workflows were run.
 
-C8.1 remains OPEN / BLOCKING; global database-level waits and actual non-owner Runtime grants remain open; C8.2 remains blocked. **Next read-only target: row 7**, unless an earlier row in the current coverage matrix remains unreviewed or newly blocking.
+C8.1 remains OPEN / BLOCKING because global database-level waits and actual non-owner Runtime grants remain open; C8.2 remains blocked. The row-5 focused race was subsequently added and passed in Actions run #22; row 7 is documented below.
 
 
 ### 2026-12-05 — C8.1 row-7 Scope grant/revoke reconciliation
 
-Row 7 remains **PARTIAL / OPEN**. The current services share a Scope-before-Assignment lock prefix for existing-Scope lookup, grant and revoke. Existing PostgreSQL coverage proves lookup waits behind a grant-held Scope; separate revoke tests cover Assignment ordering. The exact revoke-wins race—revoking the lookup actor's `catalog.permission_manage` Assignment while an existing-Scope lookup waits—has not been tested. The focused test specification and source analysis are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md` and `docs/design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md`.
+Row 7 is **PASS**: the exact revoke-wins/existing-Scope-lookup race passed in Actions run #24 (1 test, 1.211s). The lookup waited on the existing Scope row, then rejected with `PermissionDenied` after the management Assignment was revoked. See the current execution checkpoint below.
 
-No application or test code changed and no test/workflow was run for this read-only review. The current session has no checked-out PostgreSQL runtime or workflow-dispatch action. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. Next source-review target: row 8 (concurrent same-target Scope creation with authority revocation racing the unique-target loser), without duplicating row-7 coverage.
+At the time of the row-7 source-only review no test had run; the exact race was subsequently implemented and passed in Actions run #24. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. Row 8's combined race was then added and passed in Actions run #25.
 
 
 ### 2026-12-05 — C8.1 row-8 concurrent Scope creation / authority revocation
 
-Row 8 remains **PARTIAL / OPEN**. The branch already has separate PostgreSQL tests for two valid administrators concurrently creating one CATEGORY Scope and for direct concurrent inserts losing at the unique index. The service path actually serializes first on the target Category identity; a losing service caller that finds the winner's Scope must then recheck its own management authority. The combined case—revoking that loser's authority while it waits, then proving it is denied instead of receiving the winner's Scope—has no exact test yet. The test specification and source findings are recorded in the lock-order coverage report and reconciliation plan.
+Row 8 is **PASS**: the exact two-actor Scope-creation race with authority revocation of the waiting loser passed in Actions run #25 (1 test, 2.069s). The loser waited on the target Category identity and was denied after revocation; exactly one Scope and creation event remained. See the current execution checkpoint below.
 
-No application/test code changed and no test/workflow was run for this read-only review. The current session has no checked-out PostgreSQL runtime or workflow-dispatch action. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. The next source-review target is row 11 (media attach/remove vs rights review and Asset/Derivative/Usage overlap); preserve row-7 and row-8 focused race requirements without duplicating generic lock-order tests.
+At the time of the row-8 source-only review no test had run; the exact combined race was subsequently implemented and passed in Actions run #25. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. Row 11's two valid media races were then added and passed in Actions run #28.
 
 
 ### 2026-12-05 — C8.1 row-11 media Asset/Derivative/Usage reconciliation
 
-Row 11 remains **PARTIAL / OPEN**. Existing PostgreSQL coverage already tests media Usage removal vs publication; preserve it. Source review found attach and rights review both acquire `catalog.media_manage` authority before the shared MediaAsset row, and attach then locks the immutable derivative. Rights review only accepts QUARANTINED/PENDING assets, while Usage removal applies to assets that were previously READY/APPROVED, so a successful same-Asset rights-review/removal race is not a valid service schedule. The missing schedule is rights review vs attach of the same quarantined Asset/Derivative in both lock-winner orders. The exact two-connection test specification is recorded in the lock-order coverage report and reconciliation plan.
+Row 11 is **PASS**: both valid same-Asset rights-review-vs-attach lock-winner orders passed in Actions run #28 (2 tests, 7.370s). See the current execution checkpoint below; the existing removal-vs-publication test remains preserved.
 
-No application/test code changed and no test/workflow was run for this read-only review. The current session has no checked-out PostgreSQL runtime or workflow-dispatch action. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked. Remaining application-level focused tests include the row-7 revoke-vs-existing-Scope lookup, row-8 revoke-vs-concurrent-Scope-creation loser, and row-11 rights-review-vs-attach schedules. Rows 6 and 12 remain blocked by Category Transfer/verifier/Runtime prerequisites.
+At the time of the row-11 source-only review no test had run; both valid rights-review-vs-attach interleavings were subsequently implemented and passed in Actions run #28. The row-7 and row-8 races also passed in runs #24 and #25. Rows 6 and 12 remain blocked by Category Transfer/verifier/Runtime prerequisites.
 
 
 ### 2026-12-05 — C8.1 VariantPackage schedule rows 2 and 3
@@ -816,7 +816,7 @@ The owner has already delegated risk-based test selection and execution to ChatG
 
 No PostgreSQL test runtime or GitHub Actions workflow-dispatch action is available in this session. Therefore no test or workflow was run, and no execution result is claimed. The next executable batch, when a PostgreSQL runtime is available, is the exact row-2 method, followed by the existing row-4 method and then the specifically missing row-5/7/8/11 races according to the coverage matrix. Do not run a Full Suite merely to refresh documentation.
 
-C8.1 remains OPEN / BLOCKING; row 2 and row 4 execution evidence is still pending, row 5/7/8/11 remain partial/open, row 6 and row 12 remain blocked by their documented prerequisites, and the global database-level lock graph plus actual non-owner Runtime privilege proof remain unresolved. C8.2 remains blocked.
+C8.1 remains OPEN / BLOCKING; rows 2, 4, 5, 7, 8 and 11 now have focused PostgreSQL execution evidence. Rows 6 and 12 remain blocked by their documented prerequisites, and the global database-level lock graph plus actual non-owner Runtime privilege proof remain unresolved. C8.2 remains blocked.
 
 
 ## 2026-12-05 — GitHub Actions focused PostgreSQL execution checkpoint
@@ -830,6 +830,28 @@ Focused results, both on PostgreSQL 18.6 / PostGIS 3.6.4:
 - Django system checks and `makemigrations --check --dry-run` passed in both runs. The only reported warning was the existing non-fatal `gis.W001` warning because the runner has GDAL 3.8.4; the workflow's PostGIS 3.6.4 requirement was met.
 - Full Catalog/Measurement regression was intentionally skipped. No broad suite was run.
 
-**Updated C8.1 disposition:** rows 2 and 4 now have current focused PostgreSQL execution evidence. C8.1 nevertheless remains **OPEN / BLOCKING**: rows 5, 7, 8, and 11 remain partial/open; rows 6 and 12 remain blocked by their documented prerequisites; the global database-level FK/key-share/deferred/trigger/unique-index wait graph and actual non-owner Runtime effective-grant proof remain unresolved. C8.2 remains blocked.
+**Updated C8.1 disposition:** rows 2, 4, 5, 7, 8 and 11 now have focused PostgreSQL execution evidence. Rows 1, 3 and 9 remain closed by scoped structural proofs; row 10 remains covered by its three passing PostgreSQL schedules. C8.1 nevertheless remains **OPEN / BLOCKING**: rows 6 and 12 are blocked by their documented prerequisites; the global database-level FK/key-share/deferred/trigger/unique-index wait graph, direct-DML dispositions, signed verifier integration and actual non-owner Runtime effective-grant proof remain unresolved. C8.2 remains blocked.
 
 For future focused runs, change the test label(s) in `.github/catalog-test-trigger.txt` and push that change to a branch matching `catalog-test-run/**`. The workflow reads the label(s) from that file and executes only those tests. Do not use this trigger to run a Full Suite.
+
+
+
+## 2026-12-05 — C8.1 focused PostgreSQL execution checkpoint (latest)
+
+The Catalog PostgreSQL workflow now supports controlled push-triggered execution on `catalog-test-run/**`, filtered to changes in `.github/catalog-test-trigger.txt`. Test labels are read one per line; the parsing issue found in the first trial was corrected. The original manual `workflow_dispatch` interface remains available.
+
+**Validated on PostgreSQL 18.6 / PostGIS 3.6.4:**
+
+| C8.1 row | Focused result | GitHub Actions |
+|---|---:|---|
+| 2 — VariantPackage creation vs Product-family publication | 1 test PASS, 2.435s | https://github.com/reza-7367/pinmarket-product/actions/runs/47551834691 |
+| 4 — CategoryAttribute vs AttributeDefinition ENTITY Scope | 1 test PASS, 2.106s | https://github.com/reza-7367/pinmarket-product/actions/runs/47551964479 |
+| 5 — ProductRelationship edit vs its ENTITY Scope | 1 test PASS, 2.595s | https://github.com/reza-7367/pinmarket-product/actions/runs/47552804587 |
+| 7 — revoke management authority vs existing-Scope lookup | 1 test PASS, 1.211s | https://github.com/reza-7367/pinmarket-product/actions/runs/47552891935 |
+| 8 — concurrent Scope creation vs revocation of the loser | 1 test PASS, 2.069s | https://github.com/reza-7367/pinmarket-product/actions/runs/47553033469 |
+| 10 — same-ReviewRequest publication races | 3 tests PASS, 3.608s | https://github.com/reza-7367/pinmarket-product/actions/runs/47545642030 |
+| 11 — media rights review vs attach, both lock-winner orders | 2 tests PASS, 7.370s | https://github.com/reza-7367/pinmarket-product/actions/runs/47553411070 |
+
+Django system checks and `makemigrations --check --dry-run` passed in these focused runs. The only warning was non-fatal `gis.W001` due to runner GDAL 3.8.4. Full Catalog/Measurement regression was intentionally skipped; no Full Suite was run. The four newly added race tests are integrated into the active branch.
+
+**C8.1 remains OPEN / BLOCKING.** Rows 6 and 12 remain blocked by their prerequisites. The global database-level FK/key-share/deferred/trigger/unique-index wait graph, direct-DML dispositions, signed verifier integration and actual non-owner Runtime effective-grant proof are not yet closed. C8.2 remains blocked. Next work should address the remaining database/Runtime gates, not repeat the passed service-level schedules.
