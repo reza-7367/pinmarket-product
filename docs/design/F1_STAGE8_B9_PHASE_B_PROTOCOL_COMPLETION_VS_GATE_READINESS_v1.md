@@ -253,14 +253,16 @@ Before B9 closure, isolated tests must prove:
 4. RESTORE_EVIDENCE_VERIFIED alone does not issue or consume readiness.
 5. Readiness authorization binds exact target, restore generation/marker, candidate release, authority/gate generation, trust epoch/manifest sequence, latest head and evidence digest.
 6. Missing/changed binding, stale trust/head, changed release or changed restore target rejects issuance/consumption.
-7. One-time authorization can be consumed once; replay, changed target or stale generation is rejected.
-8. Lost issuance and consumption responses reconcile by original IDs; unknown state remains fail-closed.
-9. New revocation, head/trust transition, restore, fencing anomaly or policy change invalidates prior readiness and closes admission.
-10. Product DB restore cannot recreate a prior READY/ADMISSION_AUTHORIZED state.
-11. Direct database-function invocation and every other execution path enforce the same consumed authorization and gate generation.
-12. READY does not admit traffic before consumption; ADMISSION_AUTHORIZED is limited to the exact bound target/generation.
-13. Phase J rollout approval and Feature Flag remain separate; no protocol or readiness test enables the Feature Flag.
-14. Audit records issuance, consumption, invalidation and all exact bindings without exposing secrets or sensitive payloads.
+7. Readiness authorization is reserved once for one immutable activation_id; replay, changed semantics, changed target or stale generation is rejected.
+8. The receipt-driven cross-domain sequence (reservation, DB projection preparation, external consumption/lease issuance, DB lease activation, external ingress enablement) survives crash/retry at every boundary without a partial state admitting traffic.
+9. Lost responses at every step reconcile by the original immutable IDs; unknown state remains fail-closed and retries never create a second activation.
+10. New revocation, head/trust transition, restore, target change, fencing anomaly or policy change invalidates prior readiness and closes admission.
+11. Product DB restore cannot recreate a prior READY/ACTIVATION_PENDING/LEASE_ISSUED/ADMISSION_AUTHORIZED state or roll back the externally authoritative Gate generation.
+12. A stale but correctly signed lease presented to a restored/old database target is rejected because the execution boundary proves the exact live target and current non-restored Gate trust/generation; a target identifier copied in the DB backup is insufficient.
+13. Direct database-function invocation and every other execution path enforce the same consumed authorization, active lease and gate generation; application Runtime cannot invoke the Gate-only execution capability.
+14. READY, ACTIVATION_PENDING and LEASE_ISSUED do not admit traffic; ADMISSION_AUTHORIZED is limited to the exact bound target/generation and requires a DB activation receipt before external ingress enablement.
+15. Phase J rollout approval and Feature Flag remain separate; no protocol or readiness test enables the Feature Flag.
+16. Audit records reservation, projection preparation, consumption, lease issuance, DB activation, ingress enablement, invalidation and all exact bindings without exposing secrets or sensitive payloads.
 
 ## 10. PB-07 closure criteria
 
@@ -268,9 +270,11 @@ PB-07 can be considered design-complete only after independent review confirms:
 
 - protocol completion, local projection, restore evidence, readiness issuance, readiness consumption and rollout approval are separate states/evidence;
 - readiness authorization fields bind every target, restore, release, authority, trust, head, Witness and evidence identity required by PB-01/PB-04/PB-05;
-- one-time issuance/consumption, durable lookup, lost-response reconciliation and replay rejection are explicit;
+- one-time authorization reservation/consumption, durable lookup, lost-response reconciliation and replay rejection are explicit;
+- the cross-domain activation sequence is receipt-driven and cannot imply distributed atomicity;
+- Gate lease identity, trust bootstrap, target binding and restore-safe anti-rollback are independently verifiable;
 - every invalidation trigger closes admission and prevents reuse of old authorization;
-- READY cannot be confused with consumed admission authorization;
+- READY, ACTIVATION_PENDING, LEASE_ISSUED and ADMISSION_AUTHORIZED are distinct; external ingress remains closed until a DB activation receipt is verified;
 - direct database-function callers are included in the authoritative enforcement boundary;
 - Feature Flag and Phase J rollout remain independent;
 - acceptance tests map to the contract and independent review confirms no conflict with DM-108/109/110/113/114/116.
