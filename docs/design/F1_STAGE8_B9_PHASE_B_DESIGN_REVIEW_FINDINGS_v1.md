@@ -67,6 +67,8 @@ The Phase B design correctly preserves Root and ERA separation but does not prov
 
 **Required Phase B closure:** define logical ceremony records, verification inputs/outputs, state transitions and fail-closed results, while leaving threshold technology, algorithms, physical custody and named people as later qualification gates.
 
+**Design work started:** `F1_STAGE8_B9_PHASE_B_ROOT_ERA_TRUST_TRANSITION_INTERFACES_v1.md` now decomposes bootstrap evidence, dual-channel Root/ERA fingerprint confirmation, quorum/observer and no-overlap evidence, manifest fields and verification, routine Root/key rotation, ERA-authorized emergency re-anchoring, atomic trust-store transitions, retry/unknown-outcome behavior and permanent ERA-loss handling. It remains a provider-neutral draft pending independent reconciliation against DM-109/DM-114; PB-03 is NOT closed.
+
 ### PB-04 — Registry continuity and disaster-recovery contract is too thin
 
 **Source contracts:** DM-111 and DM-112 (as consolidated in DM-116); DM-113 §§6, 10.4–10.5; DM-115 §§4–6.
