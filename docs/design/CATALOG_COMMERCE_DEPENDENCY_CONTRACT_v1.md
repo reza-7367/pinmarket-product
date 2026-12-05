@@ -2,12 +2,12 @@
 
 **Repository:** `reza-7367/pinmarket-product`  
 **Branch:** `feature/f1-provisioning-installer`  
-**Status:** Approved technical boundary, amended by owner-approved DM-117  
+**Status:** Approved technical boundary, amended by owner-approved DM-117 and DM-118  
 **Date:** 2026-12-02
 
 ## 1. Purpose
 
-This document defines the dependency direction and cross-boundary contracts between Catalog, Commerce, Inventory, Measurement, Media infrastructure, Store, Cart, and Orders. The Inventory ownership provisions below are amended by DM-117 (2026-12-05).
+This document defines the dependency direction and cross-boundary contracts between Catalog, Commerce, Inventory, Measurement, Media infrastructure, Store, Cart, and Orders. The Inventory ownership provisions below are amended by DM-117 (2026-12-05); SaleUnit ownership and dependency direction are amended by DM-118 (2026-12-05).
 
 It is intentionally narrower than the broader migration plan and schema blueprint. DM-117 is the later owner-approved authority for Inventory ownership and supersedes conflicting statements in this document.
 
@@ -155,22 +155,20 @@ The contract must provide:
 
 Commerce must not depend on Catalog draft/pending revisions for customer-facing purchasing.
 
-## 6. SaleUnit contract
+## 6. SaleUnit contract — amended by DM-118
 
-SaleUnit is Commerce-owned.
-
-The current `measurement.SaleUnit` implementation is therefore transitional implementation state, not the target ownership boundary.
+SaleUnit is Catalog-owned. The target model is `catalog.SaleUnit`; both ProductVariant and ProductVariantRevision reference this canonical identity. Measurement owns generic MeasurementUnit and MeasurementUnitRevision definitions. The current `commerce.SaleUnit` model is transitional.
 
 Migration requirements:
 
-1. Do not duplicate SaleUnit.
-2. Do not move the entire `measurement/` app into Catalog.
-3. Introduce Commerce before relocating SaleUnit ownership.
-4. Preserve one SaleUnit per ProductVariant.
-5. Enforce SaleUnit dimension compatibility.
-6. Preserve the approved Decimal(18,6) quantity precision/increment contract.
-7. Update Catalog and Commerce references atomically during the ownership migration.
-8. Remove the obsolete ownership location only after references, migrations, tests, and data verification are complete.
+1. Do not duplicate SaleUnit or Measurement registries.
+2. Preserve existing SaleUnit primary keys and the one-to-one MeasurementUnit relation.
+3. Update ProductVariant and ProductVariantRevision references coherently to `catalog.SaleUnit`.
+4. Preserve exact MeasurementUnitRevision pins and the Decimal(18,6) quantity precision/increment contract.
+5. Correct the stale `ProductVariantRevision.sale_unit -> measurement.SaleUnit` source reference; the Measurement SaleUnit model was removed by migration 0004.
+6. Remove `commerce.SaleUnit` only after all references, migrations, tests, and data-preservation checks pass.
+
+See [DM-118](../decisions/DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md) and the [SaleUnit reconciliation](../decisions/CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md).
 
 ## 7. Measurement boundary
 
@@ -209,7 +207,7 @@ It does not:
 - redefine VariantPackage;
 - own Inventory.
 
-Inventory remains shared at StoreProduct and is expressed in the Variant's SaleUnit.
+Inventory stock identity is based on the stock-holding context/location and canonical ProductVariant; quantity is expressed in the Catalog-owned Variant SaleUnit. Offers may consume shared stock only through the Inventory contract.
 
 ## 9. StoreProduct and StoreOffer contract
 
@@ -227,7 +225,7 @@ Multiple offers may share one StoreProduct; they may consume the same underlying
 
 Catalog revisions must not silently overwrite Store-specific commercial fields.
 
-## 9A. Shared retail and wholesale Commerce requirement
+## 9. Shared retail and wholesale Commerce requirement
 
 **Owner-confirmed product requirement (2026-12-05):** Retail stores selling to end customers and wholesalers selling to stores must use the same Catalog, Commerce, and Inventory domains. They are two commercial markets within one Commerce bounded context, not separate copies of the three apps and not separate microservices.
 
@@ -346,7 +344,7 @@ Introduce/complete the Commerce-owned models/contracts for:
 - CommercialPackage;
 - commercial offer and package rules.
 
-SaleUnit ownership is unchanged by DM-117 and remains a dependency to reconcile before Inventory implementation.
+SaleUnit ownership is resolved by DM-118: Catalog owns the canonical Variant SaleUnit. The data-preserving code migration remains a prerequisite before Inventory schema/API implementation.
 
 Use explicit dependencies on existing Catalog and Measurement infrastructure.
 
