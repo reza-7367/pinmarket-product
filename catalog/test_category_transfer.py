@@ -244,20 +244,21 @@ class CategoryTransferAssignmentTriggerLockOrderTests(TransactionTestCase):
         target.refresh_from_db()
         self.product = create_product(category_id=source.pk, actor=self.editor)
 
-        with catalog_scope_write():
-            source_scope = CatalogScope.objects.create(
-                scope_type=CatalogScopeType.CATEGORY, category=source,
-            )
-            target_scope = CatalogScope.objects.create(
-                scope_type=CatalogScopeType.CATEGORY, category=target,
-            )
-        with catalog_assignment_write():
-            source_admin = CatalogRoleAssignment.objects.create(
-                user=self.reviewer, role=CatalogRole.ADMIN, scope=source_scope,
-            )
-            target_admin = CatalogRoleAssignment.objects.create(
-                user=self.publisher, role=CatalogRole.ADMIN, scope=target_scope,
-            )
+        with transaction.atomic():
+            with catalog_scope_write():
+                source_scope = CatalogScope.objects.create(
+                    scope_type=CatalogScopeType.CATEGORY, category=source,
+                )
+                target_scope = CatalogScope.objects.create(
+                    scope_type=CatalogScopeType.CATEGORY, category=target,
+                )
+            with catalog_assignment_write():
+                source_admin = CatalogRoleAssignment.objects.create(
+                    user=self.reviewer, role=CatalogRole.ADMIN, scope=source_scope,
+                )
+                target_admin = CatalogRoleAssignment.objects.create(
+                    user=self.publisher, role=CatalogRole.ADMIN, scope=target_scope,
+                )
 
         self.transfer = ProductCategoryTransfer.objects.create(
             product=self.product,
