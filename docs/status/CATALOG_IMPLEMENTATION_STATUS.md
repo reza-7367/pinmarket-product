@@ -2100,3 +2100,18 @@ The tests use independent PostgreSQL connections, verify the competing SQL state
 **Scope boundary:** the Full Catalog/Measurement regression step was skipped; no Full Suite was run. Row 10 is closed only for these three specified same-ReviewRequest schedules. Row 9 remains closed by its scoped structural proof. C8.1 is not accepted: rows 1, 4, 5, 7, 8 and 11 remain partial/open; row 6 and row 12 remain blocked by Category Transfer/verifier/Runtime prerequisites; the global database-level FK/deferred/trigger/unique-index wait graph and actual non-owner Runtime effective-grant proof remain open. C8.2 Category Transfer remains blocked.
 
 No production service, model, migration, SQL, role/grant, key/secret, database, deployment, or Feature Flag change was made for this verification. No new tests or workflows were run while updating this status document.
+
+## C8.1 row-1 endpoint revision lock-order reconciliation — 2026-12-05
+
+**Status update: row 1 CLOSED by application-service lock-prefix structural proof. C8.1 remains OPEN / BLOCKING.**
+
+Read-only source comparison of `catalog/services/relationships.py`, `catalog/services/publication.py`, and `catalog/services/lifecycle.py` establishes:
+
+- Relationship revision creation and publication acquire endpoint revision locks in the same `(typed level, identity PK, revision PK)` order. The relationship `_ENDPOINTS` names and publication `endpoint_specs` keys are aligned (`product`, `product_model`, `product_variant`).
+- Both paths then acquire Product-family identities through the same `require_identity_set_effectively_active()` / `lock_identity_set()` helper, in Product → ProductModel → ProductVariant order and ascending PK, including ancestors.
+- Existing-relationship edits acquire the relationship identity after the shared endpoint revision/identity prefix; publication acquires the relationship owner after the same prefix. New-relationship creation has no pre-existing relationship identity to lock and inserts it only after the shared prefix.
+- Publication's additional group/member/request and target relationship-revision locks are not acquired by relationship creation and do not add a reverse shared-row edge for this schedule.
+
+Preserve `catalog/test_relationships.py::test_endpoint_revision_locks_match_publication_identity_order` and `catalog/test_relationships.py::test_relationship_edit_and_publication_do_not_invert_revision_identity_assignment`. No additional new-relationship race test is justified on the current service lock graph absent a changed contract or reproduced defect.
+
+**Evidence boundary:** this is a source-level application-service proof, not a fresh test result and not a database-wide proof. FK key-share/deferred checks, trigger-acquired locks, unique-index waits, direct SQL and actual Runtime privileges remain in C8.1's global database/privilege gate. No tests, SQL, migrations, or workflows were run for this review.
