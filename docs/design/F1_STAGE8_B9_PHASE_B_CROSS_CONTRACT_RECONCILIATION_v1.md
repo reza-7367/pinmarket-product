@@ -3,7 +3,7 @@
 **Review date:** 2026-12-05  
 **Branch:** feature/f1-provisioning-installer  
 **Review type:** Architecture-lead internal consistency review of the Phase B draft set.  
-**Disposition:** **CONSISTENT DRAFT SET — NOT INDEPENDENTLY APPROVED; PHASE B NOT CLOSED.**  
+**Disposition:** **DRAFT SET HAS BLOCKING PB-01/PB-03/PB-07 GAPS — NOT INDEPENDENTLY APPROVED; PHASE B NOT CLOSED.**  
 **B9 status:** OPEN.  
 **Feature flag:** CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0 — MUST remain OFF.
 
@@ -25,7 +25,7 @@ This is an internal architecture-lead review, not the independent security/desig
 | PB-06 | F1_STAGE8_B9_PHASE_B_PRODUCT_COMMAND_AND_SIGNER_INTERFACES_v1.md | command_id, actor/operation scope, replay/authz, concurrency, signer request/custody/revocation | Proposed; independent reconciliation pending |
 | PB-07 | F1_STAGE8_B9_PHASE_B_PROTOCOL_COMPLETION_VS_GATE_READINESS_v1.md | Protocol COMPLETE versus restore evidence, one-time readiness, consumption, invalidation and rollout | Proposed; independent reconciliation pending |
 
-The consolidated Phase B design links all seven supplements. The design-review findings register records design work for each PB item and retains every closure checkbox as OPEN.
+The consolidated Phase B design links all seven supplements. The design-review findings register records design work for each PB item and retains every closure checkbox as OPEN. The PB-01 candidate received a further adversarial review in `F1_STAGE8_B9_PHASE_B_PB01_ADMISSION_FENCE_ADVERSARIAL_REVIEW_v1.md`; it identified six blocking gaps involving restore-safe target identity, cross-domain activation, Gate lease trust, lease scope/replay, DB control privileges and L0 failure/lock behavior.
 
 ## 3. Cross-contract invariants checked
 
@@ -95,31 +95,34 @@ Read-only inspection of the current branch establishes the following facts:
 - The P3 `revoke_catalog_role` path locks the target Scope first, then authority candidates plus target Assignment in one ascending-primary-key statement, re-selects authority from the locked rows and performs the one-way revoke. The existing `RevokeCatalogRoleLockOrderTests` uses two Django transaction threads to prove the old assignment-order deadlock is avoided.
 - That P3 test does not invoke `consume_signed_command`, does not race with an external Gate close, and does not prove direct database-function admission is fenced. The current `consume_signed_command` SQL body and manifest contain no B9 Gate/readiness/fencing check.
 
-**Architecture consequence:** the direct Runtime call path is now identified precisely, but Gate enforcement is not implemented or specified at that SQL execution boundary. Any later gate design must define how a current external gate generation is checked/consumed for every invocation, how all in-flight invocations are enumerated/fenced, and where the admission resource sits relative to L1–L6 and P3's Scope/Assignment locks. A stale Product-DB projection or application-only boolean cannot satisfy this. No mechanism/provider is selected here.
+**Architecture consequence:** the direct Runtime call path is now identified precisely, and PB-01 proposes an L0/lease candidate, but Gate enforcement is not implemented. The adversarial review establishes that the candidate is not yet a complete fence: the database still lacks a defined proof of exact live target identity after restore, the Gate lease trust pin lacks an independently defined anti-rollback bootstrap, and external Gate consumption cannot be treated as atomic with local PostgreSQL projection activation. PB-07 now sketches a receipt-driven multi-step activation sequence, but it remains a candidate requiring independent validation. No mechanism/provider is selected here.
 
 ## 5. Remaining blocking design dependencies
 
 The following items remain unresolved and must not be hidden by the completed draft documents:
 
-1. **Gate-boundary and DB identity review:** independently validate the PB-01 two-layer candidate: no Runtime database bypass, fail-closed external ingress, authenticated generation-bound GateAdmissionLease supplied through a database-verifiable interface (not a mutable GUC), local projection anti-rollback/reconciliation and exact transaction drain proof. Explicitly resolve the current `pinmarket_runtime` EXECUTE grant and the versioned function interface needed to authenticate a GateAdmissionLease. PB-01 recommends, but does not approve, a Gate-only DB identity with EXECUTE on the versioned entry point while the application Runtime identity cannot invoke it; this amends the Stage 5 privilege contract and requires separate authorization. The current two-argument SQL function does not yet implement the Gate check.
-2. **P3 concurrency/lock-order reconciliation:** validate the proposed L0 admission barrier before Stage 5 L1–L6, ensure no code path acquires L0 after domain locks, and prove no cycle with P3 Scope/Assignment ordering. A real PostgreSQL test must race direct `consume_signed_command`, Gate close and `revoke_catalog_role`.
-3. **Gate trust/bootstrap:** define and independently pin the GateAdmissionLease authenticator without reusing Product, Root, ERA or Authority Snapshot-Signing key purposes; reconcile this trust reference with PB-03.
-4. **Independent review:** a reviewer independent of this drafting pass must reconcile PB-01…PB-07 against DM-108…DM-115, B5/B8 and DM-116, record findings and approve closure or return specific corrections.
-5. **Implementation qualification remains later:** even after Phase B design closure, Phase C provider/failure-domain qualification and later implementation/isolated acceptance gates require separate authorization.
+1. **Restore-safe target identity and anti-rollback:** prove the DB execution boundary is bound to the exact live target through identity/attestation that is not copied or rolled back with Product DB backups. A target ID or Gate projection stored only in the restored DB is insufficient; a stale signed lease must fail on an old/restored target.
+2. **Cross-domain readiness activation:** reconcile PB-07's receipt-driven sequence across external authorization reservation/consumption, DB projection preparation, lease issuance, DB lease activation and external ingress enablement. No distributed atomic commit may be implied; unknown outcomes and partial completion must remain closed.
+3. **Gate lease trust/bootstrap:** define a dedicated GateAdmissionLease signing purpose, independently pinned public verification material, separate custody/controller boundary, rotation/revocation and restore-safe monotonic trust state. It must not reuse Product, Root, ERA or Authority Snapshot-Signing keys.
+4. **Lease scope and DB control privileges:** define reusable generation-scoped versus per-command/session semantics, replay/expiry/concurrency and unique admission identities; define separate least-privilege execution and Gate-control DB capabilities. Resolve the current `pinmarket_runtime` EXECUTE grant and versioned function interface. The Gate-only identity recommendation is not approved and any Stage 5 privilege/interface amendment requires separate authorization.
+5. **P3 concurrency/lock-order reconciliation:** validate L0 before Stage 5 L1–L6, ensure no code path acquires L0 after domain locks, and prove no cycle with P3 Scope/Assignment ordering. A real PostgreSQL test must race direct signed-command execution, Gate close, `revoke_catalog_role`, stale-lease replay and restore/old-target access.
+6. **L0 failure contract:** define ingress denial before exclusive close, complete transaction drain, lock namespace, connection/transaction pooling, cancellation, backend loss, prepared transactions and failover semantics.
+7. **Independent review:** a reviewer independent of this drafting pass must reconcile PB-01…PB-07 against DM-108…DM-115, B5/B8 and DM-116, record findings and approve closure or return specific corrections.
+8. **Implementation qualification remains later:** even after Phase B design closure, Phase C provider/failure-domain qualification and later implementation/isolated acceptance gates require separate authorization.
 
-The earlier Installer workflow's Django test job stopped at the existing five Commerce models.E034 system-check errors before the P3 `RevokeCatalogRoleLockOrderTests` were reached. This is not evidence that P3 failed. The direct execution-boundary design dependency therefore remains unresolved and untested; do not claim otherwise.
+The final outcome of workflow run 47522263635 is now confirmed: Synthetic Installer job PASSED; Installer against the REAL Django-migrated schema PASSED (Phases 1–4); Django tests job FAILED at `python manage.py check` because five existing Commerce models.E034 index names exceed Django's 30-character limit. The command invoking `RevokeCatalogRoleLockOrderTests` and signed Product-create tests was printed in the shell step but was never reached because `manage.py check` exited first. Therefore P3 tests were not executed in this run; this is not evidence that P3 failed. No Commerce index or workflow change is authorized here.
 
 ## 6. Test and change scope for this review
 
 - This review and PB-03…PB-07 additions are documentation-only.
 - No code, SQL, schema, migration, role/grant, key/secret, provider, infrastructure, restore, D4, deployment or Feature Flag change was made.
 - No GitHub Actions workflow was dispatched for these documentation changes.
-- The previous workflow run 47522263635 was inspected separately; its three Job outcomes are recorded in the conversation, not represented as new test evidence for this document batch.
+- Workflow run 47522263635 was inspected: Synthetic Installer and Real Django-migrated Schema jobs passed; the Django job stopped before tests at five existing Commerce models.E034 errors. No workflow was dispatched for this document batch.
 
 ## 7. Closure decision
 
 **Phase B remains NOT CLOSED. B9 remains OPEN.**
 
-The current draft set is internally aligned on the shared ordering, trust/quorum separation, Registry/Witness continuity, local projection, Product signer boundary and readiness/rollout separation. It is ready for one independent cross-contract review focused on the four blocking dependencies in Section 4. Do not repeat the same broad review unless a source contract or draft changes materially; resolve specific findings against this review record.
+The draft set preserves the approved shared ordering, trust/quorum separation, Registry/Witness continuity, local projection, Product signer boundary and readiness/rollout separation, but PB-01's admission candidate is not yet complete. The six AR-01…AR-06 findings in the adversarial review, plus the PB-03 Gate lease trust and PB-07 activation dependencies, must be resolved before an independent cross-contract review can close Phase B. Do not repeat the broad review; resolve each named blocker against this record.
 
 CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0 MUST remain OFF.
