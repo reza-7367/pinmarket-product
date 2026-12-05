@@ -235,6 +235,19 @@ The test must also prove the application `pinmarket_runtime` identity cannot byp
 
 The GateAdmissionLease authenticator and its trust bootstrap must be independently verifiable and must not reuse Product command, Root, ERA or Authority Snapshot-Signing private keys. Its exact trust relationship with PB-03, canonical format, cryptographic suite, controller/proxy technology, DB projection schema and control identity remain Phase B review / later Phase C qualification items. No code, schema, role/grant, key, provider or infrastructure change is authorized.
 
+## 5.2 Adversarial review dependencies — PB-01 remains open
+
+The candidate in §5.1 has undergone an architecture-lead adversarial review recorded in `F1_STAGE8_B9_PHASE_B_PB01_ADMISSION_FENCE_ADVERSARIAL_REVIEW_v1.md`. This is not independent approval. The candidate is **not yet acceptable for Phase B closure** until the following are resolved:
+
+1. **Restore-safe target identity:** prove that the execution boundary is bound to the exact live database target using identity/attestation that is not copied or rolled back with Product DB backups. A target ID stored only in the restored database is insufficient.
+2. **Cross-domain activation:** external readiness consumption, local DB projection installation, lease issuance, local lease activation and external ingress enablement span independent transactions. Define an idempotent receipt-driven state machine; do not imply a distributed atomic commit.
+3. **Gate lease trust:** define the dedicated Gate lease-signing purpose, independently pinned verification key, custody, rotation/revocation and anti-rollback. It must remain separate from Product, Root, ERA and Authority Snapshot-Signing purposes.
+4. **Lease scope and replay:** define whether the lease is reusable within one generation, session/connection/command scoped, how each invocation receives a unique admission identity, and how expiry, replay, concurrent use and in-flight invalidation behave.
+5. **DB control privileges:** define separate least-privilege execution and Gate-control/projection capabilities, their protected database functions, ownership, credentials and network boundaries. Runtime/application workers must hold neither Gate capability.
+6. **L0 close proof:** define external ingress denial before exclusive L0 acquisition, exact transaction drain, lock namespace separation, connection-pool/failover/cancellation behavior, and prove no cycle with Stage 5 L1–L6 or P3 Scope/Assignment ordering.
+
+A restored local OPEN projection, old generation or old lease must never be sufficient to execute a signed command. If current target identity, Gate trust or current generation cannot be independently established at the execution boundary, the only valid result is rejection and a closed Gate.
+
 ## 6. Ordering with revocation and Registry/Witness advancement
 
 The binding sequence is:
