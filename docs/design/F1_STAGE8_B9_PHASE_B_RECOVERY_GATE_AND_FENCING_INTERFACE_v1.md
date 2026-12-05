@@ -165,6 +165,73 @@ Every execution/commit boundary checks that the transaction's fencing generation
 
 The implementation must define how a transaction holding database locks is drained or fenced without allowing a stale worker to resume. A process heartbeat, worker shutdown request, HTTP request count or elapsed timeout is not sufficient proof. The admission/fencing resource must have an explicit global lock-order position relative to the existing signed-command L1–L6 order and the P3 Scope/Assignment order; it must not introduce a cycle or permit any caller to bypass the gate. The selected mechanism must be tested with two or more real database connections and concurrent close/commit races, including a direct call to the sole Runtime-executable function `catalog_security.consume_signed_command(bytea,bytea)` and a concurrent `revoke_catalog_role` operation. No particular lock, lease, token-signature scheme or provider is selected by this design.
 
+## 5.1 Candidate two-layer admission fence for the direct database entry point
+
+**Candidate for independent review; not yet approved or selected for implementation.** Static inspection identifies `catalog_security.consume_signed_command(bytea,bytea)` as the sole Runtime-executable signed-command entry point. The following provider-neutral pattern is proposed to cover direct SQL callers without relying on Django/HTTP checks and without moving the existing Stage 5 row-lock order.
+
+### A. External ingress control
+
+- All Runtime access capable of invoking the signed-command function must pass through one Gate-controlled database ingress/admission path. Database network policy must deny a bypass route from Web Workers or other Runtime clients directly to the database.
+- The ingress controller is fail-closed: loss of Gate control, loss of current authorization, proxy failure or target uncertainty denies new signed-command calls.
+- The controller binds connections/transactions to the exact target, release and current gate_generation. Old-generation sessions are terminated or fenced before a later generation is admitted.
+- Other application database traffic may use its separately approved path; this Gate boundary must specifically and completely mediate every invocation of the signed-command function.
+
+### B. Database execution-boundary check
+
+The signed-command function must itself validate a generation-bound GateAdmissionLease (or equivalent authenticated capability) against a Gate-owned local projection before it performs any command/nonce or domain-row locking. The capability binds gate_id, gate_generation, authority_id/generation, exact target identity, candidate release, trust/head state, readiness authorization identity and the PRODUCT_CREATE admission purpose.
+
+The local projection contains the current Gate state/generation and the minimum trust/binding data required for the function to reject stale or wrong-target capabilities. It is a projection only: the external Gate remains authoritative. Runtime cannot write this projection or administer its trust material. The function rejects absent, malformed, wrong-purpose, wrong-target, stale-generation, invalidated or unauthenticated capabilities before any business/ledger write.
+
+### C. Lock-order placement
+
+The proposed logical order is:
+
+- **L0 — Gate admission barrier:** acquire a transaction-scoped shared admission barrier and validate the current Gate projection/lease;
+- **L1 — existing command + nonce advisory locks** in the already approved numeric order;
+- **L2 — existing key row FOR SHARE and signature/key re-verification;
+- **L3 — Category FOR UPDATE;
+- **L4 — User FOR SHARE;
+- **L5 — candidate Assignment rows FOR UPDATE in ascending primary-key order;
+- **L6 — existing ledger, Product, history and outcome writes.
+
+L0 must be acquired before L1 and held until the signed-command transaction reaches COMMIT/ROLLBACK. It must not be acquired after any L1–L6 lock. The existing L1-before-row-lock rule remains intact because L0 is an admission barrier, not a domain-row lock. The precise primitive is not selected here.
+
+### D. Close and quiescence sequence
+
+1. External Gate denies new signed-command admission and blocks all direct/bypass Runtime database routes.
+2. Gate obtains the exclusive side of L0. This waits for every in-flight signed-command transaction holding shared L0 to finish; new invocations cannot pass the barrier.
+3. While holding exclusive L0, Gate advances gate_generation and writes CLOSED to the local projection, binding the new generation and exact target.
+4. Gate records the exclusive-barrier receipt and verifies no prior-generation function transaction remains active. It then releases the barrier.
+5. Any invocation that reaches the database after release must observe CLOSED or a mismatched old lease and reject before L1/business writes. External ingress remains denied.
+
+This supplies a database-execution linearization point as well as the external ingress close. A worker that passed HTTP routing but has not passed L0 is not admitted; it will see the closed/new generation and fail. A transaction that already holds shared L0 is included in the drain and must complete before exclusive L0 is obtained.
+
+### E. Reopening after readiness
+
+1. Complete the required journal/checkpoint/Registry/Witness, local projection, signer-disablement and target-bound restore evidence.
+2. Issue and consume the one-time readiness authorization under PB-07.
+3. Under exclusive L0, update the local projection to the exact newly authorized target/release/gate_generation and verify its binding to the external Gate state.
+4. Issue a fresh generation-bound GateAdmissionLease (or equivalent capability) only for the authorized target/generation.
+5. Release L0 and allow the external ingress controller to admit only that exact target/release/generation.
+
+An old lease fails because its gate_generation no longer matches. A restored Product DB row cannot reopen ingress: after restore the external controller remains closed until the target identity, local projection, trust/head and new generation have been independently reconciled. If the external Gate/controller becomes unavailable, its network/admission path fails closed even if a stale local projection says OPEN.
+
+### F. P3 compatibility and proof obligation
+
+The existing Stage 5 L1–L6 order is preserved after L0. The P3 `revoke_catalog_role` path continues to lock Scope first and then all authority/target Assignment rows in ascending primary-key order; it must never acquire L0 after those locks. The Gate close path takes L0 and updates only Gate-owned projection state; it does not lock Category, User, Scope, Assignment, key or ledger rows.
+
+Before implementation acceptance, a real PostgreSQL concurrency test must race:
+- direct `pinmarket_runtime` invocation of `consume_signed_command`;
+- Gate close/exclusive L0 acquisition;
+- concurrent `revoke_catalog_role` under the P3 Scope/Assignment order;
+- a stale-generation lease after the Gate has reopened under a newer generation.
+
+The test must prove no deadlock, no stale-generation admission, no command omitted from quiescence, and no partial Product/history/ledger/nonce/outcome writes.
+
+### G. Open trust and qualification items
+
+The GateAdmissionLease authenticator and its trust bootstrap must be independently verifiable and must not reuse Product command, Root, ERA or Authority Snapshot-Signing private keys. Its exact trust relationship with PB-03, canonical format, cryptographic suite, controller/proxy technology, DB projection schema and control identity remain Phase B review / later Phase C qualification items. No code, schema, role/grant, key, provider or infrastructure change is authorized.
+
 ## 6. Ordering with revocation and Registry/Witness advancement
 
 The binding sequence is:
