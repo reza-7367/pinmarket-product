@@ -293,11 +293,16 @@ class CatalogMediaUsageLockOrderConcurrencyTests(TransactionTestCase):
         def observe_asset_lock(*args, **kwargs):
             return PausingAssetQuerySet(original_select_for_update(*args, **kwargs))
 
-        def review_worker():
+        def review_worker(*, is_second):
             close_old_connections()
             try:
                 with connections["default"].cursor() as cursor:
                     cursor.execute("SET lock_timeout = '12s'")
+                    if is_second:
+                        cursor.execute("SELECT pg_backend_pid()")
+                        second_worker_pid.put(cursor.fetchone()[0])
+                if is_second:
+                    second_worker_started.set()
                 actor = get_user_model().objects.get(pk=reviewer_id)
                 reviewed = review_catalog_media_asset_rights(
                     asset_id=asset_id,
@@ -341,7 +346,7 @@ class CatalogMediaUsageLockOrderConcurrencyTests(TransactionTestCase):
                 close_old_connections()
 
         review_thread = Thread(
-            target=review_worker,
+            target=lambda: review_worker(is_second=not review_wins),
             name="media-rights-review-worker",
             daemon=True,
         )
