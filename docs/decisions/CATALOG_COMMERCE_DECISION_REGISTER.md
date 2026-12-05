@@ -19,7 +19,7 @@ The approved Catalog decision set DM-065 through DM-076 establishes:
 | DM-068 | Choice entity | Choice values are represented by governed choice identities rather than duplicated arbitrary strings. |
 | DM-069 | Category attribute inheritance | Category attribute inheritance is explicit and deterministic. |
 | DM-070 | Attribute values and revision binding | Attribute values are bound to the appropriate immutable revision context. |
-| DM-071 | Product hierarchy and Variant SaleUnit | ProductModel is optional; ProductVariant is the sellable identity; a Product requires at least one Variant before publication; each Variant has exactly one SaleUnit. |
+| DM-071 | Product hierarchy and Variant SaleUnit | ProductModel is optional; ProductVariant is the sellable Catalog identity; a Product requires at least one Variant before publication; each Variant has exactly one Catalog-owned SaleUnit (ownership clarified by DM-118). |
 | DM-072 | VariantPackage and CommercialPackage | VariantPackage is Catalog-owned; CommercialPackage is Commerce-owned and has an explicit positive conversion factor to SaleUnit. |
 | DM-073 | Brand and GTIN | Brand is canonical Catalog identity; GTIN belongs to VariantPackage. |
 | DM-074 | Attribute value units | Measurement dimensions/units are shared infrastructure; attribute values use canonical compatible units and dimension-safe conversion. |
