@@ -834,3 +834,12 @@ This is a source-proven candidate inversion for direct INSERT. The integrity fun
 **Required focused proof:** one independent-connection PostgreSQL 18 schedule for MODEL-scope direct INSERT into AttributeValueChoice, observing the real wait and proving the direct writer waits on the parent revision before acquiring the value row. Source-review PRODUCT, VARIANT, and DELETE branches. The existing Run #32 typed-value test is not a substitute and must not be repeated.
 
 This is an additional direct-DML blocker; it does not alter the existing 12-row service-level schedule matrix. C8.1 remains **OPEN / BLOCKING** and C8.2 remains blocked. The audit is source/migration review only, not live PostgreSQL catalog introspection or Runtime effective-privilege proof.
+
+
+### 10.1. Implementation and evidence update — 2026-12-05
+
+Migration 0049 implements the parent-first correction for both AttributeValueChoice trigger functions. The cardinality trigger now acquires CategoryRevision → ProductRevision → dependent owner revision → AttributeValue before counting existing selections. The integrity trigger independently follows and revalidates the same chain for INSERT/DELETE. Existing trigger names, attachments, and choice-integrity rules remain.
+
+The focused MODEL direct-INSERT schedule passed in Actions run [#33](https://github.com/reza-7367/pinmarket-product/actions/runs/47562430745), tested commit `b8612055aaec9b1ddf7fed9a42b408d5801f6904`, PostgreSQL 18.6 / PostGIS 3.6.4: **1 test, 4.256s, OK**. The exact tested migration and test blobs are integrated unchanged into the active branch. PRODUCT, VARIANT, and DELETE branches were source-reviewed only; do not overstate the result as a global trigger proof.
+
+This closes the AttributeValueChoice finding at the tested schedule scope only. Continue the actual-schema implicit-wait inventory and then the signed verifier / non-owner Runtime gate. C8.1 remains **OPEN / BLOCKING**; C8.2 remains blocked.
