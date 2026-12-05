@@ -36,6 +36,8 @@ A target identifier stored only in the Product database can be copied by backup/
 
 A proxy's routing policy is necessary but is not, by itself, proof that the SQL function cannot be reached through another path using a stolen or misrouted credential.
 
+**Indistinguishability constraint:** if the verifier's entire trusted state consists of Product-DB rows restored from a snapshot plus a previously valid signed lease, it has no information that distinguishes the pre-close world from the post-close restored world. Therefore no design based only on a local projection and a previously issued bearer lease can prove current external Gate generation after restore. At least one freshness/identity input must be outside the Product DB restore domain and independently verified at the execution boundary (for example, an authenticated current Gate check, a non-restorable target-bound attestation, or an independently monotonic trust/fencing service). These are candidate classes, not a provider/technology selection.
+
 ### AR-02 — External Gate consumption and local DB activation are not one atomic transaction
 
 PB-07 describes atomic consumption of a one-time readiness authorization and issuance of a GateAdmissionLease. PB-01 separately describes updating the local DB projection under exclusive L0 and issuing the lease. These operations span an external Gate authority and a Product PostgreSQL transaction; they cannot be assumed to commit atomically.
