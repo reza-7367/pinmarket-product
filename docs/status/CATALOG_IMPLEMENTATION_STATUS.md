@@ -20,7 +20,9 @@
 - Focused local PostgreSQL tests previously passed: `catalog.test_measurement_pins` — 8/8; `measurement.tests` — 27/27; `commerce.tests` — 1/1. These results are separate from the CI populated-data migration proof.
 - **Scope limitations:** this is targeted migration verification, not the full Catalog/Measurement regression batch, Full Suite, production migration, or production deployment. No changes were made to Stores, Cart, or Orders. The five pre-existing Commerce `models.E034` index-name errors remain outside the SaleUnit migration scope.
 
-**Remaining SaleUnit work:** complete the agreed focused Catalog/Measurement regression batch at a coherent milestone and review any unrelated CI blockers separately. Do not repeat the populated-data migration review: the targeted proof above now closes that evidence gate. Do not reset the development database.
+**Focused Catalog/Measurement regression batch: PASSED** on PostgreSQL 18 at commit `c91c92375db7d1fa320e9245cbe462b05b93f1d5`, GitHub Actions run [47522263636](https://github.com/reza-7367/pinmarket-product/actions/runs/47522263636). The run completed Django system checks, `makemigrations --check --dry-run`, and targeted modules `catalog.test_measurement_pins measurement.tests commerce.tests` successfully. The Full Catalog/Measurement regression step was skipped as intended; no Full Suite was run. The Catalog pin module now also exercises database rejection of new ProductVariantRevision rows when either the Catalog SaleUnit or its MeasurementUnit is inactive. The run's exact commit is the tested code baseline; later commits in this branch are documentation-only.
+
+**Remaining SaleUnit work:** no further repeat of the populated-data migration review or this focused batch is required absent a relevant code change. Continue with the next Catalog Blueprint stage after reviewing its exact requirements. Review unrelated Installer workflow results separately; do not change Commerce models or the Installer workflow to silence its independent legacy `models.E034` findings. Do not reset the development database.
 
 
 ## Architecture decision update — DM-117 (2026-12-05)
