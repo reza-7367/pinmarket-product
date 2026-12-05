@@ -1,0 +1,617 @@
+# PinMarket Catalog Master Roadmap
+
+> **Canonical project roadmap and handoff document.** This file is intentionally placed in the repository root so that it is visible immediately when the repository is opened.
+>
+> **Mandatory maintenance rule:** update this file after every completed or materially changed stage, implementation batch, verification gate, architectural decision, newly discovered blocker, or scope change. Record the exact commit, test evidence, changed status, remaining blockers, and next authorized action. Do not leave the roadmap describing an earlier checkpoint after the underlying work has moved.
+>
+> **How to use this file:** start here before doing Catalog/Commerce/F1 work. Use the stage-specific source documents linked below for the detailed contract, decision, implementation steps, and acceptance criteria. This roadmap is the navigation and sequencing source of truth; it does not override owner-approved decisions or detailed technical contracts.
+
+**Repository:** `reza-7367/pinmarket-product`  
+**Active work branch:** `feature/f1-provisioning-installer`  
+**Roadmap last reconciled:** 2026-12-05  
+**Last known evidence checkpoint:** SaleUnit ownership migration and focused PostgreSQL 18 verification, including populated-data migration CI run `47520868595` at commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a`.  
+**Current high-level disposition:** Catalog foundations substantially implemented; DM-118 SaleUnit ownership migration verified at focused scope; F1 Stage 7 Installer v5 functionally verified; F1 Stage 8/B9 remains OPEN; Catalog is not yet an end-to-end production/release-complete product.
+
+---
+
+## 1. Rules for status, evidence, and authority
+
+### 1.1 Status vocabulary
+
+| Status | Meaning |
+|---|---|
+| **DONE — verified** | The defined work is implemented and the required evidence for this stage is recorded. The exact scope of verification must still be stated. |
+| **IMPLEMENTED — acceptance pending** | Code or design work exists, but the complete stage acceptance criteria have not yet been demonstrated. |
+| **DESIGN APPROVED — implementation pending** | Owner-approved architecture exists; implementation and verification have not been completed or authorized. |
+| **IN PROGRESS** | Work is actively being executed; list the exact open items. |
+| **BLOCKED** | Work cannot safely proceed until a named dependency, evidence item, or decision is resolved. |
+| **DEFERRED / OUT OF SCOPE** | Intentionally postponed; do not start it as part of another stage. |
+| **NOT AUTHORIZED** | The action requires separate explicit authorization. Approval of a design is not operational authorization. |
+| **HISTORICAL / SUPERSEDED** | Retained for provenance only; do not use as the current execution instruction where a later approved source supersedes it. |
+
+A green focused test is not a full-suite result. A migration test is not a production migration. A functionally verified Installer is not a Staging/Production deployment. A design approval is not implementation approval.
+
+### 1.2 Document and decision precedence
+
+When sources conflict, use this order:
+
+1. Explicit owner-approved decisions and the current decision register in `docs/decisions/`.
+2. The latest approved, narrowly scoped technical contract or amendment in `docs/design/`.
+3. The current Catalog/Commerce architecture baseline and dependency contracts.
+4. Current implementation status and observed test/migration evidence in `docs/status/` and `docs/reports/`.
+5. Historical audits, old proposals, old decision queues, and old runbooks are evidence only. They do not override later approved decisions or verified implementation addenda.
+
+A later date or a later paragraph does not automatically supersede an earlier decision. Supersession must be explicit or supported by an approved decision/contract or verified implementation addendum.
+
+**Important reconciliation already applied:** older sections of `CATALOG_IMPLEMENTATION_STATUS.md`, the SaleUnit reference audit, older code-boundary audits, and older decision-register paragraphs contain historical pending statements. The current DM-118 implementation addendum, SaleUnit ownership reconciliation addendum, current status checkpoint, and `docs/README.md` record the later migration and populated-data proof. Do not reopen that completed migration proof without a relevant code/migration change or a concrete new defect.
+
+### 1.3 Mandatory update after every stage
+
+At the end of each stage or coherent implementation batch:
+
+1. Update the relevant detailed status/evidence document.
+2. Update this root roadmap in the same documentation batch.
+3. Record: stage status, exact scope changed, commit SHA, test command/scope/backend/result, skipped tests, and what was not proven.
+4. Record new blockers and decisions without silently converting proposals into approved decisions.
+5. Set one next action and link the exact source documents needed to execute it.
+6. If no code/test was run, state that explicitly.
+7. Do not repeat completed reviews or tests unless a relevant code, contract, migration, or environment change justifies them.
+
+No Full Suite or GitHub Actions workflow should be started merely to refresh this document. Testing must follow the risk-based policy in `docs/status/CATALOG_IMPLEMENTATION_STATUS.md` and `docs/WORKING_AGREEMENT.md`.
+
+---
+
+## 2. Executive checkpoint
+
+| Workstream | Current status | What this means |
+|---|---|---|
+| Catalog core identities, taxonomy, attributes, revisions, publication, governance foundations | **IMPLEMENTED — acceptance is stage-specific** | A substantial implementation exists. Do not interpret this as proof that every end-to-end product workflow or every protected write path is production-ready. |
+| Measurement and GTIN foundations | **IMPLEMENTED / focused evidence recorded** | Historical implementation and PostgreSQL hardening evidence are recorded in the status ledger. Only rerun relevant tests if affected code changes or a specific open gate requires it. |
+| DM-118 canonical SaleUnit ownership | **DONE — focused migration proof and focused ownership tests passed** | Catalog owns canonical Variant SaleUnit; Measurement owns generic MeasurementUnit and conversion. Populated-data transfer proof passed in PostgreSQL 18 CI. Not a Full Suite or production deployment. |
+| Catalog ↔ Commerce architecture | **APPROVED BOUNDARIES; remaining implementation/acceptance work** | Catalog owns canonical product identity; Commerce owns offers and commercial terms. Shared B2C/B2B market support is required, but wholesale party/offer design remains open. |
+| F1 Stage 7 Installer v5 | **FUNCTIONALLY VERIFIED / ACCEPTANCE READY** | Synthetic PostgreSQL 18 and real Django-migrated schema verification passed. This does not authorize Staging/Production or enable the feature flag. |
+| F1 Stage 8 B5/B8/B6/B7/B2/B10/B11 | **PARTLY IMPLEMENTED / OPERATIONAL EVIDENCE OPEN** | Implementation boundaries and policies exist, but real environment qualification, end-to-end proof, measured capacity and monitoring evidence remain. |
+| F1 Stage 8 B9 | **OPEN — critical release blocker** | DM-108…DM-116 architecture is approved. Phase B implementation-level design is not closed; independent authority, Gate, Registry, Witnesses, restore and adversarial proof are not complete. |
+| Inventory | **DESIGN TARGET APPROVED; IMPLEMENTATION DEFERRED** | DM-117 establishes a separate `inventory/` app. Detailed design, data migration plan and implementation gate remain. Do not start Inventory during the current Catalog completion work. |
+| Stores / Cart / Orders / Logistics integration | **DEFERRED TO CONTROLLED INTEGRATION** | Shared-core contracts and source gaps are documented. Do not edit protected modules or duplicate their models as a shortcut. |
+| Production release / signed Product Create | **NOT READY / NOT AUTHORIZED** | `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED=0`; D4 and Staging/Production actions remain separately gated. |
+
+### What is already established
+
+- Canonical Catalog identity/revision and taxonomy/attribute foundations exist in the active branch.
+- Catalog governance, publication, protected-write and lifecycle hardening have accumulated implementation and PostgreSQL evidence in the long status ledger.
+- The measurement vocabulary/revision and GTIN lifecycle/hardening foundations have been implemented in earlier stages.
+- DM-117 and DM-118 establish the current ownership boundaries.
+- SaleUnit transfer is implemented through Catalog migration 0046/0047, Measurement 0004 and Commerce 0003; populated-data forward/rollback preservation was proven by the focused PostgreSQL 18 CI test.
+- F1 Installer v5 has functional PostgreSQL 18 synthetic and real-schema verification.
+
+### What still prevents calling the overall Catalog/F1 product complete
+
+- Catalog acceptance must be completed against the current Blueprint and acceptance matrix, without confusing implemented foundations with finished end-to-end workflows.
+- Category transfer execution through the signed verifier and remaining protected-write integrations still have open gates.
+- Media is a private quarantine/rights-review foundation, not a complete production media platform.
+- Wholesale seller/buyer party identity and wholesale offer contract are not finalized.
+- F1 B5/B8 end-to-end and Staging qualification, B6 measured capacity, B7 monitoring, B2/B10/B11 platform preflight and B9 independent recovery remain incomplete.
+- B9 Phase B still has blocking PB-01/PB-03/PB-07 and AR-01…AR-06 findings and requires independent review.
+- No production rollout, D4, or feature-flag enablement is authorized.
+
+---
+
+## 3. Detailed roadmap — Catalog and its direct foundations
+
+### C0 — Repository, architecture, and scope baseline
+
+**Status: DONE — baseline documented.**
+
+**Completed**
+- Central documentation index and source-of-truth order established.
+- Catalog, Commerce and Inventory domain separation documented.
+- Catalog/Product workstream isolation and protected-directory rules documented.
+- Shared-core integration is explicitly deferred to a controlled future phase.
+
+**Do not repeat**
+- Do not restart the repository-wide architecture audit unless a material repository change or a specific contradiction appears.
+- Do not modify Stores, Cart, Orders or Logistics as part of ordinary Catalog implementation.
+
+**Sources**
+- [Documentation index](docs/README.md)
+- [Working agreement](docs/WORKING_AGREEMENT.md)
+- [Catalog/Commerce architecture baseline](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md)
+- [Catalog code-boundary audit](docs/design/CATALOG_CODE_BOUNDARY_AUDIT_v1.md)
+- [Catalog/Product workstream isolation](docs/design/CATALOG_PRODUCT_WORKSTREAM_ISOLATION_v1.md)
+- [Catalog–Logistics shared-core integration policy](docs/design/CATALOG_LOGISTICS_SHARED_CORE_INTEGRATION_POLICY_v1.md)
+- [Repository architecture and implementation-readiness audit](docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md)
+
+### C1 — Canonical Product, Variant, identity and revision lifecycle
+
+**Status: IMPLEMENTED — continue only against the current Blueprint acceptance criteria.**
+
+**Implemented foundations**
+- Product and ProductVariant identity foundations.
+- Product and Variant revision lifecycle and publication integrity.
+- Identity/revision separation and immutable historical revision references.
+- Product identity-level Category authority was introduced in the implementation history; Category remains a governed identity and not merely a revision field.
+
+**Remaining acceptance / integration**
+- Verify every currently required Product/Variant creation and publication path against the current schema and authorization contracts.
+- Do not assume that a signed verifier proof on synthetic PostgreSQL tables is equivalent to real Django-schema/runtime integration.
+- Product category transfer is a separate governed two-sided operation; it is not a normal Product update and must not be treated as complete until its signed verifier path and real-schema evidence are complete.
+
+**Sources**
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [Catalog identity and category authority decision](docs/decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md)
+- [Catalog implementation status and chronological evidence](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Catalog protected-write-path audit v2](docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md)
+
+### C2 — Taxonomy, Category authority, hierarchy and transfer
+
+**Status: IMPLEMENTED FOUNDATIONS; governed transfer and full protected-write acceptance remain OPEN.**
+
+**Implemented foundations / evidence in status history**
+- Category identity and versioned CategoryRevision foundations.
+- Category hierarchy and serialization/locking hardening.
+- Product identity-level Category authority and immutable revision provenance pins.
+- PostgreSQL constraints and triggers for key hierarchy/current-pointer invariants.
+- Category creation/backfill inventory tooling and related audits.
+
+**Open work**
+- Complete the actual data-inventory and migration/backfill/quarantine gates wherever legacy Product rows remain relevant; never infer live counts from fixtures.
+- Complete the governed Category transfer aggregate and its signed PostgreSQL verifier operation.
+- Prove transfer authorization, two-sided approval, immutable assignment history and atomic Audit/Outbox effects on the real Django Catalog schema.
+- Keep any unresolved signed-write/Runtime privilege boundary explicit. A synthetic PostgreSQL proof is not real application integration.
+
+**Sources**
+- [Catalog identity and category authority decision](docs/decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md)
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [Catalog implementation status — category and verifier history](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Catalog protected-write-path audit v2](docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md)
+
+### C3 — Attribute definitions, category configuration, values and choices
+
+**Status: IMPLEMENTED FOUNDATIONS; acceptance follows the current Catalog test/Blueprint gates.**
+
+**Implemented foundations**
+- AttributeDefinition identity/revision.
+- CategoryAttribute configuration, inheritance and constraints.
+- AttributeChoice identity/revision and category choice restrictions.
+- Database cardinality guards for choice values and configured maximum selections.
+- Relevant PostgreSQL concurrency and governance hardening is recorded in the status ledger.
+
+**Known limitation to preserve**
+- TEXT `text_pattern` matching is intentionally enforced in Python because Python and PostgreSQL regex semantics are not identical. Do not add an ad-hoc PostgreSQL regex constraint until a portable pattern contract is approved.
+
+**Sources**
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [Catalog implementation status — Attribute and choice stages](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Catalog acceptance and test references](docs/README.md)
+
+### C4 — Measurement units, revision pins, and GTIN lifecycle
+
+**Status: IMPLEMENTED — targeted and historical PostgreSQL evidence recorded.**
+
+**Implemented foundations**
+- Generic MeasurementUnit identity and revision lifecycle.
+- Exact MeasurementUnitRevision pins used by Catalog SaleUnit.
+- GTIN identity/lifecycle and database hardening.
+- GTIN actor, approval-state and related integrity guards.
+- Measurement/GTIN tests and PostgreSQL regression results are recorded in the status ledger.
+
+**Open / conditional**
+- Do not repeat the already-passed test batches absent a relevant change.
+- If a later change affects Measurement pins, GTIN uniqueness/lifecycle, revision triggers or database guards, run the smallest relevant PostgreSQL test first and expand only according to risk.
+
+**Sources**
+- [Catalog implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [Catalog/Commerce dependency contract](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+
+### C5 — Canonical SaleUnit ownership (DM-118)
+
+**Status: DONE — focused populated-data migration proof PASSED. Do not reopen without a relevant regression.**
+
+**Binding ownership**
+- Catalog owns canonical SaleUnit identity assigned to ProductVariant.
+- Measurement owns generic MeasurementUnit definitions and conversion.
+- Commerce owns offers, CommercialPackage, prices and commercial terms.
+- Inventory consumes Catalog's ProductVariant/SaleUnit contract.
+
+**Implemented migration path**
+- Catalog 0046 transfers the canonical registry and Variant/VariantRevision references to Catalog while preserving IDs and MeasurementUnit relationships.
+- Catalog 0047 restores the database-level immutable MeasurementUnit identity guard.
+- Measurement 0004 and Commerce 0003 remove the former registries with reverse paths that restore legacy rows and references.
+- Admin, model and test ownership references were moved to Catalog.
+
+**Observed evidence**
+- Focused populated-data migration test `catalog.test_saleunit_ownership_migration`: **1/1 passed** on PostgreSQL 18 CI, run [47520868595](https://github.com/reza-7367/pinmarket-product/actions/runs/47520868595), commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a`.
+- Focused ownership regression: **36/36 passed** (Catalog measurement pins 8, Measurement 27, Commerce ownership contract 1).
+- The migration proof checks complete source/target row equality, primary keys, MeasurementUnit links, active flags, both Variant foreign keys, exact MeasurementUnitRevision pins, and rollback restoration.
+- This is focused PostgreSQL evidence, not a Full Suite, production migration or deployment.
+
+**Sources**
+- [DM-118 binding decision](docs/decisions/DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md)
+- [SaleUnit ownership reconciliation and implementation addendum](docs/decisions/CATALOG_SALEUNIT_OWNERSHIP_RECONCILIATION_v1.md)
+- [SaleUnit reference audit — historical findings and superseding addenda](docs/reports/CATALOG_SALEUNIT_REFERENCE_AUDIT_2026-12-05.md)
+- [Catalog implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Catalog/Commerce dependency contract](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+
+### C6 — Product relationships and package/GTIN integrity
+
+**Status: IMPLEMENTED FOUNDATIONS; verify only remaining acceptance criteria in the current Blueprint.**
+
+**Implemented foundations**
+- ProductRelationship identity and revision lifecycle.
+- Package/Variant relationship and GTIN lifecycle constraints.
+- Relationship endpoint ordering and concurrency hardening are recorded in the status history.
+
+**Open acceptance**
+- Confirm that relationship rewrite/redirect semantics required by identity merge are designed before implementing a merge execution path.
+- Do not infer that a governance approval for a MERGE request performs an actual identity merge. The current record describes MERGE as a governance placeholder until execution semantics are designed.
+
+**Sources**
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [Catalog implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Catalog decision register](docs/decisions/CATALOG_COMMERCE_DECISION_REGISTER.md)
+
+### C7 — Media assets and Catalog media usage
+
+**Status: IMPLEMENTED FOUNDATION — production media platform NOT COMPLETE.**
+
+**Implemented**
+- Private quarantine and rights-review foundation.
+- Catalog media usage and revision consistency foundations.
+
+**Explicitly deferred / not yet a complete media platform**
+- Public delivery and CDN/provider integration.
+- Asynchronous processing pipeline.
+- External malware scanning.
+- Retention/deletion workers and expiry/revocation workflows.
+- Non-image asset support.
+- StoreProduct/legacy media migration and downstream integration.
+
+**Sources**
+- [Catalog implementation status — Stage C media history](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [Catalog code-boundary audit](docs/design/CATALOG_CODE_BOUNDARY_AUDIT_v1.md)
+
+### C8 — Governance, protected writes, publication and Audit/Outbox
+
+**Status: IMPLEMENTED FOUNDATIONS; critical real-schema signed-write acceptance remains OPEN.**
+
+**Implemented foundations**
+- Scope/role/permission and review workflow foundations.
+- Publication lifecycle and audit/outbox concepts.
+- PostgreSQL trigger, lock-order, authorization and concurrency hardening across multiple implementation stages.
+- Synthetic PostgreSQL proof for selected role grant/revoke operations exists in the historical status record.
+
+**Open work**
+- Complete the remaining operation matrix against real Catalog schema: semantic Audit/Outbox append, CATEGORY/ENTITY scope creation, owner-only bootstrap and other listed operation classes.
+- Complete the real Django signer/verifier integration and real-schema atomicity/replay tests.
+- Resolve Actor/request authentication boundaries according to the approved threat model; do not claim the signature independently authenticates the browser session.
+- Do not present synthetic proof tables or a no-op event fixture as production semantic enforcement.
+- Complete the remaining protected-write acceptance and independent review before any production-ready claim.
+
+**Sources**
+- [Catalog protected-write-path audit v2](docs/reports/CATALOG_PROTECTED_WRITE_PATH_AUDIT_v2.md)
+- [Catalog implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Catalog identity/category authority decision](docs/decisions/CATALOG_IDENTITY_CATEGORY_AUTHORITY_DECISION_v1.md)
+- [Catalog/Commerce decision register](docs/decisions/CATALOG_COMMERCE_DECISION_REGISTER.md)
+
+### C9 — Catalog acceptance and coherent regression milestone
+
+**Status: NOT YET DECLARED COMPLETE AS A SINGLE END-TO-END ACCEPTANCE MILESTONE.**
+
+**Required before closing**
+- Reconcile every current Catalog Blueprint stage with the acceptance matrix and implementation evidence.
+- Close all critical protected-write, Category transfer, identity merge, media and lifecycle gaps that are in the agreed release scope.
+- Run the agreed coherent Catalog/Measurement PostgreSQL regression batch once the implementation batch is ready; do not run a Full Suite after every isolated fix.
+- Run `manage.py check` and `makemigrations --check --dry-run` where applicable.
+- Record exact test modules, PostgreSQL version, results and tested commit.
+- Explicitly list accepted/deferred media and merge capabilities so the product boundary is not overstated.
+
+**Sources**
+- [Catalog implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+- [Catalog/Commerce relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [Catalog/Commerce decision register](docs/decisions/CATALOG_COMMERCE_DECISION_REGISTER.md)
+- [Documentation index and acceptance references](docs/README.md)
+
+---
+
+## 4. Commerce and shared Retail/Wholesale requirements
+
+### M1 — Commerce ownership and Catalog dependency
+
+**Status: ARCHITECTURE APPROVED; implementation and integration acceptance remain stage-specific.**
+
+**Binding boundaries**
+- Catalog owns Product, ProductVariant, canonical identity, revisions, taxonomy, attributes and SaleUnit.
+- Commerce owns StoreProduct, StoreOffer, CommercialPackage, prices and commercial terms.
+- Commerce consumes Catalog's published/current identities and SaleUnit contract; it must not treat draft/pending Catalog revisions as purchasable.
+- Inventory is independent of Commerce and owns stock state under DM-117.
+
+**Sources**
+- [Catalog/Commerce architecture baseline](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md)
+- [Catalog/Commerce dependency contract](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+- [DM-118 SaleUnit decision](docs/decisions/DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md)
+
+### M2 — Retail B2C and Wholesale B2B support
+
+**Status: OWNER-CONFIRMED REQUIREMENT; detailed B2B design OPEN.**
+
+**Confirmed**
+- Retail stores selling to end customers and wholesalers selling to stores/businesses use the same Catalog, Commerce and Inventory domains.
+- Do not create duplicate product registries or duplicate domain apps for wholesale.
+
+**Open design gates**
+- Authoritative wholesaler identity and onboarding source.
+- Typed seller/buyer commercial-party references.
+- Wholesale offer aggregate and pricing/terms model.
+- Relationship to current store-centric StoreProduct/StoreOffer without forcing wholesalers into Stores or introducing an unsafe generic polymorphic reference.
+- Contract tests for shared Catalog and separate retail/wholesale commercial behavior.
+
+**Sources**
+- [Catalog/Commerce architecture baseline](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md)
+- [Catalog/Commerce dependency contract — wholesale section](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+- [DM-117 Inventory decision](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md)
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+
+### M3 — Commerce acceptance and future integration
+
+**Status: IN PROGRESS / FUTURE GATE.**
+
+- Verify Catalog publication/currentness rules at every Commerce purchase boundary.
+- Verify StoreOffer/CommercialPackage/price ownership and consistency.
+- Coordinate shared Store/Order changes only through an explicit integration stage.
+- Do not use Commerce changes to silently rewrite Stores, Cart, Orders or Logistics.
+- Resolve the pre-existing five Commerce `models.E034` index-name system-check findings as a separate scoped issue only if they block an explicitly authorized acceptance step. Do not change models or workflows merely to make an unrelated CI job green.
+
+**Sources**
+- [Catalog/Commerce dependency contract](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+- [Catalog/Product workstream isolation](docs/design/CATALOG_PRODUCT_WORKSTREAM_ISOLATION_v1.md)
+- [Catalog–Logistics shared-core integration policy](docs/design/CATALOG_LOGISTICS_SHARED_CORE_INTEGRATION_POLICY_v1.md)
+- [Catalog implementation status](docs/status/CATALOG_IMPLEMENTATION_STATUS.md)
+
+---
+
+## 5. F1 signed Product Create and release-readiness roadmap
+
+### F1-7 — Stage 7 Installer v5
+
+**Status: DONE — FUNCTIONALLY VERIFIED / ACCEPTANCE READY. Not a deployment.**
+
+**Verified**
+- Installer v5 contract is frozen and documented.
+- PostgreSQL 18 synthetic Installer verification passed.
+- Real Django-migrated schema verification passed.
+- Local PostgreSQL 18 Django/adapter verification is recorded.
+- The later repository audit records successful workflow run `46354693217` with all three jobs passing on tested code commit `3893ae56e70d3b33de79ca3e76d6269010bf9ad1`; later branch commits were documented as documentation-only at that checkpoint.
+
+**Do not repeat**
+- Do not rerun the full Installer workflow merely because the roadmap changes.
+- Re-run only if Installer code/manifest/SQL/migration dependencies change or a later acceptance gate explicitly requires it.
+
+**Still not authorized**
+- Staging/Production provisioning or deployment.
+- D4 Runtime Product INSERT revocation.
+- Feature flag enablement.
+
+**Sources**
+- [Stage 7 Installer v5 contract](docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md)
+- [Repository architecture and implementation-readiness audit](docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md)
+- [Stage 6 staging readiness checklist](docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md)
+- [Stage 8 platform preflight](docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md)
+
+### F1-8A — B5 signer custody and B8 command caller
+
+**Status: IMPLEMENTATION BOUNDARIES RECORDED; ACCEPTANCE AND REAL-ENVIRONMENT PROOF OPEN.**
+
+**B5**
+- Approved target: dedicated non-human signer boundary; private seed must not be available to Django Web Workers or Runtime.
+- F1-P1 implementation record describes a standalone AF_UNIX signer, distinct OS UID, SO_PEERCRED caller check and signer-owned protected seed file.
+- No real key or service deployment is established by that record. Verify the latest code and tests before claiming the signer path accepted.
+- Secret Manager integration, operational key ceremony, access audit and Staging proof remain separate gates.
+
+**B8**
+- Approved target: caller-generated UUIDv4 command_id created before first attempt and reused across retries.
+- F1-P1 implementation record describes a Catalog Product form and DB-backed server-side session intents with changed-payload rejection.
+- Durable browser retry behavior, real form-to-signer-to-real-schema E2E proof and Runtime session-table privileges must be verified as explicit acceptance items.
+
+**Sources**
+- [F1 implementation record](docs/design/F1_P1_SIGNER_AND_PRODUCT_CREATE_IMPLEMENTATION.md)
+- [B5 key custody security review](docs/runbooks/F1_STAGE6_B5_KEY_CUSTODY_SECURITY_REVIEW.md)
+- [B8 command_id caller inventory](docs/runbooks/F1_STAGE6_B8_COMMAND_ID_CALLER_INVENTORY.md)
+- [F1 Stage 7 Installer v5 contract](docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md)
+- [F1 repository readiness audit](docs/runbooks/F1_REPOSITORY_ARCHITECTURE_AND_IMPLEMENTATION_READINESS_AUDIT_2026-11-30.md)
+
+### F1-8B — B6 retention and capacity
+
+**Status: POLICY BASELINE APPROVED; MEASURED CAPACITY EVIDENCE OPEN.**
+
+- Command, nonce and outcome ledgers remain online; no automatic deletion.
+- key_audit_log remains append-only; no automatic deletion.
+- No arbitrary TTL, row cap or calendar retention period may be invented.
+- Archive/partitioning is not authorized in Phase 1.
+- Required: real-schema row/index baseline, representative sustained and burst load, growth forecast, WAL/backup/PITR capacity, restore-duration evidence and DBA/platform confirmation.
+
+**Sources**
+- [B6 retention and capacity policy](docs/runbooks/F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md)
+- [B9 final execution-readiness package](docs/design/F1_STAGE8_B9_FINAL_EXECUTION_READINESS_AND_ACCEPTANCE_PACKAGE.md)
+
+### F1-8C — B7 monitoring and alerting
+
+**Status: PROPOSAL DRAFTED; APPROVAL AND OPERATIONAL PROOF OPEN.**
+
+- Define security and operational signals, thresholds based on measured load, alert owners/on-call and tested routing.
+- Include signed-command outcomes/replay/conflict rates, Installer/privilege drift, signer/key lifecycle, capacity, lock contention, backup/restore and clock health.
+- Preserve read-only, least-privilege observation; redact secrets and payloads.
+- Provider integration, owners, thresholds, dashboards, alert tests and incident drills remain open.
+
+**Sources**
+- [B7 monitoring and alerting proposal](docs/runbooks/F1_STAGE8_B7_MONITORING_AND_ALERTING.md)
+- [B6 retention/capacity policy](docs/runbooks/F1_STAGE6_B6_RETENTION_AND_CAPACITY_POLICY.md)
+- [B9 final execution-readiness package](docs/design/F1_STAGE8_B9_FINAL_EXECUTION_READINESS_AND_ACCEPTANCE_PACKAGE.md)
+
+### F1-8D — B2 / B10 / B11 platform preflight
+
+**Status: PREFLIGHT PROCEDURE DOCUMENTED; REAL STAGING EVIDENCE OPEN.**
+
+- B2: confirm supported PostgreSQL/pgsodium/PostGIS tuple, preload and provider-side key/getkey configuration.
+- B10: prove application, signer and database clock synchronization; median skew target is under one second with independent NTP/provider evidence.
+- B11: current CI baseline is PostgreSQL 18 + pgsodium 3.1.11 + PostGIS 3.6.x; real Staging version tuple is not yet evidenced. Same-major real-schema validation is required if the deployed major differs from the tested baseline.
+- A provider or environment cannot be declared compatible from PostgreSQL >=16 alone.
+
+**Sources**
+- [B2/B10/B11 platform preflight](docs/runbooks/F1_STAGE8_B2_B10_B11_PLATFORM_PREFLIGHT.md)
+- [Stage 6 staging readiness checklist](docs/runbooks/F1_STAGE6_STAGING_READINESS_CHECKLIST.md)
+- [Stage 7 Installer v5 contract](docs/design/F1_STAGE7_INSTALLER_V5_CONTRACT.md)
+
+### F1-8E — B9 independent revocation, trust, Registry/Witness and recovery
+
+**Status: OPEN — ARCHITECTURE APPROVED; IMPLEMENTATION, INDEPENDENT REVIEW AND RECOVERY PROOF INCOMPLETE.**
+
+**Approved architecture baseline**
+- DM-108…DM-116 are approved. This includes an external append-only revocation journal, signed snapshots, external fail-closed Recovery Gate, trust bootstrap/Root/ERA separation, independent monotonic Registry, two independently administered Witnesses (2-of-2), no degraded fallback, and restore/recovery generation rules.
+- These approvals do not authorize provider selection, infrastructure, keys/secrets, migrations, grants, deployment or restore operations.
+
+**Phase A**
+- Candidate/evidence baseline is treated as complete in the B9 package.
+
+**Phase B**
+- Implementation-neutral interface/state/retry/error design exists, but Phase B is **NOT CLOSED**.
+- PB-01 through PB-07 are draft interfaces and must be independently reconciled.
+- The 2026-12-05 cross-contract review identifies blocking PB-01/PB-03/PB-07 gaps.
+- AR-01…AR-06 from the PB-01 adversarial review remain open.
+- AR-01 target identity/freshness contract was refined, but no concrete target attestation/freshness mechanism is selected or proven.
+- AR-02 now has a receipt-driven logical activation sequence, but independent review and crash/fault-injection proof remain.
+- Gate lease trust/bootstrap, lease scope/replay, least-privilege DB capabilities, P3 lock-order integration and L0 failure/failover behavior remain open.
+- An independent reviewer must approve the Phase B design before Phase C.
+
+**Phases C–J — not started / separately authorized**
+- C: provider and failure-domain qualification.
+- D: implement trust, journal, Registry, Witnesses and Recovery Gate.
+- E: integrate Product command path and signer custody.
+- F: measured retention/capacity (B6).
+- G: monitoring and platform preflight (B7/B2/B10/B11).
+- H: isolated adversarial acceptance.
+- I: isolated restore/revocation recovery rehearsal.
+- J: independent security sign-off and separate rollout decision.
+
+**Sources**
+- [B9 final execution-readiness and acceptance package](docs/design/F1_STAGE8_B9_FINAL_EXECUTION_READINESS_AND_ACCEPTANCE_PACKAGE.md)
+- [B9 Phase B consolidated implementation-level design](docs/design/F1_STAGE8_B9_PHASE_B_IMPLEMENTATION_LEVEL_DESIGN.md)
+- [B9 Phase B design-review findings](docs/design/F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md)
+- [B9 Phase B cross-contract reconciliation](docs/design/F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md)
+- [PB-01 adversarial admission-fence review](docs/design/F1_STAGE8_B9_PHASE_B_PB01_ADMISSION_FENCE_ADVERSARIAL_REVIEW_v1.md)
+- [PB-01 target identity/freshness contract](docs/design/F1_STAGE8_B9_PHASE_B_PB01_AR01_TARGET_IDENTITY_AND_FRESHNESS_CONTRACT_v1.md)
+- [B9 restore/revocation rehearsal runbook](docs/runbooks/F1_STAGE8_B9_RESTORE_REVOCATION_REHEARSAL.md)
+- [B5 key custody security review](docs/runbooks/F1_STAGE6_B5_KEY_CUSTODY_SECURITY_REVIEW.md)
+- [B8 command_id caller inventory](docs/runbooks/F1_STAGE6_B8_COMMAND_ID_CALLER_INVENTORY.md)
+
+---
+
+## 6. Deferred domains and integration boundaries
+
+### D1 — Inventory
+
+**Status: TARGET ARCHITECTURE APPROVED; IMPLEMENTATION DEFERRED.**
+
+- DM-117 establishes Inventory as a separate bounded context and dedicated Django app `inventory/`.
+- Commerce owns StoreProduct, StoreOffer and CommercialPackage; Inventory owns stock locations, balances, reservations and stock movements.
+- Existing `commerce.Inventory` and `commerce.InventoryMovement` are transitional physical implementation state. They have not been migrated or cut over by DM-117.
+- SaleUnit dependency is now resolved by DM-118.
+- Before implementation: complete detailed Inventory schema/tenancy/location model, opening-balance and data-preservation plan, reservation/checkout/cancellation/fulfillment transaction and outbox/idempotency contracts, then obtain the separate Inventory implementation gate.
+- Do not begin Inventory in parallel with the current Catalog completion stage.
+
+**Sources**
+- [DM-117 Inventory decision](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md)
+- [DM-118 SaleUnit decision](docs/decisions/DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md)
+- [Catalog/Commerce dependency contract](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+
+### D2 — Stores, Cart, Orders and Logistics shared-core integration
+
+**Status: DEFERRED — CONTRACTS AND SOURCE GAPS ONLY.**
+
+- Preserve one canonical Stores implementation and one canonical Orders implementation.
+- Do not duplicate Store/Vendor, Order or fulfillment models in Catalog/Commerce/Inventory.
+- Changes to Stores, Cart, Orders or Logistics require their own explicit integration stage and review.
+- Use the shared-core integration policy to reconcile contracts only after the domain workstreams are ready.
+
+**Sources**
+- [Catalog–Logistics shared-core integration policy](docs/design/CATALOG_LOGISTICS_SHARED_CORE_INTEGRATION_POLICY_v1.md)
+- [Catalog/Product workstream isolation](docs/design/CATALOG_PRODUCT_WORKSTREAM_ISOLATION_v1.md)
+- [Catalog/Commerce dependency contract](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+- [Documentation index](docs/README.md)
+
+### D3 — Wholesale/B2B party and offer model
+
+**Status: REQUIREMENT CONFIRMED; DESIGN OPEN.**
+
+Do not implement a generic wholesale model until the authoritative seller/buyer identity, typed party references, offer aggregate, pricing terms and relation to current StoreProduct/StoreOffer are decided.
+
+**Sources**
+- [Catalog/Commerce architecture baseline](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md)
+- [Catalog/Commerce dependency contract](docs/design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+- [Relational schema blueprint](docs/design/CATALOG_COMMERCE_RELATIONAL_SCHEMA_BLUEPRINT_v1.md)
+
+---
+
+## 7. Immediate next actions and sequencing
+
+The next action is **not** to rerun SaleUnit migration tests or repeat its source audit. That gate is closed by the current populated-data PostgreSQL 18 CI evidence and focused ownership test batch.
+
+1. **Reconcile the next Catalog Blueprint acceptance stage.** Read the current relational schema blueprint, current Catalog status checkpoint, decision register and any stage-specific audit/test matrix. Identify the next unclosed Catalog capability and its exact acceptance criteria. Record that as the next implementation batch before changing code.
+2. **Close the remaining Catalog protected-write and Category transfer gaps** in dependency order, using real Django Catalog schema integration rather than synthetic proof as the final acceptance boundary.
+3. **Complete the agreed coherent Catalog/Measurement regression milestone** after the related implementation batch is complete. Run targeted tests after each correction; do not run Full Suite prematurely.
+4. **Complete Catalog/Commerce acceptance**, including published-product consumption, offer/package invariants, and the owner-confirmed wholesale model design.
+5. **Continue F1 readiness gates in dependency order.** Do not skip B5/B8/B6/B7/B2/B10/B11 prerequisites or treat Stage 7 as deployment.
+6. **Close B9 Phase B** by resolving PB-01…PB-07 and AR-01…AR-06, reconciling the approved DM-108…DM-116 contracts, and obtaining independent review.
+7. **Only after separate authorization**, proceed to provider qualification, implementation, adversarial acceptance, restore rehearsal and independent release sign-off.
+8. Keep Inventory and shared-core integration deferred until their separate gates are approved.
+
+---
+
+## 8. Release and safety stop lines
+
+The following are not implied by any stage completion in this roadmap:
+
+- `CATALOG_SIGNED_PRODUCT_CREATE_ENABLED` must remain **0 / OFF** until a separate explicit rollout decision.
+- D4 Runtime Product INSERT revocation is not executed and requires separate explicit approval.
+- No real Staging/Production provisioning, migration, restore, deployment, rollout, key/secret generation, provider selection, role/grant change or security ceremony may be inferred from design approval or CI success.
+- No destructive database reset, backfill, data deletion, archive, partitioning or migration reversal without its own approved plan and authorization.
+- No Stores, Cart, Orders or Logistics source changes as part of ordinary Catalog work.
+- No Inventory implementation before its detailed design/data migration gate and separate authorization.
+- Historical documents must not be followed as current runbooks when explicitly marked historical or superseded.
+
+---
+
+## 9. Current stage log
+
+| Date | Stage / event | Result | Evidence |
+|---|---|---|---|
+| 2026-12-05 | DM-117 / DM-118 ownership decisions | Approved and binding | `docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md`; `docs/decisions/DM-118_CATALOG_OWNED_SALEUNIT_DECISION.md` |
+| 2026-12-05 | SaleUnit ownership migration | Implemented; populated-data forward/rollback proof passed | CI run [47520868595](https://github.com/reza-7367/pinmarket-product/actions/runs/47520868595), commit `47fe82b6a0d5d793bba80f3a3bdffa86693e9c9a` |
+| 2026-12-05 | Focused Catalog/Measurement/Commerce ownership tests | 36/36 passed | `docs/status/CATALOG_IMPLEMENTATION_STATUS.md` |
+| 2026-12-05 | B9 Phase B cross-contract reconciliation | Internal review completed; Phase B not closed; PB-01/PB-03/PB-07 blockers remain | `docs/design/F1_STAGE8_B9_PHASE_B_CROSS_CONTRACT_RECONCILIATION_v1.md` |
+| 2026-12-05 | Master roadmap baseline | Created as root navigation/sequence document | This file |
+
+**Verification performed for this roadmap update:** documentation inspection and documentation authoring only. No application code, SQL, schema, migration, database, role/grant, key/secret, infrastructure, Staging/Production or Feature Flag change was made. No test suite or GitHub Actions workflow was run for this documentation-only change.
+
+---
+
+## 10. Required format for every future roadmap update
+
+Append or revise the relevant stage entry using this structure:
+
+- **Stage and date:**
+- **Status before / after:**
+- **Scope completed:**
+- **Files and migrations changed:**
+- **Commit SHA:**
+- **Tests:** exact command or workflow, database/backend, count and result.
+- **Not tested / not proven:**
+- **New blockers or decisions:**
+- **Source documents:**
+- **Next authorized action:**
+
+Do not mark a stage DONE unless its own acceptance criteria and evidence are satisfied. Keep historical notes for provenance, but ensure the executive checkpoint and current stage log always describe the latest verified state.
