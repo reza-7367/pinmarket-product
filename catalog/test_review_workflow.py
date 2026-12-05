@@ -619,19 +619,28 @@ class CatalogReviewPublicationRaceConcurrencyTests(TransactionTestCase):
             ).values_list("review_request_id", flat=True)),
             [self.request.pk],
         )
-        self._assert_event_pair(
+        decision = self.request.decisions.get(
+            decision=CatalogReviewDecision.Decision.APPROVE,
+        )
+        _, approval_outbox = self._assert_event_pair(
             action="REVIEW_APPROVE",
             event_type="catalog.review.approve.v1",
             entity_type="catalog.category",
             entity_id=self.category.pk,
             expected_count=1,
         )
-        self._assert_event_pair(
+        self.assertEqual(
+            approval_outbox[0].payload["data"]["decision_id"], decision.pk,
+        )
+        _, group_outbox = self._assert_event_pair(
             action="PUBLICATION_GROUP_CREATED",
             event_type="catalog.publication_group.created.v1",
             entity_type="catalog.catalogpublicationgroup",
             entity_id=group.pk,
             expected_count=1,
+        )
+        self.assertEqual(
+            group_outbox[0].payload["data"]["review_request_ids"], [self.request.pk],
         )
 
     def test_group_creation_wins_then_waiting_decision_approves_after_rejection(self):
@@ -652,12 +661,18 @@ class CatalogReviewPublicationRaceConcurrencyTests(TransactionTestCase):
         ).count(), 1)
         self.assertEqual(CatalogPublicationGroup.objects.count(), 0)
         self.assertEqual(CatalogPublicationGroupMember.objects.count(), 0)
-        self._assert_event_pair(
+        decision = self.request.decisions.get(
+            decision=CatalogReviewDecision.Decision.APPROVE,
+        )
+        _, approval_outbox = self._assert_event_pair(
             action="REVIEW_APPROVE",
             event_type="catalog.review.approve.v1",
             entity_type="catalog.category",
             entity_id=self.category.pk,
             expected_count=1,
+        )
+        self.assertEqual(
+            approval_outbox[0].payload["data"]["decision_id"], decision.pk,
         )
         self._assert_event_pair(
             action="PUBLICATION_GROUP_CREATED",
@@ -683,12 +698,15 @@ class CatalogReviewPublicationRaceConcurrencyTests(TransactionTestCase):
         self.assertEqual(self.request.decisions.count(), 0)
         self.assertEqual(CatalogPublicationGroup.objects.count(), 0)
         self.assertEqual(CatalogPublicationGroupMember.objects.count(), 0)
-        self._assert_event_pair(
+        _, withdrawal_outbox = self._assert_event_pair(
             action="REVIEW_WITHDRAWN",
             event_type="catalog.review.withdrawn.v1",
             entity_type="catalog.category",
             entity_id=self.category.pk,
             expected_count=1,
+        )
+        self.assertEqual(
+            withdrawal_outbox[0].payload["data"]["review_request_id"], self.request.pk,
         )
         self._assert_event_pair(
             action="PUBLICATION_GROUP_CREATED",
