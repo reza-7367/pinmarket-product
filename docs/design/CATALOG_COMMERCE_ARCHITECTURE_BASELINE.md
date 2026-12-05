@@ -81,7 +81,7 @@ The signed Product Create path and protected Catalog writes are governed by the 
 - Catalog must not depend on store-specific prices, inventory, or offers.
 - Commerce owns store-specific offers and commercial packages; it consumes Inventory contracts and must not own or directly mutate stock state.
 - Inventory owns stock balances, stock locations, and stock movements independently of Commerce and StoreOffer.
-- Inventory consumes canonical ProductVariant and measurement/unit contracts; SaleUnit ownership/dependency direction remains an explicit prerequisite to detailed Inventory implementation.
+- Inventory consumes canonical ProductVariant, Catalog-owned SaleUnit, and Measurement unit contracts. DM-118 resolves the SaleUnit ownership/dependency prerequisite; Inventory must not depend on Commerce models.
 - Stores, Cart, and Orders remain separate domains. This workstream may define contracts and adapters inside Catalog/Commerce, but must not edit protected application directories.
 - Measurement and media infrastructure remain separate supporting modules; changes outside catalog/ and commerce/ require the approval specified by the workstream isolation policy.
 
@@ -104,3 +104,18 @@ This baseline synthesizes the Catalog/Commerce sections of:
 - DM-117 — Inventory as an Independent Modular Domain.
 
 Where this summary conflicts with a later owner-approved decision or a narrower current contract, the latter prevails. Historical documents are retained in Git history; this baseline is the current navigation-level statement, not a substitute for detailed implementation contracts.
+
+
+## 9. Shared retail and wholesale market support
+
+PinMarket has two commercial markets: retail stores sell to end customers (B2C), and wholesalers sell to stores/businesses (B2B). Both markets use the same Catalog, Commerce, and Inventory bounded contexts.
+
+Commerce is the shared commercial domain. It must support seller and buyer roles, offers, market-specific price/quantity rules, and transaction terms without duplicating product identity or stock. Retail and wholesale are market/transaction modes within Commerce, not separate Django apps or separate copies of Catalog and Inventory.
+
+A business may act as seller or buyer depending on the relationship; a store may purchase wholesale and resell retail. Wholesale capabilities may require buyer eligibility/relationships, price lists and tiered pricing, minimum order quantities, package multiples, quotations/contracts, and B2B payment/credit terms. These are capability requirements, not a final schema.
+
+The current StoreProduct/StoreOffer implementation is store-centric. It is not yet proven to be a sufficient generic seller/buyer model for wholesale. The authoritative wholesaler identity/onboarding source, typed commercial-party reference contract, and wholesale offer aggregate must be designed before implementation. Do not duplicate Store identity or force wholesaler identity into Stores without an approved decision. No Stores, Cart, or Orders code changes are authorized by this architecture requirement.
+
+## 10. SaleUnit dependency resolution
+
+DM-118 assigns the canonical Variant SaleUnit to Catalog. Catalog depends on Measurement for generic unit definitions; Commerce and Inventory consume the canonical Catalog unit contract. This removes the prohibited Catalog-to-Commerce dependency and lets Inventory remain independent of Commerce. The code migration from the current transitional `commerce.SaleUnit` model remains a separate data-preserving implementation task; see the SaleUnit reconciliation and DM-118.
