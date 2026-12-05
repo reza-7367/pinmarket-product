@@ -78,7 +78,7 @@ The candidate recommends a Gate-only identity for executing the versioned signed
 - Define object ownership, function ownership, EXECUTE grants, connection-pool/session behavior, credential custody, network allow-list and the exact Stage 5 amendment/Installer manifest transition.
 - The Gate-control path must not gain key-registry, ledger, Product or general verifier administration privileges merely to update its projection.
 
-No role name or grant is approved by this review.
+**Recommended logical split:** Product Runtime has no signed-command EXECUTE; a Gate ingress execution principal alone may execute the versioned command function; a separate Gate-control principal may call only close/prepare/activate procedures; a separate Gate lease-signing authority holds the private signing capability; the DB verifier checks public trust material. The ingress controller cannot mint leases, the signer cannot write Product data, and Gate control cannot execute Product commands. This is a recommended architecture boundary, not a selected role naming scheme or approved grant. No role name or grant is approved by this review.
 
 ### AR-06 — L0 close semantics need a complete lock and failure contract
 
