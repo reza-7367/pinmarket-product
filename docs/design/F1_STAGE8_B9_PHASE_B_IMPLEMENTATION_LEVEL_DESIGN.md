@@ -21,6 +21,7 @@ This design is subordinate to, and must be read with:
 - `F1_STAGE8_B9_ROOT_TRUST_GOVERNANCE_AND_EMERGENCY_REANCHORING_CONTRACT.md` (DM-114)
 - `F1_STAGE8_B9_WITNESS_INDEPENDENCE_AND_COMMON_MODE_FAILURE_CONTRACT.md` (DM-115)
 - `F1_STAGE8_B9_PHASE_B_DESIGN_REVIEW_FINDINGS_v1.md` (2026-12-05 review; blocking Phase B completeness findings PB-01…PB-07)
+- `F1_STAGE8_B9_PHASE_B_RECOVERY_GATE_AND_FENCING_INTERFACE_v1.md` (proposed PB-01 logical interface supplement; not yet independently approved or closed)
 
 The following identities are distinct and MUST NOT be conflated:
 
