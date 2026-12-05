@@ -59,9 +59,9 @@ Django checks and makemigrations --check --dry-run passed in the focused runs. T
 
 **Owner-confirmed market requirement:** Retail stores selling to end customers (B2C) and wholesalers selling to stores/businesses (B2B) share the same Catalog, Commerce, and Inventory apps. Retail and wholesale are market modes within Commerce; they do not get duplicated domain apps or product/stock registries. The current StoreProduct/StoreOffer implementation is store-centric; wholesaler identity/onboarding and the exact B2B offer/party contract remain detailed-design work.
 
-**Source-level gap recorded (not yet fixed):** `commerce/models.py` currently defines `commerce.SaleUnit`; migration 0002 copied it from the former Measurement model and Catalog migration 0045 points ProductVariant to Commerce. However, `catalog/models/revisions.py` still references `measurement.SaleUnit`, which migration 0004 removed. This mismatch requires a dedicated reference inventory and additive data-preserving migration to `catalog.SaleUnit`.
+**Historical pre-implementation gap — SUPERSEDED:** At the time this DM-118 architecture note was first written, `commerce.SaleUnit` remained the implementation owner and a Catalog reference still pointed at the removed Measurement model. That state was subsequently resolved by Catalog migrations 0046/0047, Commerce migration 0003 and Measurement migration 0004, with the populated-data forward/rollback proof recorded in the current SaleUnit checkpoint at the top of this file and in `docs/README.md`. Do not treat the following historical gap as current work or repeat the ownership migration audit absent a new relevant code change.
 
-No model, migration, runtime code, tests, database, or GitHub Actions were changed or executed in this documentation batch. No changes were made to Stores, Cart, or Orders. See DM-118, the SaleUnit reconciliation, the dependency contract, and the relational schema blueprint.
+The DM-118 decision itself remains binding; the earlier statement that no model/migration changes were executed describes only the original decision-documentation batch, not the later implementation.
 
 ## Current Catalog security and acceptance checkpoint — 2026-12-05
 
