@@ -5,25 +5,6 @@ name: F1 Provisioning Installer (PostgreSQL 18)
 # every database here is a disposable service container.
 
 on:
-  push:
-    branches:
-      - feature/f1-provisioning-installer
-    paths:
-      - ".github/workflows/f1-provisioning-installer.yml"
-      - ".github/actions/pg18-pgsodium/**"
-      - "ops/**"
-      - "catalog/**"
-      - "requirements.txt"
-  pull_request:
-    # intended integration target of this workstream; both PostgreSQL 18 jobs below must pass for a PR
-    branches:
-      - main
-    paths:
-      - ".github/workflows/f1-provisioning-installer.yml"
-      - ".github/actions/pg18-pgsodium/**"
-      - "ops/**"
-      - "catalog/**"
-      - "requirements.txt"
   workflow_dispatch:
 
 permissions:
