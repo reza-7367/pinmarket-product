@@ -51,9 +51,9 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
             mass = MeasurementDimension.objects.using(database).get(code="MASS")
             volume = MeasurementDimension.objects.using(database).get(code="VOLUME")
             unit_specs = (
-                (mass, "mig_kg", "Kilogram", "kg", "1", True),
+                (mass, "mig_kg", "Kilogram", "kg", "1", False),
                 (mass, "mig_g", "Gram", "g", "0.001", False),
-                (volume, "mig_L", "Litre", "L", "1", True),
+                (volume, "mig_L", "Litre", "L", "1", False),
                 (volume, "mig_mL", "Millilitre", "mL", "0.001", False),
             )
             units = {}
