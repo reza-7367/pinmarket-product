@@ -1967,3 +1967,17 @@ Confirmed issues:
 The migration must add Catalog SaleUnit, copy Commerce rows preserving PKs and MeasurementUnit links, change both Variant and VariantRevision FKs, replace trigger SQL, move admin/test imports, then remove the transitional Commerce model in a later safe migration. Exact MeasurementUnitRevision pins and their source values must remain untouched. Historical migrations must not be rewritten.
 
 No code, migration, Stores, Cart, Orders, database, tests, Full Suite, or GitHub Actions were changed/run in this audit. GitHub code-search indexing did not provide usable results; a full branch-local reference search remains a mandatory pre-implementation gate. Inventory implementation remains blocked until this migration is complete and verified.
+
+
+## SaleUnit Commerce ownership-contract verification — 2026-12-05
+
+The focused Commerce contract test was executed locally by the owner against the existing PostgreSQL test database with `--keepdb` and a process-local `SILENCED_SYSTEM_CHECKS=['models.E034']` override:
+
+- Command target: `commerce.tests` (one discovered test: `CommerceModelContractTests.test_models_expose_required_ownership_contracts`).
+- Result: **1/1 passed** (0.003 s).
+- The test confirms that `SaleUnit` is imported from Catalog and its `measurement_unit` relation targets `measurement.MeasurementUnit`; it also checks the surrounding StoreProduct, StoreOffer, CommercialPackage, Inventory and InventoryMovement model contracts and Decimal precision.
+- Django reported five pre-existing `models.E034` checks silenced for this invocation only. No permanent settings or source changes were made for the suppression.
+- Combined focused evidence for this ownership batch is now **36/36 passed** across Catalog measurement-pin (8), Measurement (27), and Commerce ownership-contract (1) tests. This is not a full Catalog/Measurement regression or full-project suite.
+- No Full Suite or GitHub Actions run was performed.
+
+**Remaining SaleUnit evidence gate:** prove forward migration preservation from a populated pre-transfer database. The existing local test database was freshly created and does not prove preservation of pre-existing Commerce SaleUnit rows. The coherent Catalog/Measurement regression batch remains scheduled after this migration-preservation proof. Do not reset the development database.
