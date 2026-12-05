@@ -667,14 +667,14 @@ ProductRelationship edit and ProductRelationship ENTITY Scope creation were comp
 
 Both paths acquire the shared ProductRelationship identity before final Assignment authorization. Scope creation does not acquire endpoint rows, and relationship editing does not acquire CatalogScope, so no reverse shared-row edge was found in this pairwise service schedule.
 
-Adjacent existing tests cover structural ordering (`test_existing_relationship_edit_locks_identities_before_assignments`), entity-scope permission semantics (`test_relationship_entity_scope_grants_only_that_relationship`), generic Scope-before-Assignment ordering (`test_existing_scope_lookup_locks_scope_before_actor_assignment`), and edit/publication (a distinct schedule). **No exact independent-connection race test for edit vs ENTITY Scope creation of the same relationship was found.** Therefore row 5 remains PARTIAL/OPEN, not closed. Do not duplicate adjacent tests; the owner's standing delegation authorizes ChatGPT to run the narrowest relevant two-connection PostgreSQL test without a new per-test prompt; execution still requires an available PostgreSQL runtime. No tests/workflows were run.
+The exact race was subsequently added and passed: `ProductRelationshipConcurrencyTests.test_relationship_edit_and_entity_scope_creation_serialize_on_relationship_identity` in GitHub Actions run #22 on PostgreSQL 18.6 / PostGIS 3.6.4 (1 test, 2.595s). It observed the Scope worker waiting on the ProductRelationship identity and verified both operations completed, exactly one ENTITY Scope existed, and one Scope-created Audit/Outbox event was recorded. Preserve this test; do not add a duplicate.
 
 Global database-level FK/deferred/trigger/unique-index waits and actual non-owner Runtime grants remain unresolved. C8.1 remains OPEN / BLOCKING; C8.2 remains blocked.
 
 
 ## C8.1 row-7 source reconciliation — existing Scope vs grant/revoke authority (2026-12-05)
 
-**Disposition: PARTIAL / OPEN — source lock prefixes are aligned; the exact revoke-wins/scope-lookup interleaving is not yet covered.**
+**Disposition: PASS —** `CatalogScopeAssignmentLockOrderTests.test_revoking_scope_management_authority_blocks_waiting_existing_scope_lookup` passed in Actions run #24 on PostgreSQL 18.6 / PostGIS 3.6.4 (1 test, 1.211s). It observed the lookup waiting on `catalog_catalogscope`; after revocation committed, the lookup raised `PermissionDenied`, the Assignment was inactive, and no Scope-created event was recorded.
 
 Read-only source comparison on the active branch:
 
@@ -697,7 +697,7 @@ C8.1 remains OPEN / BLOCKING. This row does not close direct-SQL behavior, FK/de
 
 ## C8.1 row-8 source reconciliation — concurrent Scope creation and revocation of the loser (2026-12-05)
 
-**Disposition: PARTIAL / OPEN — the two component behaviors are tested separately; their combined authority-revocation race is not.**
+**Disposition: PASS —** `CatalogScopeAssignmentLockOrderTests.test_scope_creation_loser_is_denied_after_authority_revocation` passed in Actions run #25 on PostgreSQL 18.6 / PostGIS 3.6.4 (1 test, 2.069s). The loser was observed waiting on `catalog_category`; after the winner committed and the loser's authority was revoked, the loser was denied. Exactly one Scope and one creation event remained.
 
 Read-only source/test review on the active branch:
 
@@ -717,7 +717,7 @@ C8.1 remains OPEN / BLOCKING. This row does not close database-level FK/deferred
 
 ## C8.1 row-11 source reconciliation — media attach/remove vs rights review (2026-12-05)
 
-**Disposition: PARTIAL / OPEN — the existing remove/publication schedule is covered; the valid same-Asset attach/rights-review race is not.**
+**Disposition: PASS —** both valid independent-connection interleavings passed in Actions run #28 on PostgreSQL 18.6 / PostGIS 3.6.4 (2 tests, 7.370s): rights-review-first permits attach after READY/APPROVED; attach-first rejects while QUARANTINED/PENDING, then review succeeds. Both tests observed real waits on `media_assets_mediaasset` and verified Usage references and expected Audit/Outbox effects.
 
 Read-only source/test review on the active branch:
 
@@ -787,6 +787,21 @@ Focused results, both on PostgreSQL 18.6 / PostGIS 3.6.4:
 - Django system checks and `makemigrations --check --dry-run` passed in both runs. The only reported warning was the existing non-fatal `gis.W001` warning because the runner has GDAL 3.8.4; the workflow's PostGIS 3.6.4 requirement was met.
 - Full Catalog/Measurement regression was intentionally skipped. No broad suite was run.
 
-**Updated C8.1 disposition:** rows 2 and 4 now have current focused PostgreSQL execution evidence. C8.1 nevertheless remains **OPEN / BLOCKING**: rows 5, 7, 8, and 11 remain partial/open; rows 6 and 12 remain blocked by their documented prerequisites; the global database-level FK/key-share/deferred/trigger/unique-index wait graph and actual non-owner Runtime effective-grant proof remain unresolved. C8.2 remains blocked.
+**Updated C8.1 disposition:** rows 2, 4, 5, 7, 8 and 11 now have focused PostgreSQL execution evidence. Rows 1, 3 and 9 remain closed by their scoped structural proofs; row 10 remains covered by its three passing PostgreSQL schedules. C8.1 nevertheless remains **OPEN / BLOCKING**: rows 6 and 12 are blocked by their documented prerequisites; the global database-level FK/key-share/deferred/trigger/unique-index wait graph, direct-DML dispositions, signed verifier integration and actual non-owner Runtime effective-grant proof remain unresolved. C8.2 remains blocked.
 
 For future focused runs, change the test label(s) in `.github/catalog-test-trigger.txt` and push that change to a branch matching `catalog-test-run/**`. The workflow reads the label(s) from that file and executes only those tests. Do not use this trigger to run a Full Suite.
+
+
+
+## 2026-12-05 — C8.1 focused PostgreSQL execution update
+
+The scoped GitHub Actions trigger now reads one test label per line without shell escape ambiguity. Controlled pushes to `catalog-test-run/**` filtered to `.github/catalog-test-trigger.txt` execute only the listed test labels; the existing `workflow_dispatch` interface remains available. GitHub documents that branch and path filters are applied together: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushpull_requestpull_request_targetpathspaths-ignore.
+
+All runs below used PostgreSQL 18.6 / PostGIS 3.6.4. Django system checks and `makemigrations --check --dry-run` passed. The only warning was non-fatal `gis.W001` due to runner GDAL 3.8.4. Full Catalog/Measurement regression was intentionally skipped.
+
+- **Row 5 — PASS:** `test_relationship_edit_and_entity_scope_creation_serialize_on_relationship_identity`; Actions run #22, 1 test / 2.595s: https://github.com/reza-7367/pinmarket-product/actions/runs/47552804587.
+- **Row 7 — PASS:** `test_revoking_scope_management_authority_blocks_waiting_existing_scope_lookup`; Actions run #24, 1 test / 1.211s: https://github.com/reza-7367/pinmarket-product/actions/runs/47552891935.
+- **Row 8 — PASS:** `test_scope_creation_loser_is_denied_after_authority_revocation`; Actions run #25, 1 test / 2.069s: https://github.com/reza-7367/pinmarket-product/actions/runs/47553033469.
+- **Row 11 — PASS:** `test_rights_review_wins_then_waiting_media_attach_succeeds` and `test_media_attach_wins_then_waiting_rights_review_rejects_attach`; Actions run #28, 2 tests / 7.370s: https://github.com/reza-7367/pinmarket-product/actions/runs/47553411070.
+
+The validated tests are integrated into the active branch. These results close only their specified application-service schedules. C8.1 remains **OPEN / BLOCKING** until global database-level wait edges, direct-DML dispositions, signed verifier integration and actual non-owner Runtime effective grants are proven. Rows 6 and 12 remain blocked; C8.2 remains blocked.
