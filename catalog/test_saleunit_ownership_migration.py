@@ -203,6 +203,50 @@ class SaleUnitOwnershipMigrationTests(TransactionTestCase):
                 migrated_sale_unit.measurement_unit_id,
             )
             self.assertEqual(pinned_revision.status, "PUBLISHED")
+
+            # Exercise the reverse ownership path as well: legacy Commerce and
+            # Measurement tables must be restored with their original identities,
+            # active flags, and ProductVariant references.
+            MigrationExecutor(connection).migrate(PRE_SALE_UNIT_OWNERSHIP)
+            rollback_apps = MigrationExecutor(connection).loader.project_state(
+                PRE_SALE_UNIT_OWNERSHIP
+            ).apps
+            RestoredCommerceSaleUnit = rollback_apps.get_model("commerce", "SaleUnit")
+            RestoredMeasurementSaleUnit = rollback_apps.get_model("measurement", "SaleUnit")
+            RestoredProductVariant = rollback_apps.get_model("catalog", "ProductVariant")
+            RestoredVariantRevision = rollback_apps.get_model(
+                "catalog", "ProductVariantRevision"
+            )
+
+            restored_commerce_rows = list(
+                RestoredCommerceSaleUnit.objects.using(database)
+                .order_by("pk")
+                .values_list("pk", "measurement_unit_id", "is_active")
+            )
+            restored_measurement_rows = list(
+                RestoredMeasurementSaleUnit.objects.using(database)
+                .order_by("pk")
+                .values_list("pk", "measurement_unit_id", "is_active")
+            )
+            self.assertEqual(restored_commerce_rows, source_rows)
+            self.assertEqual(restored_measurement_rows, source_rows)
+
+            restored_variant = RestoredProductVariant.objects.using(database).get(
+                pk=variant_snapshot[0]
+            )
+            self.assertEqual(restored_variant.sale_unit_id, variant_snapshot[1])
+            restored_revision = RestoredVariantRevision.objects.using(database).get(
+                pk=revision_snapshot[0]
+            )
+            self.assertEqual(
+                (
+                    restored_revision.pk,
+                    restored_revision.sale_unit_id,
+                    restored_revision.sale_unit_revision_id,
+                    restored_revision.sale_unit_revision_source,
+                ),
+                revision_snapshot,
+            )
         finally:
             # Keep the test database at its original migration leaf even on assertion failure.
             MigrationExecutor(connection).migrate(latest_targets)
