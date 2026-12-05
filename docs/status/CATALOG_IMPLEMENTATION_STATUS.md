@@ -2164,3 +2164,23 @@ Existing coverage:
 **Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action; test execution is therefore not available here despite the user's standing authorization to manage focused tests. No application code or test was changed.
 
 C8.1 remains OPEN / BLOCKING. This row does not close direct-SQL behavior, FK/deferred checks, trigger-acquired locks, unique-index waits, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
+
+
+## C8.1 row-8 source reconciliation — concurrent Scope creation and revocation of the loser (2026-12-05)
+
+**Disposition: PARTIAL / OPEN — the two component behaviors are tested separately; their combined authority-revocation race is not.**
+
+Read-only source/test review on the active branch:
+
+- Service-level CATEGORY Scope creation first locks/re-reads the target Category through `_lock_scope_target_identity()`, then looks for and locks an existing Scope. If another actor has already created it, the caller must pass a fresh `catalog.permission_manage` check against that existing Scope before the service returns it.
+- `test_concurrent_same_category_scope_creation_is_idempotent` already races two valid administrators through `get_or_create_catalog_scope()`; it asserts one creator, one existing-Scope result, the same Scope PK, and exactly one Scope row.
+- `test_concurrent_category_scope_inserts_wait_then_unique_index_rejects_duplicate` separately proves that concurrent direct Scope inserts wait on the unique-index conflict and leave one row. It is a low-level uniqueness test, not the service-level two-actor authority race.
+- Row 7's proposed revoke-vs-existing-Scope lookup covers an already-existing Scope. It does not cover the second actor losing a concurrent first-creation race and then attempting to use the winner's Scope.
+
+**Exact remaining test:** use independent PostgreSQL connections and two initially authorized actors for one new CATEGORY Scope. Pause the winning service call immediately after it has locked the target Category; start the second actor's service call and confirm via `pg_stat_activity` that it waits on `catalog_category`. While the loser is waiting, an authorized third operation revokes the loser's `catalog.permission_manage` Assignment (for example, its GLOBAL ADMIN Assignment), then commits. Release the winner. The winner must create exactly one Scope; after the Category wait resolves, the loser must re-read the existing Scope's authority and raise `PermissionDenied`, not return the winner's Scope. Assert the revoked Assignment is inactive, exactly one Scope and one Scope-created event exist, and all workers terminate without deadlock.
+
+The existing Category identity lock means the service-level loser waits on the target identity before reaching the unique Scope row; do not misdescribe this as a service worker waiting on the unique index. The direct-insert test remains the separate unique-index proof.
+
+**Execution:** no test was run for this source/documentation review. The current session has no checked-out PostgreSQL test runtime and exposes no workflow-dispatch action. No application code or test was changed.
+
+C8.1 remains OPEN / BLOCKING. This row does not close database-level FK/deferred/trigger waits, other unique-index conflicts, direct SQL, signed verifier integration, or the actual non-owner Runtime effective-grant matrix. C8.2 remains blocked.
