@@ -143,15 +143,17 @@ jobs:
           DISPATCH_MODULES: ${{ inputs.test_modules }}
         run: |
           set -euo pipefail
-          MODULES="$DISPATCH_MODULES"
-          if [[ -z "$MODULES" && -f ".github/catalog-test-trigger.txt" ]]; then
-            MODULES="$(tr '\\n' ' ' < .github/catalog-test-trigger.txt)"
+          if [[ -n "$DISPATCH_MODULES" ]]; then
+            read -r -a TEST_LABELS <<< "$DISPATCH_MODULES"
+          elif [[ -f ".github/catalog-test-trigger.txt" ]]; then
+            mapfile -t TEST_LABELS < <(sed '/^[[:space:]]*$/d' .github/catalog-test-trigger.txt)
+          else
+            TEST_LABELS=()
           fi
-          if [[ -z "$MODULES" ]]; then
+          if [[ "${#TEST_LABELS[@]}" -eq 0 ]]; then
             echo "No targeted test labels were supplied." >&2
             exit 2
           fi
-          read -r -a TEST_LABELS <<< "$MODULES"
           python "$RUNNER_TEMP/pinmarket_ci_django.py" test "${TEST_LABELS[@]}" --verbosity 2 2>&1 | tee targeted-test-output.log
       - name: Run full Catalog and Measurement regression
         if: github.event_name == 'workflow_dispatch' && inputs.test_scope == 'full'
