@@ -106,7 +106,8 @@ The protocol evidence state and gate admission state are independent state machi
 | READY | All applicable evidence passed and one exact unused readiness authorization has been issued | Denied |
 | ACTIVATION_PENDING | The exact authorization is reserved for one activation attempt; DB projection preparation is pending or in progress | Denied |
 | LEASE_ISSUED | The external Gate has consumed the authorization and issued a generation-bound lease; DB-side lease activation is not yet proven | Denied |
-| ADMISSION_AUTHORIZED | The DB execution boundary has verified/activated the exact lease and returned a durable activation receipt; the external Gate may enable only the exact ingress target after verifying that receipt | Allowed only for the exact bound target and gate generation |
+| ADMISSION_AUTHORIZED | The DB execution boundary has verified/activated the exact lease and returned a durable activation receipt; external ingress is still denied pending receipt verification | Denied at external ingress |
+| INGRESS_ENABLED | The external Gate has verified the DB activation receipt and enabled only the exact bound target/release/generation | Allowed only for the exact bound target and gate generation |
 | BLOCKED | Any evidence, trust, freshness, fencing, activation or policy invariant is uncertain/failed | Denied |
 
 READY, ACTIVATION_PENDING and LEASE_ISSUED are never ingress-open states. A durable DB activation receipt is required before the external ingress controller can enable traffic. The application Feature Flag remains an independent control and MUST remain OFF until separate explicit rollout authorization.
@@ -116,9 +117,10 @@ READY, ACTIVATION_PENDING and LEASE_ISSUED are never ingress-open states. A dura
 - RECONCILING → READY: only after all applicable evidence, current trust/head checks, exact target/release binding and readiness policy pass; the Gate issues a one-time authorization.
 - READY → ACTIVATION_PENDING: reserve the exact authorization for one immutable activation_id; do not issue a usable lease or admit traffic.
 - ACTIVATION_PENDING → LEASE_ISSUED: only after the DB Gate-control boundary returns the exact durable projection-preparation receipt; the external Gate atomically consumes the one-time authorization and issues a lease bound to the exact target/generation and activation_id.
-- LEASE_ISSUED → ADMISSION_AUTHORIZED: only after the DB execution boundary verifies the lease and target binding, activates the exact local projection under the L0 control barrier, and returns a durable activation receipt. The external Gate verifies that receipt before enabling the exact ingress target.
+- LEASE_ISSUED → ADMISSION_AUTHORIZED: only after the DB execution boundary verifies the lease and target binding, activates the exact local projection under the L0 control barrier, and returns a durable activation receipt. External ingress remains denied.
+- ADMISSION_AUTHORIZED → INGRESS_ENABLED: only after the external Gate verifies the exact DB activation receipt and current external Gate/lease state, then enables the exact ingress target and records a durable ingress-enable receipt.
 - READY/ACTIVATION_PENDING/LEASE_ISSUED → CLOSED: explicit invalidation, new safety event, authorization superseded or controlled close; any issued lease is invalidated by a newer generation.
-- ADMISSION_AUTHORIZED → CLOSED: new revocation, restore, target/release/head/trust/generation change, policy invalidation or administrative safety close.
+- ADMISSION_AUTHORIZED/INGRESS_ENABLED → CLOSED: new revocation, restore, target/release/head/trust/generation change, policy invalidation or administrative safety close.
 - Any state → BLOCKED: unknown outcome, conflicting evidence, stale generation, trust failure, missing proof, replay or inability to establish current state.
 - BLOCKED → CLOSED: authenticated audited recovery with a new gate generation; it does not issue or consume readiness by itself.
 
@@ -196,7 +198,7 @@ No transition is inferred from protocol COMPLETE. No operator can set READY or A
 
 **Effect:** enable only the exact target/release/generation after independently verifying the activation receipt and confirming that the lease remains current. No stale cache or Product DB row may enable ingress.
 
-**Result:** durable ingress-enable receipt. If the controller, Gate or target state is uncertain, ingress remains denied.
+**Result:** durable ingress-enable receipt and INGRESS_ENABLED state. If the controller, Gate or target state is uncertain, ingress remains denied and the state cannot be inferred from DB projection alone.
 
 ### 5.7 get_readiness_activation
 
@@ -264,7 +266,7 @@ Before B9 closure, isolated tests must prove:
 11. Product DB restore cannot recreate a prior READY/ACTIVATION_PENDING/LEASE_ISSUED/ADMISSION_AUTHORIZED state or roll back the externally authoritative Gate generation.
 12. A stale but correctly signed lease presented to a restored/old database target is rejected because the execution boundary proves the exact live target and current non-restored Gate trust/generation; a target identifier copied in the DB backup is insufficient.
 13. Direct database-function invocation and every other execution path enforce the same consumed authorization, active lease and gate generation; application Runtime cannot invoke the Gate-only execution capability.
-14. READY, ACTIVATION_PENDING and LEASE_ISSUED do not admit traffic; ADMISSION_AUTHORIZED is limited to the exact bound target/generation and requires a DB activation receipt before external ingress enablement.
+14. READY, ACTIVATION_PENDING, LEASE_ISSUED and ADMISSION_AUTHORIZED do not enable external ingress; INGRESS_ENABLED is limited to the exact bound target/generation and requires a verified DB activation receipt.
 15. Phase J rollout approval and Feature Flag remain separate; no protocol or readiness test enables the Feature Flag.
 16. Audit records reservation, projection preparation, consumption, lease issuance, DB activation, ingress enablement, invalidation and all exact bindings without exposing secrets or sensitive payloads.
 
@@ -278,7 +280,7 @@ PB-07 can be considered design-complete only after independent review confirms:
 - the cross-domain activation sequence is receipt-driven and cannot imply distributed atomicity;
 - Gate lease identity, trust bootstrap, target binding and restore-safe anti-rollback are independently verifiable;
 - every invalidation trigger closes admission and prevents reuse of old authorization;
-- READY, ACTIVATION_PENDING, LEASE_ISSUED and ADMISSION_AUTHORIZED are distinct; external ingress remains closed until a DB activation receipt is verified;
+- READY, ACTIVATION_PENDING, LEASE_ISSUED, ADMISSION_AUTHORIZED and INGRESS_ENABLED are distinct; external ingress remains closed until a DB activation receipt is verified and the enablement receipt is durable;
 - direct database-function callers are included in the authoritative enforcement boundary;
 - Feature Flag and Phase J rollout remain independent;
 - acceptance tests map to the contract and independent review confirms no conflict with DM-108/109/110/113/114/116.
