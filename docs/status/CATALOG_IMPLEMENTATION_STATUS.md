@@ -17,6 +17,17 @@
 - No Stores, Cart, or Orders code changes are authorized. No runtime code, migrations, tests, or Actions were run as part of this documentation update.
 - Any earlier Commerce Foundation completion statement that includes Inventory/InventoryMovement describes the historical code state only, not the approved target ownership.
 
+
+## Architecture update — DM-118 and shared Retail/Wholesale Commerce (2026-12-05)
+
+**DM-118 APPROVED / BINDING:** Catalog owns the canonical SaleUnit identity assigned to ProductVariant. Measurement owns generic MeasurementUnit definitions and conversion. Commerce owns offers, CommercialPackage, prices, and retail/wholesale commercial terms. Inventory consumes Catalog's ProductVariant/SaleUnit contract and remains independent of Commerce.
+
+**Owner-confirmed market requirement:** Retail stores selling to end customers (B2C) and wholesalers selling to stores/businesses (B2B) share the same Catalog, Commerce, and Inventory apps. Retail and wholesale are market modes within Commerce; they do not get duplicated domain apps or product/stock registries. The current StoreProduct/StoreOffer implementation is store-centric; wholesaler identity/onboarding and the exact B2B offer/party contract remain detailed-design work.
+
+**Source-level gap recorded (not yet fixed):** `commerce/models.py` currently defines `commerce.SaleUnit`; migration 0002 copied it from the former Measurement model and Catalog migration 0045 points ProductVariant to Commerce. However, `catalog/models/revisions.py` still references `measurement.SaleUnit`, which migration 0004 removed. This mismatch requires a dedicated reference inventory and additive data-preserving migration to `catalog.SaleUnit`.
+
+No model, migration, runtime code, tests, database, or GitHub Actions were changed or executed in this documentation batch. No changes were made to Stores, Cart, or Orders. See DM-118, the SaleUnit reconciliation, the dependency contract, and the relational schema blueprint.
+
 ## Working rules
 
 - Implement only catalog/product-related scope in this phase.
