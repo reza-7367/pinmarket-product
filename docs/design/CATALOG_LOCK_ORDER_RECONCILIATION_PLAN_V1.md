@@ -5,6 +5,8 @@
 **Date:** 2026-11-22  
 **Inputs:** `CATALOG_SCOPE_CREATE_OPERATION_V1.md`, current Catalog service source audit, and `POSTGRES_PRIVILEGED_WRITE_BOUNDARY_DECISION_v2.md`
 
+**Active-branch reconciliation note (2026-12-05):** The branch/date/status fields above identify this document's original design baseline, not the current execution state. The active branch is `feature/f1-provisioning-installer`. C8.1 service-level schedules now have passing/structural evidence consolidated in `../reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`; C8.1 remains OPEN / BLOCKING on actual-schema implicit waits and effective non-owner Runtime privileges. Preserve existing passing tests and do not repeat them. The next work is read-only reconciliation of FK/key-share/deferred/trigger/unique-index/sequence edges and the Runtime privilege matrix. C8.2 remains downstream and blocked.
+
 ## 1. Decision
 
 The current Catalog service layer does not yet have one coherent lock protocol. Source review found multiple opposite acquisition orders involving CatalogRoleAssignment, revision rows, Product-family identities, AttributeDefinition, and ProductRelationship.
