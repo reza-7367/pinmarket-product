@@ -25,23 +25,14 @@ This supplement decomposes DM-111/112/113/115. It does not change the approved t
 
 ### 2.1 Accepted advancement continuity record
 
-Each Witness maintains its own append-only continuity history. For each advancement, its durable record binds:
+Each Witness maintains its own append-only continuity history. The lifecycle is represented by separate immutable records, never by mutating a PREPARED record into COMMITTED:
 
-- protocol version and immutable witness_id;
-- witness_history_generation and monotonic witness_record_sequence;
-- authority_id and authority_generation;
-- journal_generation and Registry generation;
-- advancement_id and canonical_request_digest;
-- trust_epoch and manifest_sequence;
-- predecessor checkpoint sequence/digest and candidate checkpoint sequence/digest;
-- exact candidate journal-head sequence/digest;
-- the Witness's own PREPARED receipt ID/digest;
-- exact Registry COMMITTED receipt ID/digest and durable commit reference;
-- the Witness's own COMMITTED receipt ID/digest;
-- predecessor continuity-record sequence/digest and resulting continuity-head digest;
-- authenticated issuer identity, verification metadata and audit references.
+- A WITNESS_PREPARED record is appended when that Witness durably accepts the exact immutable DM-113 advancement request. It binds protocol version, witness_id, witness_history_generation, monotonic witness_record_sequence, authority_id/generation, journal_generation, Registry generation, advancement_id, canonical_request_digest, trust_epoch, manifest_sequence, predecessor/candidate checkpoint sequence and digest, candidate journal-head sequence/digest, its own PREPARED receipt ID/digest, predecessor continuity-record sequence/digest and resulting record digest.
+- A WITNESS_COMMITTED record is appended only after that Witness independently verifies the exact Registry COMMITTED receipt against its matching PREPARED record. It binds the same immutable advancement tuple, the exact Registry receipt ID/digest and durable commit reference, its own COMMITTED receipt ID/digest, the PREPARED receipt ID/digest, predecessor continuity-record sequence/digest and resulting record digest.
+- A Registry receipt observed after CAS but before Witness finalization remains an independently authenticated unresolved artifact. It must be queryable/reconcilable by the original advancement_id; it is not represented as a fabricated WITNESS_COMMITTED record.
+- Every record also binds authenticated issuer identity, verification metadata and audit references.
 
-The two Witness records describe the same logical advancement but have distinct Witness identities, receipt identities and independently controlled storage/audit histories. One Witness's receipt must never be copied or relabelled as the other Witness's receipt.
+The two Witness histories have distinct witness IDs, record sequences, receipt identities and independently controlled storage/audit chains. Their record digests need not be equal; the verifier compares the exact logical advancement tuple and Registry receipt digest across both histories. One Witness's receipt must never be copied or relabelled as the other Witness's receipt.
 
 ### 2.2 Continuity head
 
@@ -50,7 +41,7 @@ Each Witness exposes an authenticated monotonic continuity head binding:
 - witness_id and witness_history_generation;
 - authority_id and authority_generation;
 - Registry generation;
-- highest contiguous committed advancement-record sequence;
+- highest contiguous continuity-record sequence, including unresolved PREPARED records;
 - exact terminal continuity-record digest;
 - latest fully COMMITTED advancement_id and canonical request digest;
 - latest accepted checkpoint sequence/digest and journal head sequence/digest;
