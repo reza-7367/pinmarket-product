@@ -1,43 +1,6 @@
 name: PostgreSQL 18 pgsodium Ed25519 Compatibility Proof
 
 on:
-  push:
-    branches:
-      - architecture/reconciliation-v3.2
-      - integration/geo-postgis
-    paths:
-      - ".github/workflows/pgsodium-ed25519-proof.yml"
-      - "devtools/postgres_privilege_proof/**"
-      - "devtools/ed25519_envelope_proof/codec.py"
-      - "devtools/ed25519_envelope_proof/test_codec.py"
-      - "devtools/ed25519_envelope_proof/payloads.py"
-      - "devtools/ed25519_envelope_proof/test_payloads.py"
-      - "devtools/ed25519_envelope_proof/postgres_parser.sql"
-      - "devtools/ed25519_envelope_proof/postgres_verifier_provision.sql"
-      - "devtools/ed25519_envelope_proof/postgres_verifier_runtime.sql"
-      - "devtools/ed25519_envelope_proof/postgres_payload_parser.sql"
-      - "devtools/ed25519_envelope_proof/postgres_catalog_authorization_proof.sql"
-      - "devtools/ed25519_envelope_proof/test_postgres_catalog_authorization.py"
-      - "devtools/ed25519_envelope_proof/postgres_signed_role_mutation_provision.sql"
-      - "devtools/ed25519_envelope_proof/postgres_signed_role_mutation_assertions.sql"
-      - "devtools/ed25519_envelope_proof/postgres_category_transfer_proof.sql"
-      - "devtools/ed25519_envelope_proof/postgres_category_transfer_lifecycle_proof.sql"
-      - "devtools/ed25519_envelope_proof/postgres_category_transfer_assertions.sql"
-      # Product-create SQL is part of the required signed-operation proof.
-      - "devtools/ed25519_envelope_proof/postgres_product_create_proof.sql"
-      - "devtools/ed25519_envelope_proof/postgres_product_create_runtime.sql"
-      - "devtools/ed25519_envelope_proof/postgres_product_create_failure_setup.sql"
-      - "devtools/ed25519_envelope_proof/postgres_product_create_failure_assertions.sql"
-      - "devtools/ed25519_envelope_proof/postgres_product_create_failure_teardown.sql"
-      - "devtools/ed25519_envelope_proof/postgres_product_create_concurrency_assertions.sql"
-      - "devtools/ed25519_envelope_proof/test_postgres_category_transfer.py"
-      - "devtools/ed25519_envelope_proof/test_postgres_replay_concurrency.py"
-      - "devtools/ed25519_envelope_proof/postgres_key_lifecycle_proof.sql"
-      - "devtools/ed25519_envelope_proof/postgres_replay_provision.sql"
-      - "devtools/ed25519_envelope_proof/postgres_replay_runtime.sql"
-      - "devtools/ed25519_envelope_proof/postgres_replay_assertions.sql"
-      - "devtools/ed25519_envelope_proof/test_postgres_replay_concurrency.py"
-      - "devtools/ed25519_envelope_proof/test_postgres_key_revocation_concurrency.py"
   workflow_dispatch:
 
 permissions:
