@@ -57,6 +57,7 @@ The roadmap controls sequencing, not product authority. The state file is a snap
 - [Post-0050 lock-graph inventory](reports/CATALOG_C8_1_POST_0050_LOCK_GRAPH_INVENTORY_2026-12-06.md)
 - [Lock-order reconciliation plan](design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md)
 - [Lock-order schedule coverage](reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md)
+- [Product–Logistics main-branch reconciliation (historical source findings and branch disposition)](reports/PRODUCT_LOGISTICS_MAIN_BRANCH_RECONCILIATION_2026-11-30.md)
 
 ## Maintenance rules
 
