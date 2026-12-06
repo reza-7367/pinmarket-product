@@ -13,7 +13,7 @@
 - Active branch HEAD verified after the initial core-document and structure commit: **76932031e18fbdbaffa3c02c9fbbbd561b4872ad**.
 - The documentation-standardization commits after code baseline **a855086af2afdd210bda3220431c4439d1541be0** were reviewed and contain documentation-only changes; the application code baseline was not changed.
 - Default branch baseline: **main @ 1e0a46d5f47fc2f76c32cdeab16694a169a1d576**.
-- At the comparison made for HEAD **76932031e18fbdbaffa3c02c9fbbbd561b4872ad**, the active branch and main were diverged: active branch 629 commits ahead and 8 behind. This is a historical comparison, not a live count. Do not merge main or treat it as the Catalog continuation source without a separate reconciliation.
+- At the live comparison immediately before this reconciliation batch, the active branch and main were diverged: active branch 633 commits ahead and 8 behind. The eight main-only commits were reviewed individually; they are documentation-only and their substantive findings are now preserved in [Product–Logistics main-branch reconciliation](reports/PRODUCT_LOGISTICS_MAIN_BRANCH_RECONCILIATION_2026-11-30.md). No merge or cherry-pick was performed. Recheck live refs before any future transfer or merge.
 - No application code, migration, database, workflow, role, grant, key, or deployment change was made in this documentation-standard work.
 
 ## 2. Current active stage
@@ -56,9 +56,14 @@ Do not repeat passing schedules without a relevant uncovered edge. Do not start 
 - F1 Stage 8 B9 Phase B is not closed; see OPEN_DECISIONS.md.
 - Wholesale/B2B seller-buyer identity and offer design remains open.
 - Inventory is an approved independent target domain but implementation is deferred.
-- Stores, Cart, Orders, and Logistics integration remains deferred to a controlled stage.
+- Stores, Cart, Orders, and Logistics integration remains deferred to a controlled stage. The historical source audit confirms a post-dispatch cancellation/stock-restoration release blocker and records Stores source-contract gaps; see [Product–Logistics reconciliation](reports/PRODUCT_LOGISTICS_MAIN_BRANCH_RECONCILIATION_2026-11-30.md). These findings do not authorize cross-domain implementation.
 - Production provisioning, role/grant changes, signing-key operations, deployment, rollout, and restore remain separately gated.
 
 ## 6. Documentation-standard implementation record
 
 This documentation-only standard is being established on the active feature branch. The canonical documents are listed in DOCUMENT_INDEX.md. The current live branch HEAD must be queried directly before each new continuation. The 2026-12-06 documentation-structure commit is docs-only; no application code, migrations, database, workflow, role, grant, key, or deployment files were changed. This file is updated at each completed project stage; its own commit may be newer than the baseline recorded in section 1.
+
+
+## 7. Main-only documentation reconciliation — 2026-12-06
+
+The eight commits unique to `main` at the comparison checkpoint were reviewed. All eight changed documentation only. Their substantive Product–Logistics delivery alignment, post-dispatch stock-restoration defect, cancellation-test coverage gap, and Stores source-contract findings were preserved in `reports/PRODUCT_LOGISTICS_MAIN_BRANCH_RECONCILIATION_2026-11-30.md`. The cited `orders/models.py`, `orders/tests.py`, `orders/services.py`, `stores/models.py`, `stores/services.py`, and `orders/views.py` source snapshots were checked against the active branch; the cited key blobs match. No merge, cherry-pick, application-code change, test, migration, or deployment was performed. The active feature branch remains the continuation source; do not merge `main` solely to import those historical documentation commits.
