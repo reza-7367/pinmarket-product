@@ -2,7 +2,7 @@
 
 # PinMarket Catalog Master Roadmap
 
-> **Canonical project roadmap and handoff document.** This file is the canonical roadmap under docs/. The repository root retains only a compatibility pointer.
+> **Canonical project roadmap and sequencing document.** This file is the canonical roadmap under docs/. The repository root retains only a compatibility pointer.
 >
 > **Mandatory maintenance rule:** update this file after every completed or materially changed stage, implementation batch, verification gate, architectural decision, newly discovered blocker, or scope change. Record the exact commit, test evidence, changed status, remaining blockers, and next authorized action. Do not leave the roadmap describing an earlier checkpoint after the underlying work has moved.
 >

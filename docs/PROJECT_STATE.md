@@ -11,9 +11,9 @@
 ## 1. Verified repository baseline
 
 - Active branch HEAD verified after the initial core-document and structure commit: **76932031e18fbdbaffa3c02c9fbbbd561b4872ad**.
-- The five commits after code baseline **a855086af2afdd210bda3220431c4439d1541be0** were verified as documentation-only changes for the collaboration standard.
+- The documentation-standardization commits after code baseline **a855086af2afdd210bda3220431c4439d1541be0** were reviewed and contain documentation-only changes; the application code baseline was not changed.
 - Default branch baseline: **main @ 1e0a46d5f47fc2f76c32cdeab16694a169a1d576**.
-- At the time of comparison, the active branch and main were diverged: active branch 629 commits ahead and 8 behind. Do not merge main or treat it as the Catalog continuation source without a separate reconciliation.
+- At the comparison made for HEAD **76932031e18fbdbaffa3c02c9fbbbd561b4872ad**, the active branch and main were diverged: active branch 629 commits ahead and 8 behind. This is a historical comparison, not a live count. Do not merge main or treat it as the Catalog continuation source without a separate reconciliation.
 - No application code, migration, database, workflow, role, grant, key, or deployment change was made in this documentation-standard work.
 
 ## 2. Current active stage
