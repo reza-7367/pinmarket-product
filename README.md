@@ -8,7 +8,7 @@
 
 مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/README.md) نگهداری می‌شوند.
 
-> **نقشه راه اصلی Catalog:** برای مشاهده وضعیت همه مراحل، کارهای انجام‌شده، موانع و گام بعدی، از [CATALOG_MASTER_ROADMAP.md](CATALOG_MASTER_ROADMAP.md) در ریشه مخزن شروع کنید. این فایل مرجع اصلی مسیریابی و ترتیب ادامه کار است و باید پس از هر مرحله به‌روزرسانی شود. معماری هدف شامل سه دامنه‌ی مستقل Catalog، Commerce و Inventory است؛ تصمیم الزام‌آور استقلال Inventory در [DM-117](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) ثبت شده است. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
+> **نقشه راه اصلی Catalog:** برای مشاهده وضعیت همه مراحل، کارهای انجام‌شده، موانع و گام بعدی، از [CATALOG_MASTER_ROADMAP.md](CATALOG_MASTER_ROADMAP.md) در ریشه مخزن شروع کنید. برای انتقال و ادامه پروژه در یک فضای کاری جدید، فایل [CATALOG_PROJECT_HANDOFF.md](CATALOG_PROJECT_HANDOFF.md) را نیز مطالعه کنید. این فایل مرجع اصلی مسیریابی و ترتیب ادامه کار است و باید پس از هر مرحله به‌روزرسانی شود. معماری هدف شامل سه دامنه‌ی مستقل Catalog، Commerce و Inventory است؛ تصمیم الزام‌آور استقلال Inventory در [DM-117](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) ثبت شده است. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [توافق‌نامه توسعه](docs/WORKING_AGREEMENT.md) را ببینید.
 
 ---
 
