@@ -10,9 +10,9 @@
 
 ## 1. Verified repository baseline
 
-- Active branch HEAD verified after the initial core-document and structure commit: **76932031e18fbdbaffa3c02c9fbbbd561b4872ad**.
+- Active branch HEAD at completion of the main-only documentation reconciliation batch: **45e09ccf5683861138e3fcdaeba64f296122ea5f**.
 - The documentation-standardization commits after code baseline **a855086af2afdd210bda3220431c4439d1541be0** were reviewed and contain documentation-only changes; the application code baseline was not changed.
-- Default branch baseline: **main @ 1e0a46d5f47fc2f76c32cdeab16694a169a1d576**.
+- Default branch baseline at the comparison checkpoint: **main @ 1e0a46d5f47fc2f76c32cdeab16694a169a1d576** (the last of the eight main-only documentation commits reviewed).
 - At the live comparison immediately before this reconciliation batch, the active branch and main were diverged: active branch 633 commits ahead and 8 behind. The eight main-only commits were reviewed individually; they are documentation-only and their substantive findings are now preserved in [Product–Logistics main-branch reconciliation](reports/PRODUCT_LOGISTICS_MAIN_BRANCH_RECONCILIATION_2026-11-30.md). No merge or cherry-pick was performed. Recheck live refs before any future transfer or merge.
 - No application code, migration, database, workflow, role, grant, key, or deployment change was made in this documentation-standard work.
 
