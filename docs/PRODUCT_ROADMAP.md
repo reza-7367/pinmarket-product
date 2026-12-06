@@ -1,6 +1,6 @@
 # PinMarket Catalog Master Roadmap
 
- > **Canonical project roadmap and sequencing document.** This file is the sole authoritative roadmap.
+> **Canonical project roadmap and sequencing document.** This file is the sole authoritative roadmap.
 >
 > **Mandatory maintenance rule:** update this file after every completed or materially changed stage, implementation batch, verification gate, architectural decision, newly discovered blocker, or scope change. Record the exact commit, test evidence, changed status, remaining blockers, and next authorized action. Do not leave the roadmap describing an earlier checkpoint after the underlying work has moved.
 >
