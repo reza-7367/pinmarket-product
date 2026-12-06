@@ -2,7 +2,7 @@
 
 # PinMarket Catalog Master Roadmap
 
-> **Canonical project roadmap and handoff document.** This file is intentionally placed in the repository root so that it is visible immediately when the repository is opened.
+> **Canonical project roadmap and handoff document.** This file is the canonical roadmap under docs/. The repository root retains only a compatibility pointer.
 >
 > **Mandatory maintenance rule:** update this file after every completed or materially changed stage, implementation batch, verification gate, architectural decision, newly discovered blocker, or scope change. Record the exact commit, test evidence, changed status, remaining blockers, and next authorized action. Do not leave the roadmap describing an earlier checkpoint after the underlying work has moved.
 >
@@ -10,9 +10,10 @@
 
 **Repository:** `reza-7367/pinmarket-product`  
 **Active work branch:** `feature/f1-provisioning-installer`  
-**Roadmap last reconciled:** 2026-12-05  
-**Latest evidence checkpoint (2026-12-05):** C8.1 focused PostgreSQL schedules are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`: rows 2/4/5/7/8/10/11 have passing execution evidence; rows 1/3/9 have scoped structural closure. Direct-DML typed-value trigger proof passed in Actions run `47561078279` after migration 0048. The newly identified AttributeValueChoice trigger inversion was corrected in migration 0049; its focused MODEL direct-DML schedule passed in Actions run `47562430745` (1 test, PostgreSQL 18.6 / PostGIS 3.6.4). The tested migration/test blobs are integrated into the active branch. C8.1 remains OPEN on the remaining global implicit-wait graph and Runtime/verifier gates. The populated-data SaleUnit migration proof remains recorded in status/README.  
-**Current high-level disposition:** C8.1 remains OPEN / BLOCKING on the global actual-schema lock/wait graph, direct-DML dispositions, signed verifier integration and effective non-owner Runtime privileges; rows 6/12 remain blocked. C8.2 must not start. F1 Stage 8/B9 also remains OPEN; Catalog is not yet an end-to-end production/release-complete product.
+**Roadmap last reconciled:** 2026-12-06  
+**Earlier evidence checkpoint (2026-12-05):** C8.1 focused PostgreSQL schedules are recorded in `docs/reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md`: rows 2/4/5/7/8/10/11 have passing execution evidence; rows 1/3/9 have scoped structural closure. Direct-DML typed-value trigger proof passed in Actions run `47561078279` after migration 0048. The newly identified AttributeValueChoice trigger inversion was corrected in migration 0049; its focused MODEL direct-DML schedule passed in Actions run `47562430745` (1 test, PostgreSQL 18.6 / PostGIS 3.6.4). The tested migration/test blobs are integrated into the active branch. C8.1 remains OPEN on the remaining global implicit-wait graph and Runtime/verifier gates. The populated-data SaleUnit migration proof remains recorded in status/README.  
+**Latest evidence checkpoint (2026-12-06):** The post-0050 inventory was captured from a disposable PostgreSQL 18.6 / PostGIS 3.6.4 database after applying Catalog 0001–0050 and Measurement 0001–0004. It reports 171 initially deferred Catalog/Measurement FKs, 11 referential SCCs, two inbound deferred Commerce-to-Catalog FKs, 45 partial unique indexes, 49 sequences, and 93 routines with effective EXECUTE under the synthetic Runtime identity through PUBLIC EXECUTE. The synthetic Runtime has no effective table or sequence privileges. This is not an actual target Runtime proof and does not establish an approved deployable grant model. See `reports/CATALOG_C8_1_POST_0050_EVIDENCE_2026-12-06.md` and `reports/CATALOG_C8_1_POST_0050_LOCK_GRAPH_INVENTORY_2026-12-06.md`.  
+**Current high-level disposition (2026-12-06):** C8.1 remains OPEN / BLOCKING on the global actual-schema lock/wait graph, direct-DML dispositions, signed verifier integration and effective non-owner Runtime privileges; rows 6/12 remain blocked. C8.2 must not start. F1 Stage 8/B9 also remains OPEN; Catalog is not yet an end-to-end production/release-complete product.
 
 ---
 

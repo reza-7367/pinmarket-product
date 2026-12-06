@@ -4,7 +4,7 @@
 
 ## 1. Active blocking gate — C8.1
 
-<badge>OPEN / BLOCKING — NO-GO</badge>
+**OPEN / BLOCKING — NO-GO**
 
 C8.1 (global lock graph, Runtime privilege boundary, and verifier safety) is not accepted. **C8.2 Category Transfer adapter/service implementation must not start until C8.1 is formally accepted.**
 

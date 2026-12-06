@@ -10,14 +10,14 @@ Read all eight core documents at the top level of this directory at the start of
 
 | Order | Document | Authority and purpose |
 |---:|---|---|
-| 1 | [Project README](PROJECT_README.md) | Product purpose, boundaries, and high-level orientation |
-| 2 | [Product Roadmap](PRODUCT_ROADMAP.md) | Canonical stage sequence, completed work, blockers, and next authorized action |
-| 3 | [Project Architecture](PROJECT_ARCHITECTURE.md) | High-level domain architecture and links to detailed contracts |
-| 4 | [Product Decisions](PRODUCT_DECISIONS.md) | Index of approved decisions; detailed decision records remain authoritative |
-| 5 | [Open Decisions](OPEN_DECISIONS.md) | Unresolved decisions, acceptance gates, dependencies, and stop lines |
-| 6 | [Project State](PROJECT_STATE.md) | Latest verified branch/commit, current stage, blockers, and next action |
-| 7 | [Development Guidelines](DEVELOPMENT_GUIDELINES.md) | Engineering, testing, documentation, and change rules |
-| 8 | [Document Index](DOCUMENT_INDEX.md) | This navigation map; use it to find specialist documents |
+| 1 | [Document Index](DOCUMENT_INDEX.md) | This navigation map; use it to find specialist documents |
+| 2 | [Project README](PROJECT_README.md) | Product purpose, boundaries, and high-level orientation |
+| 3 | [Product Roadmap](PRODUCT_ROADMAP.md) | Canonical stage sequence, completed work, blockers, and next authorized action |
+| 4 | [Project Architecture](PROJECT_ARCHITECTURE.md) | High-level domain architecture and links to detailed contracts |
+| 5 | [Product Decisions](PRODUCT_DECISIONS.md) | Index of approved decisions; detailed decision records remain authoritative |
+| 6 | [Open Decisions](OPEN_DECISIONS.md) | Unresolved decisions, acceptance gates, dependencies, and stop lines |
+| 7 | [Project State](PROJECT_STATE.md) | Latest verified branch/commit, current stage, blockers, and next action |
+| 8 | [Development Guidelines](DEVELOPMENT_GUIDELINES.md) | Engineering, testing, documentation, and change rules |
 
 **Collaboration contract:** Read [`CHATGPT_WORKING_AGREEMENT.md`](../CHATGPT_WORKING_AGREEMENT.md) in the repository root before these documents.
 

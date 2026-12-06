@@ -6,9 +6,9 @@
 
 > **توجه درباره معماری محصول:** بخش‌هایی از این README رفتار پیاده‌سازی قدیمی فروشگاه/محصول را توصیف می‌کنند و مرجع معماری هدف Catalog و Commerce نیستند. برای مالکیت دامنه‌ها، مدل canonical محصول، عرضه و موجودی، تصمیمات و قراردادهای جاری، [فهرست مستندات](docs/DOCUMENT_INDEX.md) و [مبنای معماری Catalog/Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) مرجع هستند.
 
-مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/DOCUMENT_INDEX.md) نگهداری می‌شوند.
+مستندات و تصمیمات معماری پروژه در [فهرست مرکزی مستندات](docs/DOCUMENT_INDEX.md) نگهداری می‌شوند؛ معرفی هدف و محدوده محصول در [معرفی پروژه](docs/PROJECT_README.md) آمده است.
 
-> **نقشه راه اصلی Catalog:** برای مشاهده وضعیت همه مراحل، کارهای انجام‌شده، موانع و گام بعدی، از [PRODUCT_ROADMAP.md](docs/PRODUCT_ROADMAP.md) در ریشه مخزن شروع کنید. برای انتقال و ادامه پروژه در یک فضای کاری جدید، فایل [CATALOG_PROJECT_HANDOFF.md](docs/status/CATALOG_PROJECT_HANDOFF.md) را نیز مطالعه کنید. این فایل مرجع اصلی مسیریابی و ترتیب ادامه کار است و باید پس از هر مرحله به‌روزرسانی شود. معماری هدف شامل سه دامنه‌ی مستقل Catalog، Commerce و Inventory است؛ تصمیم الزام‌آور استقلال Inventory در [DM-117](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) ثبت شده است. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [قرارداد همکاری ChatGPT](CHATGPT_WORKING_AGREEMENT.md) را ببینید.
+> **نقشه راه اصلی Catalog:** برای مشاهده وضعیت همه مراحل، کارهای انجام‌شده، موانع و گام بعدی، از [PRODUCT_ROADMAP.md](docs/PRODUCT_ROADMAP.md) در پوشه docs شروع کنید. برای انتقال و ادامه پروژه در یک فضای کاری جدید، فایل [CATALOG_PROJECT_HANDOFF.md](docs/status/CATALOG_PROJECT_HANDOFF.md) را نیز مطالعه کنید. این فایل مرجع اصلی مسیریابی و ترتیب ادامه کار است و باید پس از هر مرحله به‌روزرسانی شود. معماری هدف شامل سه دامنه‌ی مستقل Catalog، Commerce و Inventory است؛ تصمیم الزام‌آور استقلال Inventory در [DM-117](docs/decisions/DM-117_INVENTORY_INDEPENDENT_DOMAIN_DECISION.md) ثبت شده است. [مبنای معماری Catalog و Commerce](docs/design/CATALOG_COMMERCE_ARCHITECTURE_BASELINE.md) و [قرارداد همکاری ChatGPT](CHATGPT_WORKING_AGREEMENT.md) را ببینید.
 
 ---
 

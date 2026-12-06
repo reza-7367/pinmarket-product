@@ -8,7 +8,7 @@ This file is a transfer checkpoint for continuing the PinMarket Product Catalog 
 
 - Repository: `reza-7367/pinmarket-product`
 - Authoritative continuation branch: `feature/f1-provisioning-installer`
-- Verified pre-standardization branch HEAD: `ff3e5e4331fcddb7b14c014b7bc506127745e2d5`
+- Verified live branch HEAD before the documentation-structure reconciliation batch: `76932031e18fbdbaffa3c02c9fbbbd561b4872ad`
 - Repository default branch: `main`, currently at `1e0a46d5f47fc2f76c32cdeab16694a169a1d576`
 - The active feature branch is not merged into `main`. Do not treat `main` as the current Catalog source.
 
@@ -53,25 +53,27 @@ Do not run the Full Suite merely to refresh documentation. Add only targeted tes
 
 ## Canonical document hierarchy
 
-Read these first, in this order:
+For every new chat, follow the root [ChatGPT Working Agreement](../../CHATGPT_WORKING_AGREEMENT.md), then read [DOCUMENT_INDEX.md](../DOCUMENT_INDEX.md) and all eight core documents listed there. The index is the canonical navigation map; do not use the old docs/README or docs/WORKING_AGREEMENT copies as separate sources.
 
-1. `PRODUCT_ROADMAP.md` — primary work sequencing and next action.
-2. `CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md` — definitive C8.1 NO-GO and exit criteria.
-3. `CATALOG_IMPLEMENTATION_STATUS.md` — integrated implementation and evidence history.
-4. `../reports/CATALOG_C8_1_POST_0050_EVIDENCE_2026-12-06.md` — migration/inventory evidence and limitations.
-5. `../reports/CATALOG_C8_1_POST_0050_LOCK_GRAPH_INVENTORY_2026-12-06.md` — latest structural inventory and FK SCCs.
-6. `../design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md` — detailed reconciliation plan.
-7. `../reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md` — existing schedule coverage; preserve passing evidence.
-8. `DOCUMENT_INDEX.md` and `../../CHATGPT_WORKING_AGREEMENT.md` — document map and collaboration rules.
+For technical continuation of the current C8.1 stage, also read:
 
-The decision register in `../decisions/` remains the source for owner-approved decisions. Historical proposals/audits under `../archive/` and older report checkpoints are evidence, not automatically current instructions. Do not rewrite historical records just to make their dates look current; add explicit superseding checkpoints to the canonical documents.
+1. [Product Roadmap](../PRODUCT_ROADMAP.md) — stage sequencing and next authorized action.
+2. [C8.1 final gate disposition](../reports/CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md) — definitive NO-GO and exit criteria.
+3. [Catalog implementation status](CATALOG_IMPLEMENTATION_STATUS.md) — integrated implementation and evidence history.
+4. [Post-0050 evidence reconciliation](../reports/CATALOG_C8_1_POST_0050_EVIDENCE_2026-12-06.md) — migration/inventory evidence and limitations.
+5. [Post-0050 lock-graph inventory](../reports/CATALOG_C8_1_POST_0050_LOCK_GRAPH_INVENTORY_2026-12-06.md) — structural inventory and FK SCCs.
+6. [Lock-order reconciliation plan](../design/CATALOG_LOCK_ORDER_RECONCILIATION_PLAN_V1.md) — bounded technical analysis plan.
+7. [Lock-order schedule coverage](../reports/CATALOG_LOCK_ORDER_SCHEDULE_COVERAGE_2026-12-05.md) — existing coverage; preserve passing evidence.
+8. [Catalog / Commerce decision register](../decisions/CATALOG_COMMERCE_DECISION_REGISTER.md) — owner-approved decision index.
+
+Detailed decisions in ../decisions/ and approved contracts in ../design/ remain authoritative within their scope. Historical proposals/audits under ../archive/ are provenance only unless explicitly reinstated. Do not rewrite historical records merely to make their dates look current; add explicit superseding checkpoints to canonical documents.
 
 ## Branch and transfer assessment
 
 At this checkpoint the repository reports 19 branches. The only branch designated for continuing current Catalog work is `feature/f1-provisioning-installer`. Several `catalog-test-run/*` and `catalog-inventory-run/*` refs are isolated test/inventory snapshots; their evidence is linked above and in the reports. They are not separate ongoing product workstreams.
 
 The branch comparison shows:
-- `feature/f1-provisioning-installer` is 623 commits ahead of `main` and 8 commits behind it; the refs have diverged.
+- `feature/f1-provisioning-installer` is 629 commits ahead of `main` and 8 commits behind it; the refs have diverged.
 - The 8 commits unique to `main` modify four documentation files: `DECISION_LOG_EN_final.md`, `DELIVERY_RESPONSIBILITY_AND_FULFILLMENT_DESIGN_v1.md`, `README.md`, and `VENDOR_STATUS_AND_ORDER_LIFECYCLE_REMEDIATION_DESIGN_v1.md`. Their commit subjects concern Logistics V1 cross-domain release and Stores source gaps. These files are absent from the active branch and must not be merged blindly into the Catalog handoff; review separately only if their Product-side contract remains in scope.
 - `ci/main-and-pr-triggers` has two commits not on the active branch, including an earlier Product audit baseline. It is not the continuation branch.
 - The old `design/f1-signed-product-create` and `fix/logistics-post-dispatch-stock-safety` refs are behind the active branch and have no commits ahead of it in the branch comparison.

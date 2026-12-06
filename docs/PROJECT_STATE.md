@@ -10,10 +10,10 @@
 
 ## 1. Verified repository baseline
 
-- Active branch baseline before this documentation-standard batch: **ff3e5e4331fcddb7b14c014b7bc506127745e2d5**.
-- The four commits after code/documentation baseline **a855086af2afdd210bda3220431c4439d1541be0** were verified as documentation-only changes for the collaboration standard.
+- Active branch HEAD verified after the initial core-document and structure commit: **76932031e18fbdbaffa3c02c9fbbbd561b4872ad**.
+- The five commits after code baseline **a855086af2afdd210bda3220431c4439d1541be0** were verified as documentation-only changes for the collaboration standard.
 - Default branch baseline: **main @ 1e0a46d5f47fc2f76c32cdeab16694a169a1d576**.
-- At the time of comparison, the active branch and main were diverged: active branch 628 commits ahead and 8 behind. Do not merge main or treat it as the Catalog continuation source without a separate reconciliation.
+- At the time of comparison, the active branch and main were diverged: active branch 629 commits ahead and 8 behind. Do not merge main or treat it as the Catalog continuation source without a separate reconciliation.
 - No application code, migration, database, workflow, role, grant, key, or deployment change was made in this documentation-standard work.
 
 ## 2. Current active stage
@@ -61,4 +61,4 @@ Do not repeat passing schedules without a relevant uncovered edge. Do not start 
 
 ## 6. Documentation-standard implementation record
 
-This documentation-only standard is being established on the active feature branch. The canonical documents are listed in DOCUMENT_INDEX.md. The current live branch HEAD must be queried directly before each new continuation. This file is updated at each completed project stage; its own commit may be newer than the baseline recorded in section 1.
+This documentation-only standard is being established on the active feature branch. The canonical documents are listed in DOCUMENT_INDEX.md. The current live branch HEAD must be queried directly before each new continuation. The 2026-12-06 documentation-structure commit is docs-only; no application code, migrations, database, workflow, role, grant, key, or deployment files were changed. This file is updated at each completed project stage; its own commit may be newer than the baseline recorded in section 1.
