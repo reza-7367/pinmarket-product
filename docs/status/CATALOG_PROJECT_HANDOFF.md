@@ -1,4 +1,4 @@
-> **Canonical location:** docs/status/CATALOG_PROJECT_HANDOFF.md. The former root path CATALOG_PROJECT_HANDOFF.md is retained as a compatibility pointer. Always verify the live branch HEAD before using this historical checkpoint.
+ > **Canonical location:** `docs/status/CATALOG_PROJECT_HANDOFF.md`. Always verify the live branch HEAD before using this historical checkpoint.
 
 # Catalog Project Handoff — 2026-12-06
 

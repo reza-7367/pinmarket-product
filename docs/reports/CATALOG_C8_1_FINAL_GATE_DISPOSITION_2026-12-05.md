@@ -1,5 +1,3 @@
-> **Canonical location:** docs/reports/CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md. The former root path is retained as a compatibility pointer.
-
 # C8.1 Final Gate Disposition — 2026-12-05
 
 ## Decision
