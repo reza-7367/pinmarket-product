@@ -6,7 +6,7 @@ This file is a transfer checkpoint for continuing the PinMarket Product Catalog 
 
 - Repository: `reza-7367/pinmarket-product`
 - Authoritative continuation branch: `feature/f1-provisioning-installer`
-- Verified branch HEAD at handoff: `d8b0eb675b559a7f1a7b5546a9aa59c1f6bec598`
+- Verified branch HEAD at handoff: `a802d23c8a564ad4405d78e14ac7cc246112ae64`
 - Repository default branch: `main`, currently at `1e0a46d5f47fc2f76c32cdeab16694a169a1d576`
 - The active feature branch is not merged into `main`. Do not treat `main` as the current Catalog source.
 
@@ -69,7 +69,7 @@ The decision register in `docs/decisions/` remains the source for owner-approved
 At this checkpoint the repository reports 19 branches. The only branch designated for continuing current Catalog work is `feature/f1-provisioning-installer`. Several `catalog-test-run/*` and `catalog-inventory-run/*` refs are isolated test/inventory snapshots; their evidence is linked above and in the reports. They are not separate ongoing product workstreams.
 
 The branch comparison shows:
-- `feature/f1-provisioning-installer` is 620 commits ahead of `main` and 8 commits behind it; the refs have diverged.
+- `feature/f1-provisioning-installer` is 623 commits ahead of `main` and 8 commits behind it; the refs have diverged.
 - The 8 commits unique to `main` modify four documentation files: `DECISION_LOG_EN_final.md`, `DELIVERY_RESPONSIBILITY_AND_FULFILLMENT_DESIGN_v1.md`, `README.md`, and `VENDOR_STATUS_AND_ORDER_LIFECYCLE_REMEDIATION_DESIGN_v1.md`. Their commit subjects concern Logistics V1 cross-domain release and Stores source gaps. These files are absent from the active branch and must not be merged blindly into the Catalog handoff; review separately only if their Product-side contract remains in scope.
 - `ci/main-and-pr-triggers` has two commits not on the active branch, including an earlier Product audit baseline. It is not the continuation branch.
 - The old `design/f1-signed-product-create` and `fix/logistics-post-dispatch-stock-safety` refs are behind the active branch and have no commits ahead of it in the branch comparison.
