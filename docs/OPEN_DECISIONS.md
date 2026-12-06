@@ -45,7 +45,7 @@ See [Project Architecture](PROJECT_ARCHITECTURE.md), [Decision Register](decisio
 ## 5. Deferred work — not authorized by the current Catalog gate
 
 - **Inventory implementation:** target ownership is approved by DM-117, but detailed schema, data-preservation/migration plan, transaction contracts, and a separate implementation gate remain. Do not start it in parallel with current Catalog completion.
-- **Stores / Cart / Orders / Logistics integration:** deferred to controlled integration; preserve existing canonical implementations and protected source boundaries.
+- **Stores / Cart / Orders / Logistics integration:** deferred to controlled integration; preserve existing canonical implementations and protected source boundaries. The historical main-branch reconciliation records the prospective delivery boundary, confirmed post-dispatch stock-restoration blocker, and Stores source-contract gaps; none is an authorization to begin integration. See [Product–Logistics reconciliation](reports/PRODUCT_LOGISTICS_MAIN_BRANCH_RECONCILIATION_2026-11-30.md).
 - **C9 Catalog acceptance and Commerce integration:** follow only after the current C8 critical gates close.
 - **F1 rollout and production operations:** feature flag, production provisioning, migrations, roles/grants, key/secret operations, deployment, and restore remain separately gated. No approval is implied by documentation or CI evidence.
 
