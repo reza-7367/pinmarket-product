@@ -1,3 +1,5 @@
+> **Canonical location:** docs/reports/CATALOG_C8_1_FINAL_GATE_DISPOSITION_2026-12-05.md. The former root path is retained as a compatibility pointer.
+
 # C8.1 Final Gate Disposition — 2026-12-05
 
 ## Decision
@@ -64,10 +66,36 @@ The project has made substantial progress and the focused tests are valuable. Bu
 
 **Disposable migration-derived inventory: PASS. Actual target Runtime database inventory: NOT PROVEN. C8.1 remains OPEN / BLOCKING.**
 
-The new detailed record is `docs/reports/CATALOG_C8_1_SCHEMA_INVENTORY_2026-12-05.md`. The dedicated PostgreSQL 18.6 / PostGIS 3.6.4 Actions run [47565654137](https://github.com/reza-7367/pinmarket-product/actions/runs/47565654137) applied Catalog migrations 0001–0049 and Measurement migrations 0001–0004 from an empty disposable database using the migrator → owner boundary. It captured read-only inventories under Runtime, Migrator, Owner and Verifier and uploaded artifact `15952370356` (SHA-256 `49add7be34e28de8baefd022397500ec9997a719f4f0bc5f9c4c02ef9b48b178`).
+The new detailed record is `./CATALOG_C8_1_SCHEMA_INVENTORY_2026-12-05.md`. The dedicated PostgreSQL 18.6 / PostGIS 3.6.4 Actions run [47565654137](https://github.com/reza-7367/pinmarket-product/actions/runs/47565654137) applied Catalog migrations 0001–0049 and Measurement migrations 0001–0004 from an empty disposable database using the migrator → owner boundary. It captured read-only inventories under Runtime, Migrator, Owner and Verifier and uploaded artifact `15952370356` (SHA-256 `49add7be34e28de8baefd022397500ec9997a719f4f0bc5f9c4c02ef9b48b178`).
 
 Catalog + Measurement counts: 49 tables; 171 validated, deferrable, initially deferred FKs; 134 unique/primary indexes including 45 partial unique indexes; 49 sequences (46 Catalog, 3 Measurement); 648 constraints; 123 enabled non-internal triggers; 88 attached trigger functions; and 93 functions with effective PUBLIC EXECUTE (all SECURITY INVOKER). The wider public schema totals are distinct and are documented separately in the inventory report.
 
 The old summary's 74-sequence figure does not reconcile: this run finds 49 Catalog/Measurement sequences and 79 across all public schemas. Preserve this as an explicit historical-count discrepancy; do not silently reuse 74.
 
 The inventory is a fresh, migration-derived disposable baseline only. It does not establish any existing target database's actual Runtime identity or final grants. The inventory refresh therefore closes the repository-schema capture subtask, not C8.1's actual-Runtime exit criterion. The next authorized item is the concrete global wait-graph reconciliation using this exact inventory. Do not repeat completed service schedules or 0048/0049 focused proofs. C8.2 remains blocked.
+
+
+## 2026-12-06 — Post-0050 C8.1 evidence reconciliation
+
+**Repository-derived inventory through Catalog 0050: PASS in disposable PostgreSQL CI only. C8.1 remains OPEN / BLOCKING — NO-GO; C8.2 remains blocked.** See `./CATALOG_C8_1_POST_0050_EVIDENCE_2026-12-06.md`.
+
+The PostgreSQL 18.6 / PostGIS 3.6.4 inventory workflow [47568479854](https://github.com/reza-7367/pinmarket-product/actions/runs/47568479854), artifact `15952798672`, applied Catalog migrations 0001–0050 and Measurement 0001–0004 from an empty disposable database. Its manifest identifies migration snapshot `697fba3b74f327975cf08e0a636302e10a5e3ece`. It captured read-only inventories under Runtime, Migrator, Owner, and Verifier identities. This supersedes the prior post-0049 checkpoint only for migration-application/inventory-capture freshness; post-0049 counts are not silently restated as newly recalculated post-0050 counts.
+
+The synthetic Runtime can CONNECT and has schema USAGE but has no effective table DML/SELECT or sequence privileges in this harness. The function ACL capture includes PUBLIC EXECUTE; this is not a Runtime-specific grant nor proof of a fixed verifier allowlist. These synthetic grants do not prove actual target Runtime identity or successful ordinary Django workflows. No production role/grant/key/database was accessed or changed.
+
+Migration 0050 and its focused trigger lock-order test are recorded separately: [run 47568137455](https://github.com/reza-7367/pinmarket-product/actions/runs/47568137455), 1 test, OK. Five partial-unique concurrency tests passed in [run 47568363254](https://github.com/reza-7367/pinmarket-product/actions/runs/47568363254), 5 tests, OK. Both test runs used isolated disposable branches based on the active-branch code, not the active branch itself. Preserve this scope distinction.
+
+**Next authorized action:** use the captured post-0050 artifact and migration source to complete concrete FK/key-share/deferred/unique-index/trigger/sequence wait reconciliation and per-object privilege classification. Keep C8.2 blocked; do not broaden Runtime grants to make the synthetic harness pass.
+
+
+## 2026-12-06 — Post-0050 filtered object counts and first FK graph pass
+
+The Runtime inventory artifact was parsed by object scope. Catalog + Measurement totals through migration 0050 are: **49 tables; 171 validated DEFERRABLE INITIALLY DEFERRED FKs (all NO ACTION on UPDATE/DELETE); 134 unique/primary/exclusion indexes (45 partial unique); 648 constraints; 123 enabled non-internal triggers (117 on Catalog tables, 6 on Measurement tables); 88 distinct attached Catalog/Measurement trigger functions; 49 sequences; and 93 Catalog/Measurement routines with effective EXECUTE under the synthetic Runtime identity, all SECURITY INVOKER.** Whole-public-schema totals must remain separate (216 FKs, 191 unique/primary/exclusion indexes with 47 partial, 993 constraints, 126 triggers, 79 sequences, 872 PUBLIC EXECUTE ACL entries).
+
+A source/target FK graph over the 171 Catalog/Measurement-source edges has 11 non-trivial strongly connected components, including the identity↔revision pairs for Category, Product, Model, Variant, AttributeDefinition, AttributeChoice, Brand, ProductRelationship, VariantPackage and MeasurementUnit, plus GTINAssignment↔GTINChangeRequest. CategoryRevision parent and GTINAssignment supersedes each add a self-reference. These are referential-dependency SCCs, not proof of deadlock cycles; all 171 constraints are initially deferred, so commit-time key-share/constraint-trigger timing must be analyzed explicitly.
+
+Two inbound cross-domain FKs from Commerce tables into Catalog identities are present and must not be omitted: commerce_commercialpackage.variant_package_id → catalog_variantpackage.id and commerce_storeproduct.product_variant_id → catalog_productvariant.id (both deferred, NO ACTION). The full graph findings and bounded next analysis are recorded in ./CATALOG_C8_1_POST_0050_LOCK_GRAPH_INVENTORY_2026-12-06.md.
+
+The 93 Catalog/Measurement routines are effectively executable by synthetic Runtime because of PUBLIC EXECUTE ACLs; this is not an explicit Runtime grant or fixed Verifier allowlist. 88 are trigger functions; the remaining helper functions need separate classification. Runtime still has no effective table or sequence privileges in the harness, so positive ordinary Django workflow compatibility is unproven. Do not treat this as a deployable grant model.
+
+No new concurrency test was run in this structural pass. C8.1 remains OPEN / BLOCKING — NO-GO; C8.2 remains blocked.
