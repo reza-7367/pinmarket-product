@@ -593,6 +593,7 @@ The schedule-coverage reconciliation maps the 12 required interleavings to curre
 - [Catalog–Logistics shared-core integration policy](design/CATALOG_LOGISTICS_SHARED_CORE_INTEGRATION_POLICY_v1.md)
 - [Catalog/Product workstream isolation](design/CATALOG_PRODUCT_WORKSTREAM_ISOLATION_v1.md)
 - [Catalog/Commerce dependency contract](design/CATALOG_COMMERCE_DEPENDENCY_CONTRACT_v1.md)
+- [Product–Logistics main-branch reconciliation: delivery policy, post-dispatch stock blocker, and Stores source gaps](reports/PRODUCT_LOGISTICS_MAIN_BRANCH_RECONCILIATION_2026-11-30.md)
 - [Documentation index](DOCUMENT_INDEX.md)
 
 ### D3 — Wholesale/B2B party and offer model
