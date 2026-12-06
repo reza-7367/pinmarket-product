@@ -71,3 +71,16 @@ Catalog + Measurement counts: 49 tables; 171 validated, deferrable, initially de
 The old summary's 74-sequence figure does not reconcile: this run finds 49 Catalog/Measurement sequences and 79 across all public schemas. Preserve this as an explicit historical-count discrepancy; do not silently reuse 74.
 
 The inventory is a fresh, migration-derived disposable baseline only. It does not establish any existing target database's actual Runtime identity or final grants. The inventory refresh therefore closes the repository-schema capture subtask, not C8.1's actual-Runtime exit criterion. The next authorized item is the concrete global wait-graph reconciliation using this exact inventory. Do not repeat completed service schedules or 0048/0049 focused proofs. C8.2 remains blocked.
+
+
+## 2026-12-06 — Post-0050 C8.1 evidence reconciliation
+
+**Repository-derived inventory through Catalog 0050: PASS in disposable PostgreSQL CI only. C8.1 remains OPEN / BLOCKING — NO-GO; C8.2 remains blocked.** See `docs/reports/CATALOG_C8_1_POST_0050_EVIDENCE_2026-12-06.md`.
+
+The PostgreSQL 18.6 / PostGIS 3.6.4 inventory workflow [47568479854](https://github.com/reza-7367/pinmarket-product/actions/runs/47568479854), artifact `15952798672`, applied Catalog migrations 0001–0050 and Measurement 0001–0004 from an empty disposable database. Its manifest identifies migration snapshot `697fba3b74f327975cf08e0a636302e10a5e3ece`. It captured read-only inventories under Runtime, Migrator, Owner, and Verifier identities. This supersedes the prior post-0049 checkpoint only for migration-application/inventory-capture freshness; post-0049 counts are not silently restated as newly recalculated post-0050 counts.
+
+The synthetic Runtime can CONNECT and has schema USAGE but has no effective table DML/SELECT or sequence privileges in this harness. The function ACL capture includes PUBLIC EXECUTE; this is not a Runtime-specific grant nor proof of a fixed verifier allowlist. These synthetic grants do not prove actual target Runtime identity or successful ordinary Django workflows. No production role/grant/key/database was accessed or changed.
+
+Migration 0050 and its focused trigger lock-order test are recorded separately: [run 47568137455](https://github.com/reza-7367/pinmarket-product/actions/runs/47568137455), 1 test, OK. Five partial-unique concurrency tests passed in [run 47568363254](https://github.com/reza-7367/pinmarket-product/actions/runs/47568363254), 5 tests, OK. Both test runs used isolated disposable branches based on the active-branch code, not the active branch itself. Preserve this scope distinction.
+
+**Next authorized action:** use the captured post-0050 artifact and migration source to complete concrete FK/key-share/deferred/unique-index/trigger/sequence wait reconciliation and per-object privilege classification. Keep C8.2 blocked; do not broaden Runtime grants to make the synthetic harness pass.
